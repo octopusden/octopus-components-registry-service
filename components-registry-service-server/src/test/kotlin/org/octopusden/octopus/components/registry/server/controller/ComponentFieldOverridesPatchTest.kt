@@ -380,10 +380,6 @@ class ComponentFieldOverridesPatchTest {
         """{"id":"$id","overriddenAttribute":"vcs.settings","versionRange":"$range",""" +
             """"markerChildren":{"vcsEntries":[{"name":"main","vcsPath":"$vcsPath","repositoryType":"GIT"}]}}"""
 
-    private companion object {
-        const val NULL_SCALAR_MESSAGE = "Scalar override value is null"
-    }
-
     private fun patchComponentExpectingBadRequest(
         componentId: String,
         fieldsWithoutVersion: String,
@@ -469,5 +465,9 @@ class ComponentFieldOverridesPatchTest {
             .andReturn()
             .response.contentAsString
         return objectMapper.readTree(body).toList().also { assertTrue(it.isEmpty() || it[0].has("id")) }
+    }
+
+    private companion object {
+        const val NULL_SCALAR_MESSAGE = "Scalar override value is null"
     }
 }

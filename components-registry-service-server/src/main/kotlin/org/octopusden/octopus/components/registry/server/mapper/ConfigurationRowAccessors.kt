@@ -24,9 +24,6 @@ import org.octopusden.octopus.components.registry.server.entity.ComponentConfigu
  * | V4 POST create | `applyScalarValue` (this file) | **Rejects null** with "use DELETE /field-overrides/{id} to remove the override". Creating a null-clear override via V4 is not supported — import is the only path. |
  * | V4 PUT update | `ComponentManagementServiceImpl.updateFieldOverride` | **No-op when null** (PATCH semantic). `FieldOverrideUpdateRequest.value: Any? = null` cannot distinguish omitted from explicit JSON null at the Jackson layer. See KDoc on `FieldOverrideUpdateRequest.value`. |
  *
- * A desired-set PATCH (`fieldOverrides`) that echoes an existing null-clear row unchanged (same id, null value) is a
- * no-op; creating one, nulling a non-null row or moving a null row to another range is still rejected.
- *
  * The V4 GET path (`extractScalarValue`) returns whatever the column holds — null for
  * import-created null-clear rows, a typed value otherwise.
  */
