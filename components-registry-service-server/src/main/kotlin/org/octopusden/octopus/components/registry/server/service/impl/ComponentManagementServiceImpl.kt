@@ -68,6 +68,7 @@ import org.octopusden.octopus.components.registry.server.mapper.PRODUCT_TYPE_NAM
 import org.octopusden.octopus.components.registry.server.mapper.REPOSITORY_TYPE_NAMES
 import org.octopusden.octopus.components.registry.server.mapper.SCALAR_ATTRIBUTE_PATHS
 import org.octopusden.octopus.components.registry.server.mapper.applyScalarValue
+import org.octopusden.octopus.components.registry.server.mapper.extractScalarValue
 import org.octopusden.octopus.components.registry.server.mapper.numericVersionComparator
 import org.octopusden.octopus.components.registry.server.mapper.toDetailResponse
 import org.octopusden.octopus.components.registry.server.mapper.toFieldOverrideResponse
@@ -1640,7 +1641,14 @@ class ComponentManagementServiceImpl(
                 require(d.markerChildren == null) {
                     "Scalar override '${d.overriddenAttribute}' must not carry markerChildren"
                 }
-                row.applyScalarValue(d.overriddenAttribute, d.value)
+                // Like rangeUnchangedOnUpdate: an UPDATE echoing an import-created null-clearing row unchanged
+                // (same range, null on an already-null row) is a no-op. CREATE with null, non-null -> null and
+                // moving a null row to another range still go through applyScalarValue (rejected).
+                val nullUnchangedOnUpdate =
+                    rangeUnchangedOnUpdate && d.value == null && row.extractScalarValue() == null
+                if (!nullUnchangedOnUpdate) {
+                    row.applyScalarValue(d.overriddenAttribute, d.value)
+                }
                 null
             }
 

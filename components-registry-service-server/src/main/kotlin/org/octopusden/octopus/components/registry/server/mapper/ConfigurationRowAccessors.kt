@@ -21,7 +21,7 @@ import org.octopusden.octopus.components.registry.server.entity.ComponentConfigu
  * |------|------|---------------|
  * | Groovy import (write) | `ImportServiceImpl.collectScalarDiffs` + `applyScalarValueToRow` | Emits null-valued SCALAR_OVERRIDE rows when a DSL override range clears a base scalar (null = "explicit clear"). |
  * | Resolver merge (read) | `EntityMappers.applyScalarOverride` | Unconditional assignment per discriminator — null column on a SCALAR_OVERRIDE row clears the merged value for the range (symmetric with import). |
- * | V4 POST create | `applyScalarValue` (this file, line ~115) | **Rejects null** with "use DELETE /field-overrides/{id} to remove the override". Creating a null-clear override via V4 is not supported — import is the only path. |
+ * | V4 POST create | `applyScalarValue` (this file) | **Rejects null** with "use DELETE /field-overrides/{id} to remove the override". Creating a null-clear override via V4 is not supported — import is the only path. |
  * | V4 PUT update | `ComponentManagementServiceImpl.updateFieldOverride` | **No-op when null** (PATCH semantic). `FieldOverrideUpdateRequest.value: Any? = null` cannot distinguish omitted from explicit JSON null at the Jackson layer. See KDoc on `FieldOverrideUpdateRequest.value`. |
  *
  * The V4 GET path (`extractScalarValue`) returns whatever the column holds — null for

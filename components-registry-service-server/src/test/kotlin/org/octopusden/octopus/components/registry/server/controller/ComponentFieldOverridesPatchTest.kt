@@ -257,6 +257,81 @@ class ComponentFieldOverridesPatchTest {
         )
     }
 
+    // ── null-clearing scalar overrides (Groovy-import rows the V4 API cannot create) ──
+
+    @Test
+    @DisplayName("SYS-065: Null-clearing scalar override echoed unchanged + a new override → 200, null row kept")
+    fun `SYS-065 null-clearing scalar echo is a no-op`() {
+        val id = newComponent()
+        val nullId = seedNullScalarOverride(id)
+        patchComponent(
+            id,
+            """"fieldOverrides":[""" +
+                echoNullScalar(nullId) + "," +
+                """{"overriddenAttribute":"build.buildFilePath","versionRange":"[5.0,6.0)","value":"FileA"}""" +
+                """]""",
+        )
+        val overrides = listFieldOverrides(id)
+        val nullRow = overrides.first { it["id"].asText() == nullId }
+        assertTrue(nullRow["value"] == null || nullRow["value"].isNull, "null-clearing row still null")
+        assertEquals("[10,11)", nullRow["versionRange"].asText())
+        assertTrue(overrides.any { it["overriddenAttribute"].asText() == "build.buildFilePath" }, "new override added")
+    }
+
+    @Test
+    @DisplayName("SYS-065: Null-clearing scalar override CREATE via desired-set is still rejected (400)")
+    fun `SYS-065 null scalar create still rejected`() {
+        val id = newComponent()
+        patchComponentExpectingBadRequest(
+            id,
+            """"fieldOverrides":[{"overriddenAttribute":"build.systemProperties","versionRange":"[10,11)","value":null}]""",
+            NULL_SCALAR_MESSAGE,
+        )
+    }
+
+    @Test
+    @DisplayName("SYS-065: Changing an existing non-null scalar override to null is still rejected (400)")
+    fun `SYS-065 non-null scalar to null still rejected`() {
+        val id = newComponent()
+        val rowId = seedOverride(id, "build.systemProperties", "[10,11)", "a=b")
+        patchComponentExpectingBadRequest(
+            id,
+            """"fieldOverrides":[{"id":"$rowId","overriddenAttribute":"build.systemProperties",""" +
+                """"versionRange":"[10,11)","value":null}]""",
+            NULL_SCALAR_MESSAGE,
+        )
+    }
+
+    @Test
+    @DisplayName("SYS-065: Moving a null-clearing scalar override to another range is still rejected (400), row unchanged")
+    fun `SYS-065 null scalar range move still rejected`() {
+        val id = newComponent()
+        val nullId = seedNullScalarOverride(id)
+        patchComponentExpectingBadRequest(
+            id,
+            """"fieldOverrides":[{"id":"$nullId","overriddenAttribute":"build.systemProperties",""" +
+                """"versionRange":"[20,21)","value":null}]""",
+            NULL_SCALAR_MESSAGE,
+        )
+        val row = listFieldOverrides(id).first { it["id"].asText() == nullId }
+        assertEquals("[10,11)", row["versionRange"].asText())
+        assertTrue(row["value"] == null || row["value"].isNull, "row still null")
+    }
+
+    @Test
+    @DisplayName("SYS-065: A null-clearing scalar override given a real value is accepted and persisted (200)")
+    fun `SYS-065 null scalar to value is persisted`() {
+        val id = newComponent()
+        val nullId = seedNullScalarOverride(id)
+        patchComponent(
+            id,
+            """"fieldOverrides":[{"id":"$nullId","overriddenAttribute":"build.systemProperties",""" +
+                """"versionRange":"[10,11)","value":"a=b"}]""",
+        )
+        val row = listFieldOverrides(id).first { it["id"].asText() == nullId }
+        assertEquals("a=b", row["value"].asText())
+    }
+
     // ── helpers ────────────────────────────────────────────────────────────
 
     /** Seed a composite (multi-segment) `vcs.settings` MARKER row directly via the repository — the
@@ -279,6 +354,23 @@ class ComponentFieldOverridesPatchTest {
         return configurationRepository.save(row).id!!.toString()
     }
 
+    /** Seed a null-clearing `build.systemProperties` SCALAR_OVERRIDE row at [10,11) directly via the
+     *  repository — the V4 API rejects null scalar values, only the Groovy import creates these. */
+    private fun seedNullScalarOverride(componentId: String): String {
+        val component = componentRepository.findById(UUID.fromString(componentId)).orElseThrow()
+        val row = ComponentConfigurationEntity(
+            component = component,
+            versionRange = "[10,11)",
+            overriddenAttribute = "build.systemProperties",
+            rowType = "SCALAR_OVERRIDE",
+        )
+        return configurationRepository.save(row).id!!.toString()
+    }
+
+    /** A desired-set entry that echoes the null-clearing `build.systemProperties` override by id. */
+    private fun echoNullScalar(id: String): String =
+        """{"id":"$id","overriddenAttribute":"build.systemProperties","versionRange":"[10,11)","value":null}"""
+
     /** A desired-set entry that echoes a `vcs.settings` MARKER override by id. */
     private fun echoVcsMarker(
         id: String,
@@ -291,15 +383,21 @@ class ComponentFieldOverridesPatchTest {
     private fun patchComponentExpectingBadRequest(
         componentId: String,
         fieldsWithoutVersion: String,
+        expectedMessage: String? = null,
     ) {
         val payload = """{"version":${currentVersion(componentId)},$fieldsWithoutVersion}"""
-        mvc
+        val body = mvc
             .perform(
                 patch("/rest/api/4/components/$componentId")
                     .with(adminJwt())
                     .contentType(MediaType.APPLICATION_JSON)
                     .content(payload),
             ).andExpect(status().isBadRequest)
+            .andReturn()
+            .response.contentAsString
+        if (expectedMessage != null) {
+            assertTrue(body.contains(expectedMessage), "400 body should contain '$expectedMessage' but was: $body")
+        }
     }
 
     private fun newComponent(): String {
@@ -367,5 +465,9 @@ class ComponentFieldOverridesPatchTest {
             .andReturn()
             .response.contentAsString
         return objectMapper.readTree(body).toList().also { assertTrue(it.isEmpty() || it[0].has("id")) }
+    }
+
+    private companion object {
+        const val NULL_SCALAR_MESSAGE = "Scalar override value is null"
     }
 }

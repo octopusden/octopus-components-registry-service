@@ -65,7 +65,7 @@
 | SYS-060 | An append-only `service_event` journal persists operational events — CRS redeploys (STARTUP + build version), and every components-migration / history-migration / TeamCity-resync run (RUNNING→COMPLETED/FAILED, one row per run) — which previously lived only in an in-memory slot + logs and were lost on restart. **Any job failure (including executor-rejected submission) writes a FAILED row with the error**; a run whose pod dies mid-flight is reconciled to FAILED("interrupted by restart") on next startup (single-pod). Writes are best-effort (`REQUIRES_NEW` + swallow) so journaling never rolls back or crashes the observed job. `GET /rest/api/4/admin/service-events` returns the paginated journal (filter by type/source/status/time), IMPORT_DATA-gated; a scheduled daily prune enforces retention | High | unit + integration-test | ✅ Tested |
 | SYS-061 | `POST /rest/api/4/admin/service-events` ingests portal-sourced events (portal redeploys, validation-sweep runs) into the shared journal, so the Admin "Events" tab shows both services on one timeline. Authenticated by a shared-secret `X-Service-Event-Token` header (the portal BFF calls CRS tokenless), verified constant-time and **fail-closed** (blank/unset configured token rejects every call 403); method-scoped permitAll at the filter chain so the sibling GET read stays JWT+IMPORT_DATA gated; unknown eventType/status/source → 400 | High | integration-test | ✅ Tested |
 | SYS-064 | The component owner's manager (resolved via employee-service `getManager`) may edit the component and its field-overrides — a fourth, derived condition on `canEditComponent` alongside owner/RM/SC/admin. A directory failure or no-manager answer denies (fail-closed), never grants. `GET /{idOrName}/editors` enumerates the resolved manager (unlike the admin bypass, it is one concrete person per component); `getManager` is 2-minute cached per owner (resolved answers only) and its DB read runs in its own short-lived transaction, closed before the network call | High | unit + integration-test | ✅ Tested |
-| SYS-065 | Desired-set field-override PATCH is echo-safe: re-submitting an UNCHANGED override row (same id, same normalized range) does not re-validate its range, so a component carrying a legacy composite range can still be saved; a CREATE or an actual range change is still validated (composite still rejected) | High | integration-test | ✅ Tested |
+| SYS-065 | Desired-set field-override PATCH is echo-safe: re-submitting an UNCHANGED override row (same id, same normalized range) does not re-validate its range, so a component carrying a legacy composite range can still be saved; a CREATE or an actual range change is still validated (composite still rejected). The same holds for a null-clearing scalar override (created by the Groovy import): echoing it unchanged (same id, same range, value null) is a no-op, while CREATE with null, non-null → null and moving a null row to another range are still rejected | High | integration-test | ✅ Tested |
 | SYS-067 | When a component's `labels`, `systems`, or `build.requiredTools` is edited, the client sends the complete new list and the stored list is made to match it exactly: entries kept in the list stay, new entries are added, entries left out are removed, and re-sending the same list changes nothing. Applies to all three lists (`component_labels`, `component_systems`, `component_required_tools`) | High | integration-test | ✅ Tested |
 | SYS-075 | `component-validation` module: `ATTACHED_TO_BUILD_TEMPLATE` is OK when exactly one build configuration is attached to a build template, WARNING when more than one is (ambiguous), WARNING when none is (always applicable)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | High | unit-test | ✅ Tested |
 | SYS-076 | `component-validation` module: `OVERRIDES_DEFAULT_BUILD_STEP` is NOT_APPLICABLE with no attached configuration, WARNING if any attached configuration's default build step is overridden, OK if all are inherited                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | High | unit-test | ✅ Tested |
@@ -2743,6 +2743,13 @@ empty/invalid range cannot bypass validation. An actual range change on an exist
 as before. Set-level disjointness is unaffected: any new/changed row still validates against the
 whole live collection, including legacy composite siblings (via `isIntersect`).
 
+The same rule covers null-clearing scalar overrides (`SCALAR_OVERRIDE` rows with a null value, created
+only by the Groovy import to clear a base scalar for a version range; the V4 API cannot create them).
+A desired-set UPDATE that echoes such a row unchanged (same id, same normalized range, value null on a
+row that is already null) skips `applyScalarValue` and is a no-op. CREATE with null, changing a
+non-null row to null, and moving a null row to another range still go through `applyScalarValue` and
+are rejected with 400 ("Scalar override value is null"); giving a null row a real value is accepted.
+
 **Acceptance criteria:**
 1. A desired-set PATCH that echoes an unchanged legacy composite `vcs.settings` row and adds a new
    disjoint single-segment override → 200; the composite row is preserved byte-identical.
@@ -2752,6 +2759,11 @@ whole live collection, including legacy composite siblings (via `isIntersect`).
 5. A value-only edit of a legacy composite (unchanged range, changed markerChildren) → 200.
 6. A valid range change on an existing override (`[1.0,2.0)` → `[3.0,4.0)`) is validated AND the new
    normalized range is persisted → 200 (guards the positive validate-and-assign branch).
+7. A null-clearing scalar override echoed unchanged (same id, range, value null) plus a new override →
+   200; the null row is kept with the same id and value.
+8. A null-valued scalar CREATE, a non-null scalar changed to null, and a null scalar moved to another
+   range → 400 ("Scalar override value is null"); the moved row is unchanged.
+9. A null-clearing scalar override given a real value → 200 and the value is persisted.
 
 **Test method:** `ComponentFieldOverridesPatchTest` —
 `SYS-065 unchanged composite echo plus new override is accepted`,
@@ -2760,7 +2772,12 @@ whole live collection, including legacy composite siblings (via `isIntersect`).
 `SYS-065 changing composite range still validated`,
 `SYS-065 value-only edit of composite is accepted`,
 `SYS-065 disjointness still enforced against untouched composite`,
-`SYS-065 valid range change is persisted`.
+`SYS-065 valid range change is persisted`,
+`SYS-065 null-clearing scalar echo is a no-op`,
+`SYS-065 null scalar create still rejected`,
+`SYS-065 non-null scalar to null still rejected`,
+`SYS-065 null scalar range move still rejected`,
+`SYS-065 null scalar to value is persisted`.
 
 ---
 

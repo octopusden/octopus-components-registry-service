@@ -30,6 +30,10 @@ refresh it with `./gradlew :components-registry-service-server:generateOpenApiDo
   per-range override ranges. Before, an override freed the base only when the rival's range string was identical
   to the override's, so saving `artifactIds` could return a false 409 `UNIQUENESS_VIOLATION` against a
   component whose own override replaces its base where the two meet. No request or response shape changes.
+- **Null-clearing scalar overrides survive a desired-set PATCH (SYS-065).** A `fieldOverrides` entry that
+  echoes an import-created null-clearing scalar override unchanged (same `id`, same range, `value: null`)
+  is a no-op instead of `400`. Creating one, changing a non-null scalar to null, or moving a null one to
+  another range is still `400`.
 - **TeamCity placement Diff/Sync renamed to checkout layout (SYS-102).** Endpoints move to
   `/admin/teamcity-checkout-layout/...`; `/admin/teamcity-placement/...` stays as a deprecated alias,
   removed once the Portal uses the new paths in every environment. Both paths return the renamed codes
