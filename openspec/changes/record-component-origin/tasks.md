@@ -32,4 +32,4 @@
 - [x] 4.1 `functional-spec.md` and the `add-component-templates` spec: the component keeps its
       origin
 - [x] 4.2 Mark the `SYS-` requirements ✅ with their test methods
-- [ ] 4.3 `./gradlew build` green, and `dbTest` for the integration tests
+- [x] 4.3 `./gradlew build` green, and `dbTest` for the integration tests
