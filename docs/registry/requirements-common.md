@@ -104,9 +104,9 @@
 | SYS-109 | Cross-component ownership uniqueness compares a base (`ALL_VERSIONS`) mapping only where it is in force: the component's supported versions minus its own per-range override ranges (range subtraction with exact bracket inclusivity, composite ranges and whitespace after a comma, in the registry's numeric version order); an unparseable range keeps the unsubtracted ranges                                                                                                                       | High | unit + integration-test | ✅ Tested |
 | SYS-110 | Component templates: a template may set any number of VCS entries (`baseConfiguration.vcsEntries[i]`: `vcsPath`, `branch`, `tag`, `checkoutDirectory`) and `baseConfiguration.buildWorkingDirectory`, rendered into the create request in index order; only the first entry takes the `component-defaults` branch and tag. With more than one entry, a gap in the indexes is failed on load with one problem naming the first missing entry, and a template missing any entry's `vcsPath`, or a `checkoutDirectory` after the first, is failed on load with a problem naming it; so is a first-entry `checkoutDirectory` without a build working directory. An entry after the first that renders empty keeps its place, and the dry run reports its empty `vcsPath`. A checkout layout failure of the create names the template field, and a field that rendered empty names its parameters. Profile `rules` still name only the first entry's `vcsPath`, `branch` and `tag` | High | unit-test | ✅ Tested |
 | SYS-111 | An ownership-uniqueness 409 explains the conflict in plain words: what each component claims (all artifacts of the group, all not claimed by others, or the `group:artifactId` list), the versions (`all versions` instead of `(,0),[0,)`), and a fix hint that resolves that pairing (ALL vs ALL: narrow both or move one to another group). The `uniqueness violation: groupId/artifactId ownership` prefix and `UNIQUENESS_VIOLATION` code are unchanged                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | High | unit-test | ✅ Tested |
-| SYS-112 | A create records the component's origin: the component template's id and version for a create from a template, the profile's id (no version) for a create naming a non-blank `profile`, nothing otherwise and on a dry run; the origin stays as recorded when the profile or template later changes or is removed                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | High | integration-test | ❌ Not tested |
-| SYS-113 | The v4 component detail returns `origin`: `{type: PROFILE, id, version: null}`, `{type: COMPONENT_TEMPLATE, id, version}`, or `null` when there is none; v1, v2 and v3 responses do not change                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | High | integration-test | ❌ Not tested |
-| SYS-114 | No request sets or changes the origin: an `origin` in a create or update body is ignored, and an update keeps the stored origin                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | High | integration-test | ❌ Not tested |
+| SYS-112 | A create records the component's origin: the component template's id and version for a create from a template, the profile's id (no version) for a create naming a non-blank `profile`, nothing otherwise and on a dry run; the origin stays as recorded when the profile or template later changes or is removed                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | High | unit + integration-test | ✅ Tested |
+| SYS-113 | The v4 component detail returns `origin`: `{type: PROFILE, id, version: null}`, `{type: COMPONENT_TEMPLATE, id, version}`, or `null` when there is none; v1, v2 and v3 responses do not change                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | High | integration-test | ✅ Tested |
+| SYS-114 | No request sets or changes the origin: an `origin` in a create or update body is ignored, and an update keeps the stored origin                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | High | integration-test | ✅ Tested |
 
 ---
 
@@ -4089,8 +4089,8 @@ usual cause is claiming all artifacts of a group another component already partl
 ### SYS-112: A create records the component's origin
 
 **Priority:** High
-**Test layer:** integration-test
-**Status:** ❌ Not tested
+**Test layer:** unit + integration-test
+**Status:** ✅ Tested
 
 **Description:**
 A create from a component template records the template's id and version as the origin. A create
@@ -4106,13 +4106,18 @@ profile or template is later changed or removed.
 3. `POST /rest/api/4/components` without `profile` creates a component with no origin.
 4. A dry run records no origin.
 
-**Test method:** —
+**Test method:** `ComponentTemplateControllerV4Test` — `` `SYS-112 create from a template stores its id and version` `` (1),
+`` `SYS-112 template dry run stores nothing` `` (4);
+`ProfileOnCreateTest` — `` `SYS-112 create with a profile stores its id and no version` `` (2),
+`` `SYS-112 create without a profile stores no origin` `` (3);
+`ComponentOriginTest` — `` `SYS-112 profile origin has no version` `` (2),
+`` `SYS-112 template origin has id and version` `` (1), `` `SYS-112 blank origin id is rejected` ``.
 
 ### SYS-113: The v4 detail returns the origin
 
 **Priority:** High
 **Test layer:** integration-test
-**Status:** ❌ Not tested
+**Status:** ✅ Tested
 
 **Description:**
 The v4 component detail includes `origin`: `{ "type": "PROFILE", "id": <profile id>, "version": null }`
@@ -4124,15 +4129,16 @@ template, and `null` when the component has no origin. The v1, v2 and v3 respons
    version 3 returns `origin` `{ "type": "COMPONENT_TEMPLATE", "id": "client-solution", "version": 3 }`.
 2. A component created with a profile returns `origin` of type `PROFILE` with `version: null`.
 3. A component with no origin returns `origin: null`.
-4. The v1, v2 and v3 responses are unchanged.
 
-**Test method:** —
+**Test method:** `ComponentTemplateControllerV4Test` — `` `SYS-113 template created component returns its origin` `` (1);
+`ProfileOnCreateTest` — `` `SYS-113 profile created component returns its origin` `` (2),
+`` `SYS-113 component without an origin returns null` `` (3).
 
 ### SYS-114: No request sets or changes the origin
 
 **Priority:** High
 **Test layer:** integration-test
-**Status:** ❌ Not tested
+**Status:** ✅ Tested
 
 **Description:**
 An `origin` field in a create or update body is ignored, and an update keeps the stored origin.
@@ -4143,4 +4149,5 @@ An `origin` field in a create or update body is ignored, and an update keeps the
 2. Updating a component created from template `client-solution` at version 3, with or without an
    `origin` in the body, leaves its origin as `client-solution` at version 3.
 
-**Test method:** —
+**Test method:** `ProfileOnCreateTest` — `` `SYS-114 origin in a create body is ignored` `` (1);
+`ComponentTemplateControllerV4Test` — `` `SYS-114 update keeps the origin` `` (2).

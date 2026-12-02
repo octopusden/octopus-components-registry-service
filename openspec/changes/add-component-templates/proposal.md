@@ -71,7 +71,7 @@
     dry-run body;
   - takes the Jira task key and comment as today's create does: the key must match the pattern
     when given, and may be blank;
-  - writes the audit entry any create writes; the component keeps no link to the template.
+  - writes the audit entry any create writes; the component records the template as its origin (`record-component-origin`).
 - Overrides:
   - accepted only for paths the template lists in `overridable`;
   - who may override is one decision in `ProfileAvailability`; in this change, every user who
@@ -116,8 +116,8 @@
   - the list belongs to another service; reading it from there is recorded as tech debt;
   - until then, a template lists client codes as a `select`'s `options`, and a new client means
     adding its code to the template.
-- **Template editing in the Portal, linking a component to its template, systems and security
-  groups as template fields** — excluded by the business requirements.
+- **Template editing in the Portal, systems and security groups as template fields** — excluded
+  by the business requirements. Linking a component to its template is `record-component-origin`.
 - **No-db mode** — create needs the database; the template endpoints exist only with it, like the
   create endpoint.
 
