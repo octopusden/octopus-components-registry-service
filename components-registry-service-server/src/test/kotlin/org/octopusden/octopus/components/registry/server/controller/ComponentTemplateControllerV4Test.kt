@@ -58,6 +58,7 @@ import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.ResultActions
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.request.RequestPostProcessor
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
@@ -380,6 +381,67 @@ class ComponentTemplateControllerV4Test {
 
         assertEquals(before, counts())
         assertNull(componentRepository.findByComponentKey("acme-plugin-${code.lowercase()}"))
+    }
+
+    @Test
+    @DisplayName("SYS-113: the template create and GET return origin as COMPONENT_TEMPLATE with the template's id and version")
+    fun `SYS-113 template created component returns its origin`() {
+        val code = pluginCode()
+
+        val created =
+            components(body(code), dryRun = false)
+                .andExpect(status().isCreated)
+                .andExpect(jsonPath("$.origin.type").value("COMPONENT_TEMPLATE"))
+                .andExpect(jsonPath("$.origin.id").value(TEMPLATE_ID))
+                .andExpect(jsonPath("$.origin.version").value(3))
+                .andReturn()
+                .response.contentAsString
+
+        mvc
+            .perform(get("/rest/api/4/components/${objectMapper.readTree(created)["id"].asText()}").with(adminJwt()))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.origin.type").value("COMPONENT_TEMPLATE"))
+            .andExpect(jsonPath("$.origin.id").value(TEMPLATE_ID))
+            .andExpect(jsonPath("$.origin.version").value(3))
+    }
+
+    @Test
+    @DisplayName("SYS-114: an update keeps the origin, whether the body carries a different origin or none")
+    fun `SYS-114 update keeps the origin`() {
+        val code = pluginCode()
+        val created =
+            objectMapper.readTree(
+                components(body(code), dryRun = false)
+                    .andExpect(status().isCreated)
+                    .andReturn()
+                    .response.contentAsString,
+            )
+        val id = created["id"].asText()
+        var version = created["version"].asLong()
+
+        listOf(
+            """"origin":{"type":"PROFILE","id":"regular-external","version":null},""",
+            "",
+        ).forEach { origin ->
+            val updated =
+                mvc
+                    .perform(
+                        patch("/rest/api/4/components/$id")
+                            .with(adminJwt())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""{$origin"version":$version,"copyright":"Acme $version"}"""),
+                    ).andExpect(status().isOk)
+                    .andExpect(jsonPath("$.copyright").value("Acme $version"))
+                    .andExpect(jsonPath("$.origin.type").value("COMPONENT_TEMPLATE"))
+                    .andExpect(jsonPath("$.origin.id").value(TEMPLATE_ID))
+                    .andExpect(jsonPath("$.origin.version").value(3))
+                    .andReturn()
+                    .response.contentAsString
+            version = objectMapper.readTree(updated)["version"].asLong()
+        }
+
+        val stored = componentRepository.findByComponentKey("acme-plugin-${code.lowercase()}")?.origin
+        assertEquals(ComponentOrigin.template(TEMPLATE_ID, 3), stored)
     }
 
     @Test

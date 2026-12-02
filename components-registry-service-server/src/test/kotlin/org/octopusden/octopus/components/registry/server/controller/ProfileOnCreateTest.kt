@@ -7,6 +7,7 @@ import org.hamcrest.Matchers.startsWith
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
@@ -189,6 +190,55 @@ class ProfileOnCreateTest {
 
         assertNull(componentRepository.findByComponentKey(plain)?.origin)
         assertNull(componentRepository.findByComponentKey(blank)?.origin)
+    }
+
+    @Test
+    @DisplayName("SYS-113: a component created with a profile returns origin of type PROFILE with a null version")
+    fun `SYS-113 profile created component returns its origin`() {
+        val created =
+            create(regularBody("payments-${suffix()}", ""","profile":"regular-external","distributionExternal":true"""))
+                .andExpect(status().isCreated)
+                .andExpect(jsonPath("$.origin.type").value("PROFILE"))
+                .andExpect(jsonPath("$.origin.id").value("regular-external"))
+                .andReturn()
+                .response.contentAsString
+
+        assertTrue(objectMapper.readTree(created)["origin"].has("version"))
+        mvc
+            .perform(get("/rest/api/4/components/${objectMapper.readTree(created)["id"].asText()}").with(adminJwt()))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.origin.type").value("PROFILE"))
+            .andExpect(jsonPath("$.origin.id").value("regular-external"))
+            .andExpect(jsonPath("$.origin.version").value(null as Any?))
+    }
+
+    @Test
+    @DisplayName("SYS-113: a component created without a profile returns origin null")
+    fun `SYS-113 component without an origin returns null`() {
+        val created =
+            create(regularBody("payments-${suffix()}"))
+                .andExpect(status().isCreated)
+                .andReturn()
+                .response.contentAsString
+        val id = objectMapper.readTree(created)["id"].asText()
+
+        assertTrue(objectMapper.readTree(created).has("origin"))
+        mvc
+            .perform(get("/rest/api/4/components/$id").with(adminJwt()))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.origin").value(null as Any?))
+    }
+
+    @Test
+    @DisplayName("SYS-114: an origin in a create body without a profile is ignored")
+    fun `SYS-114 origin in a create body is ignored`() {
+        val name = "payments-${suffix()}"
+
+        create(regularBody(name, ""","origin":{"type":"COMPONENT_TEMPLATE","id":"client-solution","version":3}"""))
+            .andExpect(status().isCreated)
+            .andExpect(jsonPath("$.origin").value(null as Any?))
+
+        assertNull(componentRepository.findByComponentKey(name)?.origin)
     }
 
     @Test

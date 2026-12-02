@@ -18,6 +18,12 @@ refresh it with `./gradlew :components-registry-service-server:generateOpenApiDo
 
 ## Unreleased
 
+- **`origin` on the component detail (SYS-113, SYS-114).** `ComponentDetailResponse` (GET, create, update,
+  template create) gains `origin`: `{ "type": "COMPONENT_TEMPLATE", "id": "client-solution", "version": 3 }`
+  for a component created from a template, `{ "type": "PROFILE", "id": "regular-external", "version": null }`
+  for one created with a profile, and `null` for any other. Read-only: it is set at the create and no
+  request changes it, so an `origin` in a create or update body is ignored. Not on the summary or list
+  responses; v1-v3 are unchanged.
 - **`artifactIds` PATCH accepts the component's current ownership ranges.** A per-range ownership
   mapping may now be re-sent at a range the component already owns by, even with no configuration row
   there (migration writes a DSL block that differs from the base only in groupId/artifactId that way),
