@@ -178,6 +178,9 @@ Identity + fields that never vary per version range.
 | `vcs_external_registry` | TEXT | nullable | vcsSettings.externalRegistry — per-component (audit assertion enforced at migration) |
 | `distribution_explicit` | BOOLEAN | nullable | |
 | `distribution_external` | BOOLEAN | nullable | |
+| `origin_type` | VARCHAR(32) | nullable | Where the component came from (SYS-112): `PROFILE` or `COMPONENT_TEMPLATE`. NULL when it came from neither. Set once at create, never changed by an update. No CHECK constraint: `ComponentOrigin` only builds valid values. |
+| `origin_id` | VARCHAR(255) | nullable | Id of the profile or component template named at create. No foreign key: the catalogue lives in configuration, and the value stays as recorded if the entry later changes or is removed. |
+| `origin_version` | INTEGER | nullable | The component template's version at create; NULL for a profile and when there is no origin. |
 | `version` | BIGINT | NOT NULL DEFAULT 0 | `@Version` optimistic locking |
 | `created_at` | TIMESTAMP WITH TIME ZONE | NOT NULL DEFAULT now() | |
 | `updated_at` | TIMESTAMP WITH TIME ZONE | NOT NULL DEFAULT now() | |

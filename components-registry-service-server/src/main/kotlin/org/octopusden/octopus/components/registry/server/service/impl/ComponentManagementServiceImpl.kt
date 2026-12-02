@@ -38,6 +38,7 @@ import org.octopusden.octopus.components.registry.server.entity.ComponentDocLink
 import org.octopusden.octopus.components.registry.server.entity.ComponentEntity
 import org.octopusden.octopus.components.registry.server.entity.ComponentGroupEntity
 import org.octopusden.octopus.components.registry.server.entity.ComponentLabelEntity
+import org.octopusden.octopus.components.registry.server.entity.ComponentOrigin
 import org.octopusden.octopus.components.registry.server.entity.ComponentReleaseManagerEntity
 import org.octopusden.octopus.components.registry.server.entity.ComponentRequiredToolEntity
 import org.octopusden.octopus.components.registry.server.entity.ComponentSecurityChampionEntity
@@ -218,7 +219,10 @@ class ComponentManagementServiceImpl(
     // Create
     // ============================================================
 
-    override fun createComponent(request: ComponentCreateRequest): ComponentDetailResponse {
+    override fun createComponent(
+        request: ComponentCreateRequest,
+        origin: ComponentOrigin?,
+    ): ComponentDetailResponse {
         val normalizedKey = request.name.trim()
         require(normalizedKey.isNotEmpty()) { "name must not be blank" }
         require(!componentRepository.existsByComponentKey(normalizedKey)) {
@@ -390,11 +394,14 @@ class ComponentManagementServiceImpl(
         entity.configurations.add(baseConfig)
 
         // Against the values this create stores — trimmed, hidden fields stripped — not the raw request.
-        request.profile?.trim()?.takeIf { it.isNotEmpty() }?.let { profileId ->
+        val profileId = request.profile?.trim()?.takeIf { it.isNotEmpty() }
+        if (profileId != null) {
             checkNotNull(
                 profileCreateCheck,
             ) { "profile check is not configured" }.check(profileId, EntityCreatedComponent(entity, baseConfig))
         }
+        // The origin is the caller's, never the request body's; a profile that passed the check is the fallback.
+        entity.origin = origin ?: profileId?.let(ComponentOrigin::profile)
 
         // Person fields (componentOwner / releaseManager / securityChampion) FIRST.
         // On create everything is new, so the active-employee check is always

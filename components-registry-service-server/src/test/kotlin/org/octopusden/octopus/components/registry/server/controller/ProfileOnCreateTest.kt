@@ -5,15 +5,19 @@ import org.hamcrest.Matchers.allOf
 import org.hamcrest.Matchers.containsString
 import org.hamcrest.Matchers.startsWith
 import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Timeout
 import org.octopusden.cloud.commons.security.client.AuthServerClient
 import org.octopusden.octopus.components.registry.server.ComponentRegistryServiceApplication
+import org.octopusden.octopus.components.registry.server.entity.ComponentOrigin
 import org.octopusden.octopus.components.registry.server.entity.RegistryConfigEntity
 import org.octopusden.octopus.components.registry.server.model.ComponentProfile
 import org.octopusden.octopus.components.registry.server.model.ComponentTemplate
+import org.octopusden.octopus.components.registry.server.repository.ComponentRepository
 import org.octopusden.octopus.components.registry.server.repository.RegistryConfigRepository
 import org.octopusden.octopus.components.registry.server.service.ProfileAvailability
 import org.octopusden.octopus.components.registry.server.service.impl.ComponentProfileCatalog
@@ -98,6 +102,9 @@ class ProfileOnCreateTest {
     @Autowired
     private lateinit var registryConfigRepository: RegistryConfigRepository
 
+    @Autowired
+    private lateinit var componentRepository: ComponentRepository
+
     init {
         val testResourcesPath = Paths.get(ProfileOnCreateTest::class.java.getResource("/expected-data")!!.toURI()).parent
         System.setProperty("COMPONENTS_REGISTRY_SERVICE_TEST_DATA_DIR", testResourcesPath.toString())
@@ -159,6 +166,29 @@ class ProfileOnCreateTest {
             .andExpect(status().isBadRequest)
             .andExpect(jsonPath("$.errorMessage", startsWith("profile: ")))
         assertNotCreated(name)
+    }
+
+    @Test
+    @DisplayName("SYS-112: a create naming a profile stores the profile's id and no version as the origin")
+    fun `SYS-112 create with a profile stores its id and no version`() {
+        val name = "payments-${suffix()}"
+
+        create(regularBody(name, ""","profile":" regular-external ","distributionExternal":true""")).andExpect(status().isCreated)
+
+        assertEquals(ComponentOrigin.profile("regular-external"), componentRepository.findByComponentKey(name)?.origin)
+    }
+
+    @Test
+    @DisplayName("SYS-112: a create without a profile, or with a blank one, stores no origin")
+    fun `SYS-112 create without a profile stores no origin`() {
+        val plain = "payments-${suffix()}"
+        val blank = "payments-${suffix()}"
+
+        create(regularBody(plain)).andExpect(status().isCreated)
+        create(regularBody(blank, ""","profile":"  """")).andExpect(status().isCreated)
+
+        assertNull(componentRepository.findByComponentKey(plain)?.origin)
+        assertNull(componentRepository.findByComponentKey(blank)?.origin)
     }
 
     @Test

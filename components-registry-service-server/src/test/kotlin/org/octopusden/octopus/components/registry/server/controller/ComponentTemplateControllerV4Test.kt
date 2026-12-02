@@ -9,6 +9,7 @@ import org.hamcrest.Matchers.startsWith
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Tag
@@ -18,6 +19,7 @@ import org.mockito.ArgumentMatchers.anyString
 import org.mockito.Mockito.`when`
 import org.octopusden.cloud.commons.security.client.AuthServerClient
 import org.octopusden.octopus.components.registry.server.ComponentRegistryServiceApplication
+import org.octopusden.octopus.components.registry.server.entity.ComponentOrigin
 import org.octopusden.octopus.components.registry.server.entity.LabelEntity
 import org.octopusden.octopus.components.registry.server.entity.RegistryConfigEntity
 import org.octopusden.octopus.components.registry.server.model.ComponentTemplate
@@ -355,6 +357,29 @@ class ComponentTemplateControllerV4Test {
 
         assertEquals(before, counts())
         assertFalse(componentRepository.existsByComponentKey("acme-plugin-${code.lowercase()}"))
+    }
+
+    @Test
+    @DisplayName("SYS-112: a create from a template stores the template's id and version as the origin")
+    fun `SYS-112 create from a template stores its id and version`() {
+        val code = pluginCode()
+
+        components(body(code), dryRun = false).andExpect(status().isCreated)
+
+        val origin = componentRepository.findByComponentKey("acme-plugin-${code.lowercase()}")?.origin
+        assertEquals(ComponentOrigin.template(TEMPLATE_ID, 3), origin)
+    }
+
+    @Test
+    @DisplayName("SYS-112: a template dry run stores nothing, origin included")
+    fun `SYS-112 template dry run stores nothing`() {
+        val code = pluginCode()
+        val before = counts()
+
+        components(body(code), dryRun = true).andExpect(status().isOk).andExpect(jsonPath("$.valid").value(true))
+
+        assertEquals(before, counts())
+        assertNull(componentRepository.findByComponentKey("acme-plugin-${code.lowercase()}"))
     }
 
     @Test
