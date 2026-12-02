@@ -219,6 +219,85 @@ class ComponentManagementServiceImpl(
     // Create
     // ============================================================
 
+    // Skip the uniqueness probe for a hidden displayName — the value is stripped on create
+    // (not persisted), so it must not surface a 4xx (hidden = silent, never rejected).
+    private fun requireDisplayNameUnique(normalizedDisplayName: String?) {
+        if (normalizedDisplayName != null && !fieldConfigService.isHidden("component.displayName")) {
+            require(!componentRepository.existsByDisplayName(normalizedDisplayName)) {
+                "displayName: a component with display name '$normalizedDisplayName' already exists"
+            }
+        }
+    }
+
+    // Value validators for the scalar create fields. Hidden fields are stripped on create, so
+    // their values are not validated.
+    private fun validateCreateScalars(
+        request: ComponentCreateRequest,
+        baseConfigRequest: BaseConfigurationRequest,
+        normalizedKey: String,
+        buildSystemValue: String,
+    ) {
+        request.productType?.let { if (!fieldConfigService.isHidden("component.productType")) validateProductType(it) }
+        request.clientCode?.let {
+            if (!fieldConfigService.isHidden("component.clientCode")) validateClientCode(it)
+        }
+        // SYS-095: the key's legal charset depends on the clientCode that will actually be
+        // persisted — a value supplied for a hidden field is stripped on create, so it grants nothing.
+        validateComponentKey(normalizedKey, stripIfHidden("component.clientCode", request.clientCode))
+        request.copyright?.let {
+            if (!fieldConfigService.isHidden("component.copyright")) validateCopyright(it)
+        }
+        baseConfigRequest.versionRange?.let { validateRangeSyntax(it) }
+        validateBuildSystem(buildSystemValue)
+        // Hidden escrow.generation is stripped on create → don't 4xx on its value here.
+        baseConfigRequest.escrow?.generation?.let {
+            if (!fieldConfigService.isHidden("escrow.generation")) validateEscrowGenerationMode(it)
+        }
+    }
+
+    private fun resolveCreateParent(
+        request: ComponentCreateRequest,
+        effectiveCanBeParent: Boolean,
+    ): ComponentEntity? {
+        val parent =
+            request.parentComponentName
+                ?.takeUnless { fieldConfigService.isHidden("component.parentComponentName") }
+                ?.let { parentKey ->
+                    componentRepository.findByComponentKey(parentKey)
+                        ?: throw NotFoundException("Parent component '$parentKey' not found")
+                }
+
+        // Parent invariants (create = everything is new): a chosen parent must be
+        // marked can-be-parent, and a component that itself can be a parent may
+        // not have a parent (a parent cannot have a parent).
+        if (parent != null) {
+            require(parent.canBeParent) {
+                "parentComponentName: parent '${parent.componentKey}' is not marked can-be-parent"
+            }
+            require(!effectiveCanBeParent) {
+                "parentComponentName: a component that can be a parent cannot itself have a parent"
+            }
+        }
+        return parent
+    }
+
+    private fun assignCreateOrigin(
+        entity: ComponentEntity,
+        baseConfig: ComponentConfigurationEntity,
+        requestProfile: String?,
+        origin: ComponentOrigin?,
+    ) {
+        // Against the values this create stores — trimmed, hidden fields stripped — not the raw request.
+        val profileId = requestProfile?.trim()?.takeIf { it.isNotEmpty() }
+        if (profileId != null) {
+            checkNotNull(
+                profileCreateCheck,
+            ) { "profile check is not configured" }.check(profileId, EntityCreatedComponent(entity, baseConfig))
+        }
+        // The origin is the caller's, never the request body's; a profile that passed the check is the fallback.
+        entity.origin = origin ?: profileId?.let(ComponentOrigin::profile)
+    }
+
     override fun createComponent(
         request: ComponentCreateRequest,
         origin: ComponentOrigin?,
@@ -427,85 +506,6 @@ class ComponentManagementServiceImpl(
         return toDetail(saved)
             .withVcsChainWarning(request.baseConfiguration?.writesVcs() == true, saved)
             .withTestComponentLabelWarning(saved)
-    }
-
-    // Skip the uniqueness probe for a hidden displayName — the value is stripped on create
-    // (not persisted), so it must not surface a 4xx (hidden = silent, never rejected).
-    private fun requireDisplayNameUnique(normalizedDisplayName: String?) {
-        if (normalizedDisplayName != null && !fieldConfigService.isHidden("component.displayName")) {
-            require(!componentRepository.existsByDisplayName(normalizedDisplayName)) {
-                "displayName: a component with display name '$normalizedDisplayName' already exists"
-            }
-        }
-    }
-
-    // Value validators for the scalar create fields. Hidden fields are stripped on create, so
-    // their values are not validated.
-    private fun validateCreateScalars(
-        request: ComponentCreateRequest,
-        baseConfigRequest: BaseConfigurationRequest,
-        normalizedKey: String,
-        buildSystemValue: String,
-    ) {
-        request.productType?.let { if (!fieldConfigService.isHidden("component.productType")) validateProductType(it) }
-        request.clientCode?.let {
-            if (!fieldConfigService.isHidden("component.clientCode")) validateClientCode(it)
-        }
-        // SYS-095: the key's legal charset depends on the clientCode that will actually be
-        // persisted — a value supplied for a hidden field is stripped on create, so it grants nothing.
-        validateComponentKey(normalizedKey, stripIfHidden("component.clientCode", request.clientCode))
-        request.copyright?.let {
-            if (!fieldConfigService.isHidden("component.copyright")) validateCopyright(it)
-        }
-        baseConfigRequest.versionRange?.let { validateRangeSyntax(it) }
-        validateBuildSystem(buildSystemValue)
-        // Hidden escrow.generation is stripped on create → don't 4xx on its value here.
-        baseConfigRequest.escrow?.generation?.let {
-            if (!fieldConfigService.isHidden("escrow.generation")) validateEscrowGenerationMode(it)
-        }
-    }
-
-    private fun resolveCreateParent(
-        request: ComponentCreateRequest,
-        effectiveCanBeParent: Boolean,
-    ): ComponentEntity? {
-        val parent =
-            request.parentComponentName
-                ?.takeUnless { fieldConfigService.isHidden("component.parentComponentName") }
-                ?.let { parentKey ->
-                    componentRepository.findByComponentKey(parentKey)
-                        ?: throw NotFoundException("Parent component '$parentKey' not found")
-                }
-
-        // Parent invariants (create = everything is new): a chosen parent must be
-        // marked can-be-parent, and a component that itself can be a parent may
-        // not have a parent (a parent cannot have a parent).
-        if (parent != null) {
-            require(parent.canBeParent) {
-                "parentComponentName: parent '${parent.componentKey}' is not marked can-be-parent"
-            }
-            require(!effectiveCanBeParent) {
-                "parentComponentName: a component that can be a parent cannot itself have a parent"
-            }
-        }
-        return parent
-    }
-
-    private fun assignCreateOrigin(
-        entity: ComponentEntity,
-        baseConfig: ComponentConfigurationEntity,
-        requestProfile: String?,
-        origin: ComponentOrigin?,
-    ) {
-        // Against the values this create stores — trimmed, hidden fields stripped — not the raw request.
-        val profileId = requestProfile?.trim()?.takeIf { it.isNotEmpty() }
-        if (profileId != null) {
-            checkNotNull(
-                profileCreateCheck,
-            ) { "profile check is not configured" }.check(profileId, EntityCreatedComponent(entity, baseConfig))
-        }
-        // The origin is the caller's, never the request body's; a profile that passed the check is the fallback.
-        entity.origin = origin ?: profileId?.let(ComponentOrigin::profile)
     }
 
     // ============================================================
