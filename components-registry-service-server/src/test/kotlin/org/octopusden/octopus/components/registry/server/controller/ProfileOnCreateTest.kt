@@ -180,6 +180,25 @@ class ProfileOnCreateTest {
     }
 
     @Test
+    @DisplayName("SYS-112: a profile id longer than 255 characters is stored as the origin")
+    fun `SYS-112 a profile id longer than 255 characters is stored as the origin`() {
+        val profileId = "long-" + "a".repeat(300)
+        reloadProfilesWith(
+            "$profileId.kind" to "regular",
+            "$profileId.title" to "Long id",
+            "$profileId.description" to "A profile whose id exceeds 255 characters.",
+            "$profileId.order" to "90",
+            "$profileId.classification.external" to "false",
+            "$profileId.classification.explicit" to "ask",
+        )
+        val name = "payments-${suffix()}"
+
+        create(regularBody(name, ""","profile":"$profileId"""")).andExpect(status().isCreated)
+
+        assertEquals(ComponentOrigin.profile(profileId), componentRepository.findByComponentKey(name)?.origin)
+    }
+
+    @Test
     @DisplayName("SYS-112: a create without a profile, or with a blank one, stores no origin")
     fun `SYS-112 create without a profile stores no origin`() {
         val plain = "payments-${suffix()}"

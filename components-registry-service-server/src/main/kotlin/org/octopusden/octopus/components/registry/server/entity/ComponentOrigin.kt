@@ -21,7 +21,7 @@ class ComponentOrigin private constructor(
     @Enumerated(EnumType.STRING)
     @Column(name = "origin_type", length = 32)
     val type: ComponentOriginType,
-    @Column(name = "origin_id")
+    @Column(name = "origin_id", columnDefinition = "TEXT")
     val id: String,
     @Column(name = "origin_version")
     val version: Int?,

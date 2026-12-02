@@ -4109,7 +4109,8 @@ profile or template is later changed or removed.
 **Test method:** `ComponentTemplateControllerV4Test` — `` `SYS-112 create from a template stores its id and version` `` (1),
 `` `SYS-112 template dry run stores nothing` `` (4);
 `ProfileOnCreateTest` — `` `SYS-112 create with a profile stores its id and no version` `` (2),
-`` `SYS-112 create without a profile stores no origin` `` (3);
+`` `SYS-112 create without a profile stores no origin` `` (3),
+`` `SYS-112 a profile id longer than 255 characters is stored as the origin` `` (2);
 `ComponentOriginTest` — `` `SYS-112 profile origin has no version` `` (2),
 `` `SYS-112 template origin has id and version` `` (1), `` `SYS-112 blank origin id is rejected` ``.
 
