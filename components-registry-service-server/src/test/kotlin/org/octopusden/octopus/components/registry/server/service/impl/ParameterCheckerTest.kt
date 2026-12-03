@@ -39,7 +39,9 @@ fun crsList(
     list: TemplateList,
     required: Boolean = true,
     default: List<String> = emptyList(),
-) = TemplateParameter.CrsList(name, "Label of $name", null, required, list, default)
+    options: List<String>? = null,
+    maxSelection: Int? = null,
+) = TemplateParameter.CrsList(name, "Label of $name", null, required, list, options, maxSelection, default)
 
 fun person(
     name: String,

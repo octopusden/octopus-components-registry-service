@@ -1,0 +1,36 @@
+## 1. Load
+
+- [x] 1.1 Write failing tests in `TemplateCrsListParserTest` (new class, as `TemplateParserTest` is at the detekt size limit): options and max-selection accepted on
+      `crs-list`; an option outside a static list; max-selection on a single-value list; default
+      outside the options or over max-selection; labels options not checked on load
+- [x] 1.2 Implement: `TemplateParameter.CrsList` gains `options` and `maxSelection`;
+      `TemplateParameterParser.crsList` checks them
+- [x] 1.3 Confirm tests pass (TemplateCrsListParserTest 9, TemplateParserTest 87, ParameterCheckerTest 23, 0 failures)
+
+## 2. Dry run and create
+
+- [ ] 2.1 Write failing tests in `ParameterCheckerTest`: P6 for a value outside the options (no
+      P7); P9 over max-selection; P7 skipped for an option missing from the dictionary
+- [ ] 2.2 Write a failing dry-run test: a labels option missing from the dictionary is a template
+      problem
+- [ ] 2.3 Implement: `ParameterChecker.crsList`; a `TemplateProblems` check beside `fixedLabels`,
+      called from `TemplateDryRun`
+- [ ] 2.4 Confirm tests pass
+
+## 3. API
+
+- [ ] 3.1 Write a failing test in `ComponentTemplateControllerV4Test`: the solution case returns
+      `values: [helm, ansible]` and `maxSelection: 1`
+- [ ] 3.2 Implement: `ComponentTemplateResponse`
+- [ ] 3.3 Confirm tests pass; regenerate `v4.json` with `generateOpenApiDocs`
+
+## 4. Docs
+
+- [ ] 4.1 `functional-spec.md` — the template parameters and load checks
+- [ ] 4.2 `api-changelog.md` — `options` and `max-selection` on `crs-list`, `maxSelection` in the
+      response
+- [ ] 4.3 `.release-line` — bump per the style guide
+
+## 5. Finalization
+
+- [ ] 5.1 `test qualityStatic` and the touched `dbTest` suites green
