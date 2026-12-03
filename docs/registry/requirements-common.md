@@ -4111,6 +4111,7 @@ profile or template is later changed or removed.
 `ProfileOnCreateTest` — `` `SYS-112 create with a profile stores its id and no version` `` (2),
 `` `SYS-112 create without a profile stores no origin` `` (3),
 `` `SYS-112 a profile id longer than 255 characters is stored as the origin` `` (2);
+`FlywayValidatePostgresStartupTest` — `` `SYS-112 a long origin id is stored by the Flyway schema` `` (2);
 `ComponentOriginTest` — `` `SYS-112 profile origin has no version` `` (2),
 `` `SYS-112 template origin has id and version` `` (1), `` `SYS-112 blank origin id is rejected` ``.
 
