@@ -9,13 +9,14 @@
 
 ## 2. Dry run and create
 
-- [ ] 2.1 Write failing tests in `ParameterCheckerTest`: P6 for a value outside the options (no
+- [x] 2.1 Write failing tests in `ParameterCheckerTest`: P6 for a value outside the options (no
       P7); P9 over max-selection; P7 skipped for an option missing from the dictionary
-- [ ] 2.2 Write a failing dry-run test: a labels option missing from the dictionary is a template
+- [x] 2.2 Write a failing dry-run test: a labels option missing from the dictionary is a template
       problem
-- [ ] 2.3 Implement: `ParameterChecker.crsList`; a `TemplateProblems` check beside `fixedLabels`,
+- [x] 2.3 Implement: `ParameterChecker.crsList`; a `TemplateProblems` check beside `fixedLabels`,
       called from `TemplateDryRun`
-- [ ] 2.4 Confirm tests pass
+- [x] 2.4 Confirm tests pass (ParameterCheckerTest 26, TemplateDryRunTest 4, TemplateProblemsTest 12,
+      0 failures)
 
 ## 3. API
 

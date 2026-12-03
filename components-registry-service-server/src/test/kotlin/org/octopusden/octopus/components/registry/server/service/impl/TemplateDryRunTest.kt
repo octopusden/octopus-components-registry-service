@@ -101,4 +101,25 @@ class TemplateDryRunTest {
         val problem = run.problems.single { it.fields == listOf("baseConfiguration.vcsEntries[1].vcsPath") }
         assertEquals(setOf("UI"), problem.parameters)
     }
+
+    @Test
+    @DisplayName("a chosen labels option missing from the dictionary passes the parameter checks and is a template problem, with no commit")
+    fun labelsOptionMissingFromDictionary() {
+        val template =
+            parsedTemplate(
+                exampleTemplate().apply {
+                    at("parameters")["SOLUTION"] =
+                        linkedMapOf("label" to "Solution", "type" to "crs-list", "list" to "labels", "options" to listOf("helm", "plugin"))
+                    at("fields")["labels"] = "{{ SOLUTION }}"
+                },
+            )
+
+        val run = run(IllegalArgumentException("not reached by a commit"), template, mapOf("SOLUTION" to listOf("helm")))
+
+        assertEquals(emptyList<ParameterProblem>(), run.parameterProblems)
+        val problem = run.problems.single { it.templateProblem }
+        assertEquals(listOf("labels"), problem.fields)
+        assertEquals("labels: 'helm' is not in the labels dictionary", problem.message)
+        assertEquals(null, run.created)
+    }
 }

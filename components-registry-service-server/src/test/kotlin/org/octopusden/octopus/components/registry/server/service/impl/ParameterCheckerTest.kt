@@ -188,6 +188,36 @@ class ParameterCheckerTest {
     }
 
     @Test
+    @DisplayName("P6: a crs-list value outside its options fails with P6 only, not P7; a crs-list without options still gets P7")
+    fun crsListOptions() {
+        val template = templateWith(crsList("SOLUTION", TemplateList.LABELS, options = listOf("ui", "helm")))
+
+        assertEquals(listOf("SOLUTION" to Check.P6_OPTION), failedChecks(template, "SOLUTION" to listOf("nosuchlabel")))
+        assertEquals(listOf("SOLUTION" to Check.P6_OPTION), failedChecks(template, "SOLUTION" to listOf("plugin")))
+        assertEquals(
+            listOf("EXTRA" to Check.P7_LIST_VALUE),
+            failedChecks(templateWith(crsList("EXTRA", TemplateList.LABELS)), "EXTRA" to listOf("plugin", "nosuchlabel")),
+        )
+    }
+
+    @Test
+    @DisplayName("P7 is skipped for an option missing from the dictionary: the template check reports it")
+    fun crsListOptionMissingFromDictionary() {
+        val template = templateWith(crsList("SOLUTION", TemplateList.LABELS, options = listOf("ui", "helm")))
+
+        assertEquals(emptyList<Any>(), failedChecks(template, "SOLUTION" to listOf("helm")))
+    }
+
+    @Test
+    @DisplayName("P9: a crs-list over max-selection fails; at the limit it passes")
+    fun crsListMaxSelection() {
+        val template = templateWith(crsList("SOLUTION", TemplateList.LABELS, options = listOf("ui", "plugin"), maxSelection = 1))
+
+        assertEquals(listOf("SOLUTION" to Check.P9_MAX_SELECTION), failedChecks(template, "SOLUTION" to listOf("ui", "plugin")))
+        assertEquals(emptyList<Any>(), failedChecks(template, "SOLUTION" to listOf("ui")))
+    }
+
+    @Test
     @DisplayName("P8: an inactive or unknown login fails; an active one passes")
     fun p8ActiveEmployee() {
         val template = templateWith(person("RELEASE_MANAGERS", multiple = true))
