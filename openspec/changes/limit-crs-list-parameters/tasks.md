@@ -28,10 +28,10 @@
 
 ## 4. Docs
 
-- [ ] 4.1 `functional-spec.md` — the template parameters and load checks
-- [ ] 4.2 `api-changelog.md` — `options` and `max-selection` on `crs-list`, `maxSelection` in the
+- [x] 4.1 `functional-spec.md` — the template parameters and load checks
+- [x] 4.2 `api-changelog.md` — `options` and `max-selection` on `crs-list`, `maxSelection` in the
       response
-- [ ] 4.3 `.release-line` — bump per the style guide
+- [x] 4.3 `.release-line` — bump per the style guide
 
 ## 5. Finalization
 

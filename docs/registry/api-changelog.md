@@ -18,6 +18,10 @@ refresh it with `./gradlew :components-registry-service-server:generateOpenApiDo
 
 ## Unreleased
 
+- **`crs-list` template parameters take `options` and `max-selection`.** `GET /rest/api/4/component-templates/{id}`
+  returns such a parameter's `options` as `values`, in configured order, and its `maxSelection`. A dry run or
+  create rejects a value outside the options (P6) or more than `max-selection` values (P9). A `labels` option
+  missing from the dictionary is a template problem. Additive: a `crs-list` without options is unchanged.
 - **`artifactIds` PATCH accepts the component's current ownership ranges.** A per-range ownership
   mapping may now be re-sent at a range the component already owns by, even with no configuration row
   there (migration writes a DSL block that differs from the base only in groupId/artifactId that way),
