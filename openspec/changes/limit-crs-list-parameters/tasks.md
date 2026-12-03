@@ -44,3 +44,9 @@
     `ReloadConfigComponentProfilesTest` 8, `SolutionKeyWithoutProfileTest` 4 — 0 failures
   - left to CI: `:components-registry-automation:test` (cannot resolve `kotlin-test` locally; deploys
     to OKD), `:components-registry-compat-test:test`, and the Postgres suites (no Docker locally)
+- [x] 5.2 Review fixes (added on review)
+  - [x] 5.2.1 A blank option next to a real one fails the template ("must not contain a blank option");
+        `options: []` keeps "required, with at least one option"
+  - [x] 5.2.2 A dry-run test for a labels option missing from the dictionary when the chosen option is
+        in it: a template problem, and the create does not commit
+  - [x] 5.2.3 SYS-115 in `requirements-common.md`; the new tests carry the `SYS-115` prefix

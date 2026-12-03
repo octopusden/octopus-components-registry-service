@@ -104,6 +104,7 @@
 | SYS-109 | Cross-component ownership uniqueness compares a base (`ALL_VERSIONS`) mapping only where it is in force: the component's supported versions minus its own per-range override ranges (range subtraction with exact bracket inclusivity, composite ranges and whitespace after a comma, in the registry's numeric version order); an unparseable range keeps the unsubtracted ranges                                                                                                                       | High | unit + integration-test | ✅ Tested |
 | SYS-110 | Component templates: a template may set any number of VCS entries (`baseConfiguration.vcsEntries[i]`: `vcsPath`, `branch`, `tag`, `checkoutDirectory`) and `baseConfiguration.buildWorkingDirectory`, rendered into the create request in index order; only the first entry takes the `component-defaults` branch and tag. With more than one entry, a gap in the indexes is failed on load with one problem naming the first missing entry, and a template missing any entry's `vcsPath`, or a `checkoutDirectory` after the first, is failed on load with a problem naming it; so is a first-entry `checkoutDirectory` without a build working directory. An entry after the first that renders empty keeps its place, and the dry run reports its empty `vcsPath`. A checkout layout failure of the create names the template field, and a field that rendered empty names its parameters. Profile `rules` still name only the first entry's `vcsPath`, `branch` and `tag` | High | unit-test | ✅ Tested |
 | SYS-111 | An ownership-uniqueness 409 explains the conflict in plain words: what each component claims (all artifacts of the group, all not claimed by others, or the `group:artifactId` list), the versions (`all versions` instead of `(,0),[0,)`), and a fix hint that resolves that pairing (ALL vs ALL: narrow both or move one to another group). The `uniqueness violation: groupId/artifactId ownership` prefix and `UNIQUENESS_VIOLATION` code are unchanged                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | High | unit-test | ✅ Tested |
+| SYS-115 | Component templates: a `crs-list` parameter may set `options` (the values of its list it allows) and, for `labels` only, `max-selection`. Options of `build-systems` and `escrow-generation` are checked on load; a blank or repeated option, a default outside the options and a default over `max-selection` fail the template. `labels` options are checked by every dry run, a missing one being a template problem. A dry run or create rejects a value outside the options (P6) and more than `max-selection` values (P9). Describe returns the options as `values`, in configured order, and `maxSelection` | High | unit + integration-test | ✅ Tested |
 
 ---
 
@@ -4082,3 +4083,50 @@ usual cause is claiming all artifacts of a group another component already partl
 
 **Test method:** `OwnershipCollisionMatrixTest` — `` `SYS-111 message for ALL vs EXPLICIT` `` (1),
 `` `SYS-111 message for ALL vs ALL` `` (2), `` `SYS-111 message for EXPLICIT vs EXPLICIT` `` (3).
+
+### SYS-115: Component templates — `crs-list` options and max-selection
+
+**Priority:** High
+**Test layer:** unit + integration-test
+**Status:** ✅ Tested
+
+**Motivation:**
+A `crs-list` parameter offered its whole list, so a template could not limit the choice, such as
+exactly one of two solution labels.
+
+**Description:**
+- A `crs-list` parameter may set `options`, the values of its list it allows, and `max-selection`,
+  for the `labels` list only.
+- Options of `build-systems` and `escrow-generation` are checked on load against the list. A blank
+  or repeated option, an empty `options`, a default outside the options and a default over
+  `max-selection` fail the template.
+- `labels` options are not checked on load. Every dry run and create checks them against the labels
+  dictionary, and a missing one is a template problem.
+- A dry run or create rejects a value outside the options (P6, and no P7) and more than
+  `max-selection` values (P9). An option missing from the dictionary passes the parameter checks and
+  is reported as a template problem.
+- Describe returns the options as `values`, in configured order, and `maxSelection`.
+- A `crs-list` without `options` and `max-selection` behaves as before.
+
+**Acceptance criteria:**
+1. `options` and `max-selection` load on a `labels` parameter; without them both are absent.
+2. `labels` options are not checked on load.
+3. An option outside a static list, a blank, empty or repeated option, `max-selection` on a
+   single-value list, and a default outside the options or over `max-selection` are failed with a
+   problem naming the key.
+4. A value outside the options is P6 only; more than `max-selection` values is P9; an option
+   missing from the dictionary passes the parameter checks.
+5. A `labels` option missing from the dictionary is a template problem on the fields using the
+   parameter, and nothing commits.
+6. Describe returns `values` in configured order and `maxSelection`.
+
+**Test method:** `TemplateCrsListParserTest` — `` `SYS-115 options and max-selection on labels` `` (1),
+`` `SYS-115 crs-list without options` `` (1), `` `SYS-115 labels options not checked on load` `` (2),
+`` `SYS-115 option outside static list` `` (3), `` `SYS-115 max-selection on single-value list` `` (3),
+`` `SYS-115 empty options` `` (3), `` `SYS-115 blank option` `` (3), `` `SYS-115 repeated option` `` (3),
+`` `SYS-115 default outside options` `` (3), `` `SYS-115 default over max-selection` `` (3);
+`ParameterCheckerTest` — `` `SYS-115 crs-list value outside options` `` (4),
+`` `SYS-115 option missing from dictionary passes` `` (4), `` `SYS-115 crs-list over max-selection` `` (4);
+`TemplateDryRunTest` — `` `SYS-115 chosen labels option missing from dictionary` `` (5),
+`` `SYS-115 unchosen labels option missing from dictionary` `` (5);
+`ComponentTemplateControllerV4Test` — `` `SYS-115 describe crs-list options` `` (6).

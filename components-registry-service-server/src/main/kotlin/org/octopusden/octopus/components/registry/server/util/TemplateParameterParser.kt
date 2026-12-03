@@ -94,13 +94,7 @@ internal class TemplateParameterParser(
         val list =
             TemplateList.byKey(key)
                 ?: return null.also { keys.problem("list", "'$key' is not one of ${TemplateList.entries.joinToString { it.key }}") }
-        val listed = keys.list(OPTIONS)
-        val options = listed.filter { it.isNotBlank() }.takeIf { listed.isNotEmpty() }
-        when {
-            options == null -> Unit
-            options.isEmpty() -> keys.problem(OPTIONS, "required, with at least one option")
-            options.size != options.toSet().size -> keys.problem(OPTIONS, "repeats an option")
-        }
+        val options = crsListOptions()
         val maxSelection = keys.number(MAX_SELECTION, positive = true)
         if (maxSelection != null && !list.multiple) keys.problem(MAX_SELECTION, "applies only to the labels list")
         val default = default(list.multiple)
@@ -108,6 +102,19 @@ internal class TemplateParameterParser(
         if (options != null) default.filter { it !in options }.forEach { keys.problem(DEFAULT, "'$it' is not one of the options") }
         if (maxSelection != null && default.size > maxSelection) keys.problem(DEFAULT, "more than max-selection ($maxSelection) values")
         return TemplateParameter.CrsList(name, common.label, common.hint, common.required, list, options, maxSelection, default)
+    }
+
+    /** The options of a `crs-list`, or `null` when the key is absent; `options: []` arrives as one blank item. */
+    private fun crsListOptions(): List<String>? {
+        val listed = keys.list(OPTIONS)
+        val options = listed.filter { it.isNotBlank() }.takeIf { listed.isNotEmpty() }
+        when {
+            options == null -> Unit
+            options.isEmpty() -> keys.problem(OPTIONS, "required, with at least one option")
+            options.size != listed.size -> keys.problem(OPTIONS, "must not contain a blank option")
+            options.size != options.toSet().size -> keys.problem(OPTIONS, "repeats an option")
+        }
+        return options
     }
 
     private fun checkCrsListValues(

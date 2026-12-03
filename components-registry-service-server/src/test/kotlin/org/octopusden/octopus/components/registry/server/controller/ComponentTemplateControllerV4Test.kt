@@ -324,8 +324,8 @@ class ComponentTemplateControllerV4Test {
     }
 
     @Test
-    @DisplayName("describe: a crs-list with options returns them in configured order, with max-selection")
-    fun describeCrsListOptions() {
+    @DisplayName("SYS-115: describe: a crs-list with options returns them in configured order, with max-selection")
+    fun `SYS-115 describe crs-list options`() {
         configure(
             standaloneTemplate().apply {
                 at("parameters")["SOLUTION"] =

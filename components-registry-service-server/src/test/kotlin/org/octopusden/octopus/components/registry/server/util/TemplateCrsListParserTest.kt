@@ -52,8 +52,8 @@ class TemplateCrsListParserTest {
         }
 
     @Test
-    @DisplayName("a labels crs-list takes options and max-selection")
-    fun crsListOptionsAndMaxSelection() {
+    @DisplayName("SYS-115: a labels crs-list takes options and max-selection")
+    fun `SYS-115 options and max-selection on labels`() {
         val template = withLabelsParameter("options" to listOf("helm", "ansible"), "max-selection" to "1")
 
         assertEquals(emptyList<String>(), problems(template))
@@ -63,8 +63,8 @@ class TemplateCrsListParserTest {
     }
 
     @Test
-    @DisplayName("a crs-list without options or max-selection has neither")
-    fun crsListWithoutOptions() {
+    @DisplayName("SYS-115: a crs-list without options or max-selection has neither")
+    fun `SYS-115 crs-list without options`() {
         val parameter = parameter(withLabelsParameter(), "SOLUTION")
 
         assertEquals(null, parameter.options)
@@ -72,14 +72,14 @@ class TemplateCrsListParserTest {
     }
 
     @Test
-    @DisplayName("labels options are not checked on load: any label loads")
-    fun labelsOptionsNotCheckedOnLoad() {
+    @DisplayName("SYS-115: labels options are not checked on load: any label loads")
+    fun `SYS-115 labels options not checked on load`() {
         assertEquals(emptyList<String>(), problems(withLabelsParameter("options" to listOf("no-such-label"))))
     }
 
     @Test
-    @DisplayName("an option outside a static list is a problem naming options")
-    fun optionNotInStaticList() {
+    @DisplayName("SYS-115: an option outside a static list is a problem naming options")
+    fun `SYS-115 option outside static list`() {
         assertProblem(
             "parameters.BS.options",
             withParameter("BS", "list" to "build-systems", "options" to listOf("GRADLE", "NO_SUCH")),
@@ -87,8 +87,8 @@ class TemplateCrsListParserTest {
     }
 
     @Test
-    @DisplayName("max-selection on a single-value list is a problem")
-    fun maxSelectionOnSingleValueList() {
+    @DisplayName("SYS-115: max-selection on a single-value list is a problem")
+    fun `SYS-115 max-selection on single-value list`() {
         assertProblem(
             "parameters.BS.max-selection",
             withParameter("BS", "list" to "build-systems", "max-selection" to "1"),
@@ -96,26 +96,35 @@ class TemplateCrsListParserTest {
     }
 
     @Test
-    @DisplayName("an empty options list is a problem")
-    fun crsListEmptyOptions() {
+    @DisplayName("SYS-115: an empty options list is a problem")
+    fun `SYS-115 empty options`() {
         assertProblem("parameters.SOLUTION.options", withLabelsParameter("options" to ""))
     }
 
     @Test
-    @DisplayName("a repeated crs-list option is a problem")
-    fun crsListRepeatedOption() {
+    @DisplayName("SYS-115: a blank crs-list option next to a real one is a problem")
+    fun `SYS-115 blank option`() {
+        assertProblem(
+            "parameters.BS.options",
+            withParameter("BS", "list" to "build-systems", "options" to listOf("GRADLE", "")),
+        )
+    }
+
+    @Test
+    @DisplayName("SYS-115: a repeated crs-list option is a problem")
+    fun `SYS-115 repeated option`() {
         assertProblem("parameters.SOLUTION.options", withLabelsParameter("options" to listOf("helm", "helm")))
     }
 
     @Test
-    @DisplayName("a crs-list default outside the options is a problem")
-    fun crsListDefaultNotAnOption() {
+    @DisplayName("SYS-115: a crs-list default outside the options is a problem")
+    fun `SYS-115 default outside options`() {
         assertProblem("parameters.SOLUTION.default", withLabelsParameter("options" to listOf("helm", "ansible"), "default" to "other"))
     }
 
     @Test
-    @DisplayName("a crs-list default over max-selection is a problem")
-    fun crsListDefaultOverMaxSelection() {
+    @DisplayName("SYS-115: a crs-list default over max-selection is a problem")
+    fun `SYS-115 default over max-selection`() {
         assertProblem(
             "parameters.SOLUTION.default",
             withLabelsParameter("options" to listOf("helm", "ansible"), "max-selection" to "1", "default" to listOf("helm", "ansible")),
