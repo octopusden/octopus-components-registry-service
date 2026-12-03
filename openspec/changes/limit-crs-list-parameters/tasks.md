@@ -20,10 +20,11 @@
 
 ## 3. API
 
-- [ ] 3.1 Write a failing test in `ComponentTemplateControllerV4Test`: the solution case returns
+- [x] 3.1 Write a failing test in `ComponentTemplateControllerV4Test`: the solution case returns
       `values: [helm, ansible]` and `maxSelection: 1`
-- [ ] 3.2 Implement: `ComponentTemplateResponse`
-- [ ] 3.3 Confirm tests pass; regenerate `v4.json` with `generateOpenApiDocs`
+- [x] 3.2 Implement: `ComponentTemplateResponse`
+- [x] 3.3 Confirm tests pass; regenerate `v4.json` with `generateOpenApiDocs`
+      (ComponentTemplateControllerV4Test 35, 0 failures; `v4.json` changes only the `values` description)
 
 ## 4. Docs
 
