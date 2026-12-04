@@ -37,8 +37,11 @@ import java.nio.file.Paths
  *
  * Fixtures:
  * - `TESTONE`: BASE `$major.$minor.$service.$fix`, a hotfix branch, no override.
- * - `TEST_PER_RANGE_HOTFIX_FORMAT`: BASE `$major.$minor.$service-$fix`, override
- *   `$major.$minor.$service-$fix-$build` for `[2.0,)`.
+ * - `TEST_PER_RANGE_HOTFIX_FORMAT`: BASE `$major.$minor.$service-$fix-$build` (the newest block, ADR-018),
+ *   override `$major.$minor.$service-$fix` for `[1.0,2.0)`.
+ * - `SUB`: BASE `$major.$minor.$service-$build`; used only by the clear test.
+ *
+ * Each test edits its own component, so the tests do not depend on their order.
  */
 @AutoConfigureMockMvc
 @SpringBootTest(
@@ -71,7 +74,7 @@ class HotfixVersionFormatEditTest {
     @BeforeAll
     fun importFixtures() {
         mvc.perform(post("/rest/api/4/admin/migrate-defaults").with(adminJwt())).andExpect(status().isOk)
-        for (name in listOf(TESTONE, PER_RANGE)) {
+        for (name in listOf(TESTONE, PER_RANGE, CLEARED)) {
             mvc.perform(post("/rest/api/4/admin/migrate-component/$name").with(adminJwt())).andExpect(status().isOk)
             sourceRegistry.setComponentSource(name, "db")
         }
@@ -138,9 +141,48 @@ class HotfixVersionFormatEditTest {
         assertEquals("1.0.0-0", v2HotfixVersion(TESTONE, "1.0.0"))
     }
 
+    /** `configurations[BASE].jira.hotfixVersionFormat` of the v4 detail, or null. */
+    private fun v4BaseHotfixFormat(name: String): String? =
+        v4Component(name)["configurations"]
+            .first { it["rowType"].asText() == "BASE" }["jira"]["hotfixVersionFormat"]
+            .takeUnless { it == null || it.isNull }
+            ?.asText()
+
+    @Test
+    @DisplayName("SYS-112: inside a hotfix override range the override still wins after a v4 edit of BASE")
+    fun `SYS-112 override range still wins after a v4 edit of BASE`() {
+        // ADR-018: import puts the newest block's value ([2.0,)) on BASE, and the older [1.0,2.0) block
+        // becomes the override.
+        assertEquals("\$major.\$minor.\$service-\$fix-\$build", v2HotfixFormat(PER_RANGE, "2.0.0"), "precondition: BASE")
+        assertEquals("\$major.\$minor.\$service-\$fix", v2HotfixFormat(PER_RANGE, "1.5.0"), "precondition: override")
+
+        patchHotfixFormat(PER_RANGE, "\"\$major.\$minor.\$service\"")
+
+        assertEquals("\$major.\$minor.\$service", v2HotfixFormat(PER_RANGE, "2.0.0"), "BASE takes the edit")
+        assertEquals("\$major.\$minor.\$service-\$fix", v2HotfixFormat(PER_RANGE, "1.5.0"), "the override still wins")
+    }
+
+    @Test
+    @DisplayName("SYS-112: an empty or whitespace hotfix version format clears it; null leaves it unchanged")
+    fun `SYS-112 blank clears the hotfix version format and null leaves it unchanged`() {
+        patchHotfixFormat(CLEARED, "\"\$major.\$minor.\$service-\$fix\"")
+
+        patchHotfixFormat(CLEARED, "null")
+        assertEquals("\$major.\$minor.\$service-\$fix", v4BaseHotfixFormat(CLEARED), "null leaves it unchanged")
+
+        patchHotfixFormat(CLEARED, "\"  \"")
+        assertEquals(null, v4BaseHotfixFormat(CLEARED), "whitespace clears")
+
+        patchHotfixFormat(CLEARED, "\"\$major.\$minor.\$service-\$fix\"")
+        patchHotfixFormat(CLEARED, "\"\"")
+        assertEquals(null, v4BaseHotfixFormat(CLEARED), "empty clears")
+        assertEquals(null, v4Component(CLEARED)["jiraHotfixVersionFormat"].takeUnless { it.isNull }, "top-level alias")
+    }
+
     companion object {
         private const val TESTONE = "TESTONE"
         private const val PER_RANGE = "TEST_PER_RANGE_HOTFIX_FORMAT"
+        private const val CLEARED = "SUB"
 
         @JvmStatic
         val postgres =
