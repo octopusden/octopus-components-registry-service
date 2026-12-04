@@ -769,9 +769,10 @@ class ComponentManagementServiceImpl(
         request.jiraDisplayName?.let { if (!fieldConfigService.isHidden("component.jiraDisplayName")) entity.jiraDisplayName = it }
         request.jiraHotfixVersionFormat?.let {
             if (!fieldConfigService.isHidden("component.jiraHotfixVersionFormat")) {
-                entity.jiraHotfixVersionFormat = it
-                // SYS-112: the resolver reads the BASE row first, so the edit must land there.
-                entity.configurations.firstOrNull { row -> row.rowType == ROW_TYPE_BASE }?.jiraHotfixVersionFormat = it
+                // SYS-112: blank clears; the resolver reads the BASE row first, so the edit must land there.
+                val normalized = clearBlankScalar(it)
+                entity.jiraHotfixVersionFormat = normalized
+                entity.configurations.firstOrNull { row -> row.rowType == ROW_TYPE_BASE }?.jiraHotfixVersionFormat = normalized
             }
         }
         request.vcsExternalRegistry?.let {
