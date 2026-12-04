@@ -10,6 +10,8 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
 import org.octopusden.cloud.commons.security.client.AuthServerClient
 import org.octopusden.octopus.components.registry.server.ComponentRegistryServiceApplication
+import org.octopusden.octopus.components.registry.server.entity.RegistryConfigEntity
+import org.octopusden.octopus.components.registry.server.repository.RegistryConfigRepository
 import org.octopusden.octopus.components.registry.server.service.ComponentSourceRegistry
 import org.octopusden.octopus.components.registry.server.support.adminJwt
 import org.springframework.beans.factory.annotation.Autowired
@@ -21,6 +23,7 @@ import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
 import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.ResultMatcher
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
@@ -67,6 +70,9 @@ class HotfixVersionFormatEditTest {
     @Autowired
     private lateinit var sourceRegistry: ComponentSourceRegistry
 
+    @Autowired
+    private lateinit var registryConfigRepository: RegistryConfigRepository
+
     init {
         val testResourcesPath =
             Paths.get(HotfixVersionFormatEditTest::class.java.getResource("/expected-data")!!.toURI()).parent
@@ -97,6 +103,7 @@ class HotfixVersionFormatEditTest {
     private fun patchHotfixFormat(
         name: String,
         valueJson: String,
+        expected: ResultMatcher = status().isOk,
     ) {
         val current = v4Component(name)
         mvc
@@ -105,7 +112,7 @@ class HotfixVersionFormatEditTest {
                     .with(adminJwt())
                     .contentType(APPLICATION_JSON)
                     .content("""{"version":${current["version"].asLong()},"jiraHotfixVersionFormat":$valueJson}"""),
-            ).andExpect(status().isOk)
+            ).andExpect(expected)
     }
 
     private fun v2HotfixFormat(
@@ -220,6 +227,42 @@ class HotfixVersionFormatEditTest {
         val blank = createWithHotfixFormat("\"  \"")
         assertEquals(null, v4BaseHotfixFormat(blank))
         assertEquals(null, v4Component(blank)["jiraHotfixVersionFormat"].takeUnless { it.isNull })
+    }
+
+    /** Run [block] with the hotfix field under [policy] in the field-config cache row, then restore the row. */
+    private fun withHotfixFieldPolicy(
+        policy: Map<String, String>,
+        block: () -> Unit,
+    ) {
+        val saved = registryConfigRepository.findById("field-config").orElse(null)?.value
+        val entity = registryConfigRepository.findById("field-config").orElse(RegistryConfigEntity(key = "field-config"))
+        entity.value = mapOf("component" to mapOf("jiraHotfixVersionFormat" to policy))
+        registryConfigRepository.save(entity)
+        try {
+            block()
+        } finally {
+            if (saved == null) {
+                registryConfigRepository.deleteById("field-config")
+            } else {
+                registryConfigRepository.save(entity.also { it.value = saved })
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("SYS-112: read-only compares against the BASE hotfix version format; hidden strips the edit")
+    fun `SYS-112 read-only and hidden policies apply to the BASE hotfix version format`() {
+        val name = createWithHotfixFormat("\"\$major.\$minor.\$service-\$fix\"")
+
+        withHotfixFieldPolicy(mapOf("visibility" to "readonly")) {
+            patchHotfixFormat(name, "\"\$major.\$minor.\$service-\$fix\"")
+            patchHotfixFormat(name, "\"\$major.\$minor.\$service\"", status().isUnprocessableEntity)
+        }
+        withHotfixFieldPolicy(mapOf("visibility" to "hidden")) {
+            patchHotfixFormat(name, "\"\$major.\$minor.\$service\"")
+        }
+
+        assertEquals("\$major.\$minor.\$service-\$fix", v4BaseHotfixFormat(name))
     }
 
     companion object {

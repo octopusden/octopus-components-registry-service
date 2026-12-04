@@ -68,7 +68,9 @@ class V14HotfixVersionFormatMigrationIntegrationTest {
                 .executeQuery(
                     "SELECT c.component_key, b.jira_hotfix_version_format, c.jira_hotfix_version_format FROM components c " +
                         "LEFT JOIN component_configurations b ON b.component_id = c.id AND b.row_type = 'BASE'",
-                ).use { rs -> generateSequence { if (rs.next()) rs.getString(1) to (rs.getString(2) to rs.getString(3)) else null }.toMap() }
+                ).use { rs ->
+                    generateSequence { if (rs.next()) rs.getString(1) to (rs.getString(2) to rs.getString(3)) else null }.toMap()
+                }
         }
 
     @Test
