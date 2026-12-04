@@ -39,9 +39,9 @@ The scenarios apply to components whose effective source is the database, at sup
 - **WHEN** the reconciliation migration runs
 - **THEN** the BASE row holds the component-level value and the migration log lists the component
 
-#### Scenario: An import-shape difference keeps what builds resolve
+#### Scenario: An unexplained difference keeps what builds resolve
 
-- **GIVEN** a component whose component-level and BASE hotfix version formats differ only because of import (newest version block on BASE, DSL top-level value on the component), with no v4 update in the audit log
+- **GIVEN** a component whose component-level and BASE hotfix version formats are both non-null and differ, with no v4 update to that value in the audit log
 - **WHEN** the reconciliation migration runs
 - **THEN** the BASE row is unchanged, the component-level value is cleared, and resolved output does not change
 

@@ -96,9 +96,9 @@ class V14HotfixVersionFormatMigrationIntegrationTest {
                 conn.component("edited", "EDIT")
                 conn.base("edited", "IMPORTED")
                 conn.v4Update("edited", "EDIT")
-                // Conflict without a v4 edit (ADR-018 import shape): B wins.
-                conn.component("import-shape", "TOP_LEVEL")
-                conn.base("import-shape", "NEWEST_BLOCK")
+                // Conflict without a v4 edit (unexplained): B, what builds use today, wins.
+                conn.component("unexplained", "OTHER")
+                conn.base("unexplained", "NEWEST_BLOCK")
                 // An edit recorded by the git-history import is not a v4 edit.
                 conn.component("history-only", "HIST")
                 conn.base("history-only", "NEWEST_BLOCK")
@@ -122,7 +122,7 @@ class V14HotfixVersionFormatMigrationIntegrationTest {
                         "component-only" to ("C" to null),
                         "equal" to ("X" to null),
                         "edited" to ("EDIT" to null),
-                        "import-shape" to ("NEWEST_BLOCK" to null),
+                        "unexplained" to ("NEWEST_BLOCK" to null),
                         "history-only" to ("NEWEST_BLOCK" to null),
                         "blank-base" to ("C" to null),
                         "blank-component" to ("" to null),

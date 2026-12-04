@@ -18,7 +18,7 @@ BEGIN
 END $$;
 
 -- C goes to B when B is null, or when the audit log shows C was set by a v4 edit (source 'api').
--- Otherwise (an ADR-018 import shape: newest block on B, DSL top-level value on C) B is kept.
+-- Otherwise the difference is unexplained (import writes the same value to both); B, what builds use today, is kept.
 DO $$
 DECLARE
     moved TEXT;
@@ -51,7 +51,7 @@ BEGIN
     RAISE NOTICE 'V14: hotfix version format moved to BASE for: %', coalesce(moved, '(none)');
 END $$;
 
--- Import-shape differences left on B: logged, resolved output unchanged.
+-- Unexplained differences left on B: logged for review, resolved output unchanged.
 DO $$
 DECLARE
     kept TEXT;
