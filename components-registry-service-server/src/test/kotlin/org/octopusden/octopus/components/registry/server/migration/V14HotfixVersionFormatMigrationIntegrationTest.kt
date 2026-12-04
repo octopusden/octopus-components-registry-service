@@ -1,0 +1,152 @@
+package org.octopusden.octopus.components.registry.server.migration
+
+import org.flywaydb.core.Flyway
+import org.flywaydb.core.api.FlywayException
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.DisplayName
+import org.junit.jupiter.api.Tag
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.Timeout
+import org.junit.jupiter.api.assertThrows
+import org.testcontainers.containers.PostgreSQLContainer
+import java.sql.Connection
+import java.sql.DriverManager
+
+/**
+ * SYS-112: V14 moves the component-level hotfix version format onto the BASE row and clears the
+ * component column, by the decision table of the `editor-reads-what-resolver-reads` design.
+ * `B` is the BASE row value, `C` the component column. Applies V1..V13 to a real PostgreSQL,
+ * seeds one component per table row, then applies V14.
+ */
+@Timeout(120)
+@Tag("integration")
+class V14HotfixVersionFormatMigrationIntegrationTest {
+    private fun PostgreSQLContainer<*>.flyway(target: String) =
+        Flyway
+            .configure()
+            .dataSource(jdbcUrl, username, password)
+            .locations("classpath:db/migration")
+            .target(target)
+            .load()
+
+    private fun Connection.exec(sql: String) = createStatement().use { it.execute(sql) }
+
+    private fun Connection.component(
+        key: String,
+        c: String?,
+    ) = exec("INSERT INTO components(component_key, jira_hotfix_version_format) VALUES ('$key', ${sqlString(c)})")
+
+    private fun Connection.base(
+        key: String,
+        b: String?,
+    ) = exec(
+        "INSERT INTO component_configurations(component_id, version_range, row_type, build_system, jira_hotfix_version_format) " +
+            "SELECT id, '(,0),[0,)', 'BASE', 'MAVEN', ${sqlString(b)} FROM components WHERE component_key = '$key'",
+    )
+
+    /** A v4 PATCH that set the component-level format to [value], as `AuditEventListener` records it. */
+    private fun Connection.v4Update(
+        key: String,
+        value: String,
+        source: String = "api",
+    ) = exec(
+        "INSERT INTO audit_log(entity_type, entity_id, action, change_diff, source) " +
+            "SELECT 'Component', id::text, 'UPDATE', " +
+            "'{\"jiraHotfixVersionFormat\":{\"old\":null,\"new\":${jsonString(value)}}}', '$source' " +
+            "FROM components WHERE component_key = '$key'",
+    )
+
+    private fun sqlString(value: String?) = value?.let { "'${it.replace("'", "''")}'" } ?: "NULL"
+
+    private fun jsonString(value: String) = "\"${value.replace("\\", "\\\\").replace("\"", "\\\"")}\""
+
+    /** key → (B, C) after the migration; B is absent for a component without a BASE row. */
+    private fun Connection.state(): Map<String, Pair<String?, String?>> =
+        createStatement().use { st ->
+            st
+                .executeQuery(
+                    "SELECT c.component_key, b.jira_hotfix_version_format, c.jira_hotfix_version_format FROM components c " +
+                        "LEFT JOIN component_configurations b ON b.component_id = c.id AND b.row_type = 'BASE'",
+                ).use { rs -> generateSequence { if (rs.next()) rs.getString(1) to (rs.getString(2) to rs.getString(3)) else null }.toMap() }
+        }
+
+    @Test
+    @DisplayName("SYS-112: V14 moves the component hotfix version format to BASE by the decision table")
+    fun `SYS-112 V14 moves the component hotfix version format to BASE by the decision table`() {
+        PostgreSQLContainer("postgres:16-alpine").use { postgres ->
+            postgres.start()
+            postgres.flyway("13").migrate()
+            DriverManager.getConnection(postgres.jdbcUrl, postgres.username, postgres.password).use { conn ->
+                // No BASE row, C null: nothing to move.
+                conn.component("no-base", null)
+                // B null, C null.
+                conn.component("both-null", null)
+                conn.base("both-null", null)
+                // B set, C null: keep B.
+                conn.component("base-only", null)
+                conn.base("base-only", "B")
+                // B null, C set: copy C (today's resolver already returns C).
+                conn.component("component-only", "C")
+                conn.base("component-only", null)
+                // Equal.
+                conn.component("equal", "X")
+                conn.base("equal", "X")
+                // Conflict with a v4 edit of C: C wins.
+                conn.component("edited", "EDIT")
+                conn.base("edited", "IMPORTED")
+                conn.v4Update("edited", "EDIT")
+                // Conflict without a v4 edit (ADR-018 import shape): B wins.
+                conn.component("import-shape", "TOP_LEVEL")
+                conn.base("import-shape", "NEWEST_BLOCK")
+                // An edit recorded by the git-history import is not a v4 edit.
+                conn.component("history-only", "HIST")
+                conn.base("history-only", "NEWEST_BLOCK")
+                conn.v4Update("history-only", "HIST", source = "git-history")
+                // Blank B with a v4 edit of C.
+                conn.component("blank-base", "C")
+                conn.base("blank-base", "")
+                conn.v4Update("blank-base", "C")
+                // A v4 edit that stored a blank C (the old PATCH did not clear).
+                conn.component("blank-component", "")
+                conn.base("blank-component", "B")
+                conn.v4Update("blank-component", "")
+
+                postgres.flyway("14").migrate()
+
+                assertEquals(
+                    mapOf(
+                        "no-base" to (null to null),
+                        "both-null" to (null to null),
+                        "base-only" to ("B" to null),
+                        "component-only" to ("C" to null),
+                        "equal" to ("X" to null),
+                        "edited" to ("EDIT" to null),
+                        "import-shape" to ("NEWEST_BLOCK" to null),
+                        "history-only" to ("NEWEST_BLOCK" to null),
+                        "blank-base" to ("C" to null),
+                        "blank-component" to ("" to null),
+                    ),
+                    conn.state(),
+                )
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("SYS-112: V14 fails and names a component with a hotfix version format but no BASE row")
+    fun `SYS-112 V14 fails on a component with a hotfix version format but no BASE row`() {
+        PostgreSQLContainer("postgres:16-alpine").use { postgres ->
+            postgres.start()
+            postgres.flyway("13").migrate()
+            DriverManager.getConnection(postgres.jdbcUrl, postgres.username, postgres.password).use { conn ->
+                conn.component("orphan-format", "C")
+
+                val error = assertThrows<FlywayException> { postgres.flyway("14").migrate() }
+
+                assertTrue(error.message!!.contains("orphan-format"), "names the component: ${error.message}")
+                assertEquals(mapOf("orphan-format" to (null to "C")), conn.state(), "nothing is written")
+            }
+        }
+    }
+}
