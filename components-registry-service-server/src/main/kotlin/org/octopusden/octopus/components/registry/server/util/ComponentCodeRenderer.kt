@@ -510,16 +510,8 @@ class ComponentCodeRenderer(
         s: ComponentConfigurationView,
         component: ComponentEntity,
     ) {
-        // hotfixVersionFormat has a per-component fallback layer. Mirror the resolver
-        // (`EntityMappers.buildJiraComponent`): once a per-range SCALAR_OVERRIDE has set it
-        // (`jiraHotfixVersionFormatOverridden`), the merged value wins as-is — including a
-        // null-clear; otherwise fall back to the per-component base value.
-        val effectiveHotfix =
-            if (s.jiraHotfixVersionFormatOverridden) {
-                s.jiraHotfixVersionFormat
-            } else {
-                s.jiraHotfixVersionFormat ?: component.jiraHotfixVersionFormat
-            }
+        // Like the other Jira formats: BASE, or the per-range override (a null-clear included).
+        val effectiveHotfix = s.jiraHotfixVersionFormat
         val hasContent =
             listOf(
                 s.jiraProjectKey,

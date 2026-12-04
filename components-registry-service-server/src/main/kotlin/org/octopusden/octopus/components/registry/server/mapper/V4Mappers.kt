@@ -74,7 +74,7 @@ fun ComponentEntity.toDetailResponse(teamcityBaseUrl: String? = null): Component
         releasesInDefaultBranch = this.releasesInDefaultBranch,
         labels = this.labelJunctions.map { it.labelCode }.toSet(),
         jiraDisplayName = this.jiraDisplayName,
-        jiraHotfixVersionFormat = this.jiraHotfixVersionFormat,
+        jiraHotfixVersionFormat = this.configurations.firstOrNull { it.rowType == "BASE" }?.jiraHotfixVersionFormat,
         vcsExternalRegistry = this.vcsExternalRegistry,
         skipCommitCheck = this.skipCommitCheck,
         distributionExplicit = this.distributionExplicit,

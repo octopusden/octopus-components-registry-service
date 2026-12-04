@@ -17,7 +17,6 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.test.mock.mockito.MockBean
 import org.springframework.http.MediaType.APPLICATION_JSON
-import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
@@ -67,9 +66,6 @@ class HotfixVersionFormatEditTest {
 
     @Autowired
     private lateinit var sourceRegistry: ComponentSourceRegistry
-
-    @Autowired
-    private lateinit var jdbcTemplate: JdbcTemplate
 
     init {
         val testResourcesPath =
@@ -188,8 +184,8 @@ class HotfixVersionFormatEditTest {
     @Test
     @DisplayName("SYS-112: after V14 cleared the component column, v4 detail still shows the BASE hotfix version format")
     fun `SYS-112 v4 detail shows the BASE hotfix version format after V14`() {
-        // V14 leaves the component column null wherever a BASE row exists.
-        jdbcTemplate.update("UPDATE components SET jira_hotfix_version_format = NULL WHERE component_key = ?", AFTER_V14)
+        // V14 leaves the component column null; this profile builds the schema from the entities
+        // (ddl-auto), where the column is no longer mapped at all. Either way only BASE holds the value.
 
         assertEquals("\$major.\$minor.\$service.\$fix", v4Component(AFTER_V14)["jiraHotfixVersionFormat"]?.asText())
     }

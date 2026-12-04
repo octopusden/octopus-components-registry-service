@@ -359,8 +359,6 @@ class ComponentManagementServiceImpl(
                 copyright = stripIfHidden("component.copyright", request.copyright),
                 releasesInDefaultBranch = stripIfHidden("component.releasesInDefaultBranch", request.releasesInDefaultBranch),
                 jiraDisplayName = stripIfHidden("component.jiraDisplayName", request.jiraDisplayName),
-                jiraHotfixVersionFormat =
-                    stripIfHidden("component.jiraHotfixVersionFormat", request.jiraHotfixVersionFormat?.let(::clearBlankScalar)),
                 // CRS-A: create maps "" → NULL (treated as absent), consistent with the PATCH clear rule.
                 // CRS-C: reject the legacy NOT_AVAILABLE sentinel — it must never land in the column.
                 vcsExternalRegistry =
@@ -388,8 +386,9 @@ class ComponentManagementServiceImpl(
         // Base configuration row (cascade = ALL — flushed with the parent)
         val baseConfig = ComponentConfigurationEntity(component = entity, versionRange = ALL_VERSIONS, rowType = "BASE")
         applyBaseConfigurationCreate(baseConfig, baseConfigRequest)
-        // SYS-112: the resolver reads the hotfix version format from BASE.
-        baseConfig.jiraHotfixVersionFormat = entity.jiraHotfixVersionFormat
+        // SYS-112: the hotfix version format lives on BASE; blank stores none.
+        baseConfig.jiraHotfixVersionFormat =
+            stripIfHidden("component.jiraHotfixVersionFormat", request.jiraHotfixVersionFormat?.let(::clearBlankScalar))
         entity.configurations.add(baseConfig)
 
         // Against the values this create stores — trimmed, hidden fields stripped — not the raw request.
@@ -772,10 +771,8 @@ class ComponentManagementServiceImpl(
         request.jiraDisplayName?.let { if (!fieldConfigService.isHidden("component.jiraDisplayName")) entity.jiraDisplayName = it }
         request.jiraHotfixVersionFormat?.let {
             if (!fieldConfigService.isHidden("component.jiraHotfixVersionFormat")) {
-                // SYS-112: blank clears; the resolver reads the BASE row first, so the edit must land there.
-                val normalized = clearBlankScalar(it)
-                entity.jiraHotfixVersionFormat = normalized
-                entity.configurations.firstOrNull { row -> row.rowType == ROW_TYPE_BASE }?.jiraHotfixVersionFormat = normalized
+                // SYS-112: the hotfix version format lives on BASE; blank clears.
+                entity.configurations.firstOrNull { row -> row.rowType == ROW_TYPE_BASE }?.jiraHotfixVersionFormat = clearBlankScalar(it)
             }
         }
         request.vcsExternalRegistry?.let {
@@ -2520,7 +2517,11 @@ class ComponentManagementServiceImpl(
         }
         request.jiraDisplayName?.let { enforceFieldEditable("component.jiraDisplayName", it, entity.jiraDisplayName) }
         request.jiraHotfixVersionFormat?.let {
-            enforceFieldEditable("component.jiraHotfixVersionFormat", it, entity.jiraHotfixVersionFormat)
+            enforceFieldEditable(
+                "component.jiraHotfixVersionFormat",
+                it,
+                entity.configurations.firstOrNull { row -> row.rowType == ROW_TYPE_BASE }?.jiraHotfixVersionFormat,
+            )
         }
         request.vcsExternalRegistry?.let {
             enforceFieldEditable("component.vcsExternalRegistry", it, entity.vcsExternalRegistry)
@@ -4758,7 +4759,6 @@ class ComponentManagementServiceImpl(
             "copyright" to entity.copyright,
             "releasesInDefaultBranch" to entity.releasesInDefaultBranch,
             "jiraDisplayName" to entity.jiraDisplayName,
-            "jiraHotfixVersionFormat" to entity.jiraHotfixVersionFormat,
             "vcsExternalRegistry" to entity.vcsExternalRegistry,
             "skipCommitCheck" to entity.skipCommitCheck,
             "distributionExplicit" to entity.distributionExplicit,
