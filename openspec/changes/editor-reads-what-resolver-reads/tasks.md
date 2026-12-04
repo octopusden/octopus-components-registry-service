@@ -6,7 +6,7 @@
   - [ ] 1.3.1 `SYS-112`: a component imported with a non-null BASE hotfix format, updated through v4, reloaded in a fresh persistence context, returns the new format over HTTP in the v1–v3 Jira component and in `detailed-version.hotfixVersion`. Fails on `main`.
   - [ ] 1.3.2 A range override wins inside its range and BASE applies outside it; a null-clear override still clears inside its range.
   - [ ] 1.3.3 BASE hotfix through v4 create and update: omitted and `null` leave it unchanged; `""` and whitespace clear it; hidden and read-only policies apply.
-  - [ ] 1.3.4 Migration test on a seeded V13 database: one fixture per decision-table row, including a blank `B` and a blank `C`, asserting the "After" column and the log.
+  - [ ] 1.3.4 Migration test on a seeded V13 database: one fixture per decision-table row, including a blank `B`, a blank `C`, a conflict with a v4 audit event, and an import-shape conflict without one (the `TEST_PER_RANGE_HOTFIX_FORMAT` shape), asserting the "After" column and the log.
   - [ ] 1.3.5 Rollback-and-return test at the migration seam: after V14 and a blank clear through v4, set `C` directly as the old binary would (PATCH, create, import), restart Flyway, and assert the callback moved `C` to `B`, nulled `C`, and that v1–v3 return the old binary's value.
   - [ ] 1.3.6 No BASE row with a non-null `C` fails both V14 and the callback, naming the component; with a null `C` it is skipped and counted.
   - [ ] 1.3.7 A Git-routed component does not change for named reads.

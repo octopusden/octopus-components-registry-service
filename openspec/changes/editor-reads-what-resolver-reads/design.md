@@ -52,14 +52,14 @@ Raw stored values; "blank" means a non-null string that is empty or whitespace. 
 | `B` non-null, `C` null | `B` | none | `B` | none |
 | `B` null, `C` non-null | `C` | copy `C` to `B` | `B` = `C` | none |
 | `B` and `C` both non-null and equal | `B` | none | `B` | none |
-| `B` ≠ `C`, both non-null | `B` | copy `C` to `B`; listed in the log | `B` = old `C` | yes: listed |
+| `B` ≠ `C`, both non-null, and `audit_log` has a v4 (`source = 'api'`) update of the component's `jiraHotfixVersionFormat` to `C` | `B` | copy `C` to `B`; listed in the log | `B` = old `C` | yes: listed |
+| `B` ≠ `C`, both non-null, no such audit event | `B` | none; listed in the log as an import-shape difference | `B` | none |
 
-The last row includes a blank `C` against a non-blank `B`: the old PATCH could store a blank, which was the user's attempt to clear, and the editor showed it as empty.
-
-**Why the component value wins on a conflict:**
-- It is the value the editor shows and the only one v4 could edit.
-- Import selects the same effective configuration for both copies, so a conflict on an imported component has no source other than a v4 edit.
-- The PR attaches the pre-migration production query: every component's case and every listed row. The current production snapshot has exactly two listed rows, both confirmed v4 edits.
+**Which value wins on a conflict:**
+- A v4 edit is the only way the component value could become the user's latest intent: it is the value the editor showed and the only one v4 could edit. The audit log records every v4 edit with the component snapshot, so V14 can tell an edit from an import shape.
+- Import alone can also leave the two copies different. Under ADR-018 the BASE row takes the newest version block's value and older blocks become overrides, while the component column takes the DSL top-level value. For such a component, `B` is what builds of the newest versions use today, so `B` is kept and only `C` is cleared; resolved output does not change.
+- The last row includes a blank `C` against a non-blank `B` when the audit shows it: the old PATCH could store a blank, which was the user's attempt to clear.
+- The PR attaches the pre-migration production query: every component's case and every listed row. In the current production snapshot the two components with a conflict have no older-range hotfix override, so they are not import shapes; the audit query confirms them as v4 edits before the release.
 
 ### Compat boundary
 
