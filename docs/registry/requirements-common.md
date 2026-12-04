@@ -4082,3 +4082,34 @@ usual cause is claiming all artifacts of a group another component already partl
 
 **Test method:** `OwnershipCollisionMatrixTest` — `` `SYS-111 message for ALL vs EXPLICIT` `` (1),
 `` `SYS-111 message for ALL vs ALL` `` (2), `` `SYS-111 message for EXPLICIT vs EXPLICIT` `` (3).
+
+### SYS-112: A v4 edit of the hotfix version format is what builds resolve
+
+**Priority:** High
+**Test layer:** integration-test
+**Status:** ❌ Not tested
+
+**Motivation:**
+The hotfix version format of a component is stored on the BASE configuration row and per-range
+override rows. The v4 editor showed and wrote a separate component-level copy, which the resolver
+consulted only when the BASE value was null. On an imported component the BASE value is set, so
+an edit in the editor never reached builds, and hotfix builds failed their build-number check
+against a format the editor no longer showed.
+
+**Description:**
+- The top-level `jiraHotfixVersionFormat` of the v4 component detail, create and update is the
+  BASE row value. A v4 create or update writes the BASE row.
+- On create and update, an omitted or `null` value leaves the stored format unchanged; an empty or
+  whitespace value clears it; any other value is stored verbatim.
+- v1–v3 resolve the BASE value for versions outside a hotfix override range and the override value
+  inside it. A null-clear override still clears inside its range.
+- Applies to components whose effective source is the database.
+
+**Acceptance criteria:**
+1. On a component imported with a non-null BASE hotfix version format, a v4 update of
+   `jiraHotfixVersionFormat` is returned by the v2 Jira component and drives `hotfixVersion` of the
+   v2 detailed version, for a version outside the override range.
+2. Inside an override range the override value is still returned.
+3. An empty or whitespace value clears the format; `null` and an omitted field leave it unchanged.
+
+**Test method:** —
