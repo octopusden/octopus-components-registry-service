@@ -17,6 +17,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.test.mock.mockito.MockBean
 import org.springframework.http.MediaType.APPLICATION_JSON
+import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
@@ -40,6 +41,7 @@ import java.util.UUID
  * - `TESTONE`: BASE `$major.$minor.$service.$fix`, a hotfix branch, no override.
  * - `TEST_PER_RANGE_HOTFIX_FORMAT`: BASE `$major.$minor.$service-$fix-$build` (the newest block, ADR-018),
  *   override `$major.$minor.$service-$fix` for `[1.0,2.0)`.
+ * - `versions-api` (a TESTONE sub-component): BASE `$major.$minor.$service.$fix`; used only by the post-V14 test.
  * - `SUB`: BASE `$major.$minor.$service-$build`; used only by the clear test.
  *
  * Each test edits its own component, so the tests do not depend on their order.
@@ -66,6 +68,9 @@ class HotfixVersionFormatEditTest {
     @Autowired
     private lateinit var sourceRegistry: ComponentSourceRegistry
 
+    @Autowired
+    private lateinit var jdbcTemplate: JdbcTemplate
+
     init {
         val testResourcesPath =
             Paths.get(HotfixVersionFormatEditTest::class.java.getResource("/expected-data")!!.toURI()).parent
@@ -75,7 +80,7 @@ class HotfixVersionFormatEditTest {
     @BeforeAll
     fun importFixtures() {
         mvc.perform(post("/rest/api/4/admin/migrate-defaults").with(adminJwt())).andExpect(status().isOk)
-        for (name in listOf(TESTONE, PER_RANGE, CLEARED)) {
+        for (name in listOf(TESTONE, PER_RANGE, CLEARED, AFTER_V14)) {
             mvc.perform(post("/rest/api/4/admin/migrate-component/$name").with(adminJwt())).andExpect(status().isOk)
             sourceRegistry.setComponentSource(name, "db")
         }
@@ -180,6 +185,15 @@ class HotfixVersionFormatEditTest {
         assertEquals(null, v4Component(CLEARED)["jiraHotfixVersionFormat"].takeUnless { it.isNull }, "top-level alias")
     }
 
+    @Test
+    @DisplayName("SYS-112: after V14 cleared the component column, v4 detail still shows the BASE hotfix version format")
+    fun `SYS-112 v4 detail shows the BASE hotfix version format after V14`() {
+        // V14 leaves the component column null wherever a BASE row exists.
+        jdbcTemplate.update("UPDATE components SET jira_hotfix_version_format = NULL WHERE component_key = ?", AFTER_V14)
+
+        assertEquals("\$major.\$minor.\$service.\$fix", v4Component(AFTER_V14)["jiraHotfixVersionFormat"]?.asText())
+    }
+
     /** POST a minimal component with [hotfixJson] as the top-level `jiraHotfixVersionFormat`; returns its name. */
     private fun createWithHotfixFormat(hotfixJson: String): String {
         val suffix = UUID.randomUUID().toString().take(8)
@@ -216,6 +230,7 @@ class HotfixVersionFormatEditTest {
         private const val TESTONE = "TESTONE"
         private const val PER_RANGE = "TEST_PER_RANGE_HOTFIX_FORMAT"
         private const val CLEARED = "SUB"
+        private const val AFTER_V14 = "versions-api"
 
         @JvmStatic
         val postgres =
