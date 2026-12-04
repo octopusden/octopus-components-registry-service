@@ -388,7 +388,7 @@ class ComponentManagementServiceImpl(
         applyBaseConfigurationCreate(baseConfig, baseConfigRequest)
         // SYS-112: the hotfix version format lives on BASE; blank stores none.
         baseConfig.jiraHotfixVersionFormat =
-            stripIfHidden("component.jiraHotfixVersionFormat", request.jiraHotfixVersionFormat?.let(::clearBlankScalar))
+            stripIfHidden(FIELD_COMPONENT_JIRA_HOTFIX_VERSION_FORMAT, request.jiraHotfixVersionFormat?.let(::clearBlankScalar))
         entity.configurations.add(baseConfig)
 
         // Against the values this create stores — trimmed, hidden fields stripped — not the raw request.
@@ -770,7 +770,7 @@ class ComponentManagementServiceImpl(
         }
         request.jiraDisplayName?.let { if (!fieldConfigService.isHidden("component.jiraDisplayName")) entity.jiraDisplayName = it }
         request.jiraHotfixVersionFormat?.let {
-            if (!fieldConfigService.isHidden("component.jiraHotfixVersionFormat")) {
+            if (!fieldConfigService.isHidden(FIELD_COMPONENT_JIRA_HOTFIX_VERSION_FORMAT)) {
                 // SYS-112: the hotfix version format lives on BASE; blank clears.
                 entity.configurations.firstOrNull { row -> row.rowType == ROW_TYPE_BASE }?.jiraHotfixVersionFormat = clearBlankScalar(it)
             }
@@ -2518,7 +2518,7 @@ class ComponentManagementServiceImpl(
         request.jiraDisplayName?.let { enforceFieldEditable("component.jiraDisplayName", it, entity.jiraDisplayName) }
         request.jiraHotfixVersionFormat?.let {
             enforceFieldEditable(
-                "component.jiraHotfixVersionFormat",
+                FIELD_COMPONENT_JIRA_HOTFIX_VERSION_FORMAT,
                 it,
                 entity.configurations.firstOrNull { row -> row.rowType == ROW_TYPE_BASE }?.jiraHotfixVersionFormat,
             )
@@ -2603,7 +2603,7 @@ class ComponentManagementServiceImpl(
         request.copyright?.let { enforceFieldEditable("component.copyright", it, null) }
         request.releasesInDefaultBranch?.let { enforceFieldEditable("component.releasesInDefaultBranch", it, null) }
         request.jiraDisplayName?.let { enforceFieldEditable("component.jiraDisplayName", it, null) }
-        request.jiraHotfixVersionFormat?.let { enforceFieldEditable("component.jiraHotfixVersionFormat", it, null) }
+        request.jiraHotfixVersionFormat?.let { enforceFieldEditable(FIELD_COMPONENT_JIRA_HOTFIX_VERSION_FORMAT, it, null) }
         request.vcsExternalRegistry?.let { enforceFieldEditable("component.vcsExternalRegistry", it, null) }
         // skipCommitCheck defaults to false on create; only a supplied `true` is a change to gate.
         request.skipCommitCheck.takeIf { it }?.let { enforceFieldEditable("component.skipCommitCheck", it, null) }
@@ -4981,6 +4981,7 @@ class ComponentManagementServiceImpl(
         private val log = org.slf4j.LoggerFactory.getLogger(ComponentManagementServiceImpl::class.java)
 
         private const val AUTO_RELEASE_FIELD = "component.autoRelease"
+        private const val FIELD_COMPONENT_JIRA_HOTFIX_VERSION_FORMAT = "component.jiraHotfixVersionFormat"
 
         // SYS-101 `involvesRoles` values.
         private const val INVOLVES_OWNER = "owner"
