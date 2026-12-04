@@ -1695,9 +1695,9 @@
             "type" : "string"
           },
           "values" : {
-            "description" : "A crs-list parameter's list, as it is at the time of the call.",
+            "description" : "A crs-list parameter's allowed values: its options in configured order, or else its list as it is at the time of the call.",
             "items" : {
-              "description" : "A crs-list parameter's list, as it is at the time of the call.",
+              "description" : "A crs-list parameter's allowed values: its options in configured order, or else its list as it is at the time of the call.",
               "type" : "string"
             },
             "type" : "array"

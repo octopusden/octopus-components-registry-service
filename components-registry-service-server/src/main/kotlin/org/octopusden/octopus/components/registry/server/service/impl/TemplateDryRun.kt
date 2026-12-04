@@ -75,10 +75,12 @@ class TemplateDryRun(
         if (checked.problems.isNotEmpty()) return TemplateRun(checked.problems, null, emptyList(), null)
         val rendered =
             TemplateRenderer.render(template, checked.values, input.overrides, defaults(), input.jiraTaskKey, input.changeComment)
+        val labels = lists.values(TemplateList.LABELS)
         val beforeCreate =
             TemplateProblems.rules(template, rendered) +
                 TemplateProblems.blankVcsPaths(template, rendered) +
-                TemplateProblems.fixedLabels(template, lists.values(TemplateList.LABELS)) +
+                TemplateProblems.fixedLabels(template, labels) +
+                TemplateProblems.optionLabels(template, labels) +
                 parameters.checkOverrides(input.overrides)
         val commits = commit && beforeCreate.isEmpty()
         return when (val outcome = createStep(rendered.request, commits)) {
