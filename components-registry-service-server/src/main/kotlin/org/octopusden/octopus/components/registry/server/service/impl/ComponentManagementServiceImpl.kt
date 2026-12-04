@@ -359,7 +359,8 @@ class ComponentManagementServiceImpl(
                 copyright = stripIfHidden("component.copyright", request.copyright),
                 releasesInDefaultBranch = stripIfHidden("component.releasesInDefaultBranch", request.releasesInDefaultBranch),
                 jiraDisplayName = stripIfHidden("component.jiraDisplayName", request.jiraDisplayName),
-                jiraHotfixVersionFormat = stripIfHidden("component.jiraHotfixVersionFormat", request.jiraHotfixVersionFormat),
+                jiraHotfixVersionFormat =
+                    stripIfHidden("component.jiraHotfixVersionFormat", request.jiraHotfixVersionFormat?.let(::clearBlankScalar)),
                 // CRS-A: create maps "" → NULL (treated as absent), consistent with the PATCH clear rule.
                 // CRS-C: reject the legacy NOT_AVAILABLE sentinel — it must never land in the column.
                 vcsExternalRegistry =
@@ -387,6 +388,8 @@ class ComponentManagementServiceImpl(
         // Base configuration row (cascade = ALL — flushed with the parent)
         val baseConfig = ComponentConfigurationEntity(component = entity, versionRange = ALL_VERSIONS, rowType = "BASE")
         applyBaseConfigurationCreate(baseConfig, baseConfigRequest)
+        // SYS-112: the resolver reads the hotfix version format from BASE.
+        baseConfig.jiraHotfixVersionFormat = entity.jiraHotfixVersionFormat
         entity.configurations.add(baseConfig)
 
         // Against the values this create stores — trimmed, hidden fields stripped — not the raw request.
