@@ -1,0 +1,70 @@
+-- SYS-112: the hotfix version format lives on the BASE configuration row only.
+-- Moves components.jira_hotfix_version_format (C) onto the BASE row (B) and clears C wherever a BASE
+-- row exists. The column stays, unmapped, so the previous binary (which resolves B ?: C) still reads
+-- the same values after a rollback. Decision table: openspec change editor-reads-what-resolver-reads.
+
+-- A format with no BASE row has nowhere to go: stop and name the components.
+DO $$
+DECLARE
+    orphans TEXT;
+BEGIN
+    SELECT string_agg(c.component_key, ', ' ORDER BY c.component_key) INTO orphans
+    FROM components c
+    WHERE c.jira_hotfix_version_format IS NOT NULL
+      AND NOT EXISTS (SELECT 1 FROM component_configurations b WHERE b.component_id = c.id AND b.row_type = 'BASE');
+    IF orphans IS NOT NULL THEN
+        RAISE EXCEPTION 'V14: components with a hotfix version format but no BASE row: %', orphans;
+    END IF;
+END $$;
+
+-- C goes to B when B is null, or when the audit log shows C was set by a v4 edit (source 'api').
+-- Otherwise (an ADR-018 import shape: newest block on B, DSL top-level value on C) B is kept.
+DO $$
+DECLARE
+    moved TEXT;
+BEGIN
+    WITH moved_rows AS (
+        UPDATE component_configurations b
+        SET jira_hotfix_version_format = c.jira_hotfix_version_format
+        FROM components c
+        WHERE b.component_id = c.id
+          AND b.row_type = 'BASE'
+          AND c.jira_hotfix_version_format IS NOT NULL
+          AND b.jira_hotfix_version_format IS DISTINCT FROM c.jira_hotfix_version_format
+          AND (
+              b.jira_hotfix_version_format IS NULL
+              OR EXISTS (
+                  SELECT 1
+                  FROM audit_log a
+                  WHERE a.entity_type = 'Component'
+                    AND a.entity_id = c.id::text
+                    AND a.source = 'api'
+                    AND (
+                        (a.action = 'UPDATE' AND a.change_diff::jsonb -> 'jiraHotfixVersionFormat' ->> 'new' = c.jira_hotfix_version_format)
+                        OR (a.action = 'CREATE' AND a.new_value::jsonb ->> 'jiraHotfixVersionFormat' = c.jira_hotfix_version_format)
+                    )
+              )
+          )
+        RETURNING c.component_key
+    )
+    SELECT string_agg(component_key, ', ' ORDER BY component_key) INTO moved FROM moved_rows;
+    RAISE NOTICE 'V14: hotfix version format moved to BASE for: %', coalesce(moved, '(none)');
+END $$;
+
+-- Import-shape differences left on B: logged, resolved output unchanged.
+DO $$
+DECLARE
+    kept TEXT;
+BEGIN
+    SELECT string_agg(c.component_key, ', ' ORDER BY c.component_key) INTO kept
+    FROM components c
+    JOIN component_configurations b ON b.component_id = c.id AND b.row_type = 'BASE'
+    WHERE c.jira_hotfix_version_format IS NOT NULL
+      AND b.jira_hotfix_version_format IS DISTINCT FROM c.jira_hotfix_version_format;
+    RAISE NOTICE 'V14: BASE hotfix version format kept over a different component value for: %', coalesce(kept, '(none)');
+END $$;
+
+UPDATE components c
+SET jira_hotfix_version_format = NULL
+WHERE c.jira_hotfix_version_format IS NOT NULL
+  AND EXISTS (SELECT 1 FROM component_configurations b WHERE b.component_id = c.id AND b.row_type = 'BASE');
