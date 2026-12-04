@@ -134,6 +134,36 @@ class V14HotfixVersionFormatMigrationIntegrationTest {
     }
 
     @Test
+    @DisplayName("SYS-112: after a rollback, the next start moves the format the previous binary wrote onto BASE")
+    fun `SYS-112 the next start moves a format written during a rollback onto BASE`() {
+        PostgreSQLContainer("postgres:16-alpine").use { postgres ->
+            postgres.start()
+            postgres.flyway("13").migrate()
+            DriverManager.getConnection(postgres.jdbcUrl, postgres.username, postgres.password).use { conn ->
+                conn.component("cleared-then-edited", null)
+                conn.base("cleared-then-edited", null)
+                conn.component("edited-over-base", null)
+                conn.base("edited-over-base", "NEW_BINARY")
+                postgres.flyway("14").migrate()
+
+                // While rolled back, the previous binary writes only the component column.
+                conn.exec("UPDATE components SET jira_hotfix_version_format = 'OLD_BINARY' WHERE component_key LIKE '%edited%'")
+
+                // Back on the new binary: no pending migration, but Flyway still runs its callbacks.
+                postgres.flyway("14").migrate()
+
+                assertEquals(
+                    mapOf(
+                        "cleared-then-edited" to ("OLD_BINARY" to null),
+                        "edited-over-base" to ("OLD_BINARY" to null),
+                    ),
+                    conn.state(),
+                )
+            }
+        }
+    }
+
+    @Test
     @DisplayName("SYS-112: V14 fails and names a component with a hotfix version format but no BASE row")
     fun `SYS-112 V14 fails on a component with a hotfix version format but no BASE row`() {
         PostgreSQLContainer("postgres:16-alpine").use { postgres ->
