@@ -27,6 +27,7 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.testcontainers.containers.PostgreSQLContainer
 import java.nio.file.Paths
+import java.util.UUID
 
 /**
  * SYS-112 — a v4 edit of the hotfix version format is what v1–v3 resolve.
@@ -177,6 +178,38 @@ class HotfixVersionFormatEditTest {
         patchHotfixFormat(CLEARED, "\"\"")
         assertEquals(null, v4BaseHotfixFormat(CLEARED), "empty clears")
         assertEquals(null, v4Component(CLEARED)["jiraHotfixVersionFormat"].takeUnless { it.isNull }, "top-level alias")
+    }
+
+    /** POST a minimal component with [hotfixJson] as the top-level `jiraHotfixVersionFormat`; returns its name. */
+    private fun createWithHotfixFormat(hotfixJson: String): String {
+        val suffix = UUID.randomUUID().toString().take(8)
+        val name = "sys-112-create-$suffix"
+        val projectKey = "PK${suffix.uppercase()}"
+        mvc
+            .perform(
+                post("/rest/api/4/components")
+                    .with(adminJwt())
+                    .contentType(APPLICATION_JSON)
+                    .content(
+                        """{"name":"$name","componentOwner":"owner1",""" +
+                            """"group":{"groupKey":"org.example.test","isFake":false},""" +
+                            """"jiraHotfixVersionFormat":$hotfixJson,""" +
+                            """"baseConfiguration":{"build":{"buildSystem":"MAVEN"},"jira":{"projectKey":"$projectKey",""" +
+                            """"versionPrefix":"pfx","buildVersionFormat":"${'$'}major.${'$'}minor.${'$'}service"}}}""",
+                    ),
+            ).andExpect(status().isCreated)
+        return name
+    }
+
+    @Test
+    @DisplayName("SYS-112: a v4 create stores the hotfix version format on BASE; blank stores none")
+    fun `SYS-112 v4 create stores the hotfix version format on BASE and blank stores none`() {
+        val withFormat = createWithHotfixFormat("\"\$major.\$minor.\$service-\$fix\"")
+        assertEquals("\$major.\$minor.\$service-\$fix", v4BaseHotfixFormat(withFormat))
+
+        val blank = createWithHotfixFormat("\"  \"")
+        assertEquals(null, v4BaseHotfixFormat(blank))
+        assertEquals(null, v4Component(blank)["jiraHotfixVersionFormat"].takeUnless { it.isNull })
     }
 
     companion object {
