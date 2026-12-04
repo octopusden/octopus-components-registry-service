@@ -18,7 +18,7 @@
   - [x] 1.4.4 `ImportServiceImpl`: write BASE and override rows only.
   - [x] 1.4.5 Audit: future snapshots drop the component key.
   - [x] 1.4.6 KDoc and comments describe the resulting state only.
-- [ ] 1.5 Compat gate (`scripts/local-stands/verify.sh`) plus endpoint/status comparison with the Git-routed and DB-shadow fixtures: the diff is limited to the listed components and the compat boundary. Attach an anonymised summary.
+- [x] 1.5 Compat gate (`scripts/local-stands/verify.sh`) plus endpoint/status comparison with the Git-routed and DB-shadow fixtures: the diff is limited to the listed components and the compat boundary. Attach an anonymised summary.
 - [x] 1.6 `api-changelog.md`: the v1–v3 change, the top-level `jiraHotfixVersionFormat` as the BASE value, and blank-clear semantics. `openapi/v4.json` stays byte-identical.
 - [x] 1.7 Deployment note: drain and stop the old process before the new one starts Flyway; verify Flyway is enabled in the effective profile; admit traffic only after migration and Hibernate validation. Post-deploy query: `C` is null wherever a BASE row exists.
 - [ ] 1.8 Portal PR, after the server release: erasing the BASE hotfix format sends `""`; an untouched hotfix field is not sent; payload unit tests.
