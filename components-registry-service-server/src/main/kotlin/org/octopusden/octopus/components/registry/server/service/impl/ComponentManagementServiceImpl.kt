@@ -768,7 +768,11 @@ class ComponentManagementServiceImpl(
         }
         request.jiraDisplayName?.let { if (!fieldConfigService.isHidden("component.jiraDisplayName")) entity.jiraDisplayName = it }
         request.jiraHotfixVersionFormat?.let {
-            if (!fieldConfigService.isHidden("component.jiraHotfixVersionFormat")) entity.jiraHotfixVersionFormat = it
+            if (!fieldConfigService.isHidden("component.jiraHotfixVersionFormat")) {
+                entity.jiraHotfixVersionFormat = it
+                // SYS-112: the resolver reads the BASE row first, so the edit must land there.
+                entity.configurations.firstOrNull { row -> row.rowType == ROW_TYPE_BASE }?.jiraHotfixVersionFormat = it
+            }
         }
         request.vcsExternalRegistry?.let {
             // CRS-A: "" clears the external registry (persist NULL); non-blank sets verbatim.
