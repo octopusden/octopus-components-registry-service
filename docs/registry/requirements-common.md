@@ -4087,7 +4087,7 @@ usual cause is claiming all artifacts of a group another component already partl
 
 **Priority:** High
 **Test layer:** integration-test
-**Status:** ❌ Not tested
+**Status:** ✅ Tested
 
 **Motivation:**
 The hotfix version format of a component is stored on the BASE configuration row and per-range
@@ -4111,5 +4111,18 @@ against a format the editor no longer showed.
    v2 detailed version, for a version outside the override range.
 2. Inside an override range the override value is still returned.
 3. An empty or whitespace value clears the format; `null` and an omitted field leave it unchanged.
+4. V14 moves the component-level value onto BASE by the decision table of the
+   `editor-reads-what-resolver-reads` design, and the start after a rollback moves a value the
+   previous binary wrote.
 
-**Test method:** —
+**Test method:** `HotfixVersionFormatEditTest` —
+`` `SYS-112 v4 edit of an imported hotfix version format is what v2 resolves` `` (1),
+`` `SYS-112 override range still wins after a v4 edit of BASE` `` (2),
+`` `SYS-112 blank clears the hotfix version format and null leaves it unchanged` `` (3),
+`` `SYS-112 v4 create stores the hotfix version format on BASE and blank stores none` `` (3),
+`` `SYS-112 read-only and hidden policies apply to the BASE hotfix version format` `` (3),
+`` `SYS-112 v4 detail shows the BASE hotfix version format after V14` `` (1);
+`V14HotfixVersionFormatMigrationIntegrationTest` —
+`` `SYS-112 V14 moves the component hotfix version format to BASE by the decision table` ``,
+`` `SYS-112 V14 fails on a component with a hotfix version format but no BASE row` ``,
+`` `SYS-112 the next start moves a format written during a rollback onto BASE` `` (4).
