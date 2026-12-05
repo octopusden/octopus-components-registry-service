@@ -16,12 +16,23 @@ BEGIN
     END IF;
 END $$;
 
-UPDATE component_configurations b
-SET jira_hotfix_version_format = c.jira_hotfix_version_format
-FROM components c
-WHERE b.component_id = c.id
-  AND b.row_type = 'BASE'
-  AND c.jira_hotfix_version_format IS NOT NULL;
+DO $$
+DECLARE
+    moved TEXT;
+BEGIN
+    WITH moved_rows AS (
+        UPDATE component_configurations b
+        SET jira_hotfix_version_format = c.jira_hotfix_version_format
+        FROM components c
+        WHERE b.component_id = c.id
+          AND b.row_type = 'BASE'
+          AND c.jira_hotfix_version_format IS NOT NULL
+          AND b.jira_hotfix_version_format IS DISTINCT FROM c.jira_hotfix_version_format
+        RETURNING c.component_key
+    )
+    SELECT string_agg(component_key, ', ' ORDER BY component_key) INTO moved FROM moved_rows;
+    RAISE NOTICE 'afterMigrate: hotfix version format moved from the component column to BASE for: %', coalesce(moved, '(none)');
+END $$;
 
 UPDATE components
 SET jira_hotfix_version_format = NULL
