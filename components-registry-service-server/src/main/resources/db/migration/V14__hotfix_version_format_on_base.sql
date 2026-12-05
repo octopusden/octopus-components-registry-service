@@ -40,7 +40,7 @@ BEGIN
                     AND a.entity_id = c.id::text
                     AND a.source = 'api'
                     AND (
-                        (a.action = 'UPDATE' AND a.change_diff::jsonb -> 'jiraHotfixVersionFormat' ->> 'new' = c.jira_hotfix_version_format)
+                        (a.action IN ('UPDATE', 'RENAME') AND a.change_diff::jsonb -> 'jiraHotfixVersionFormat' ->> 'new' = c.jira_hotfix_version_format)
                         OR (a.action = 'CREATE' AND a.new_value::jsonb ->> 'jiraHotfixVersionFormat' = c.jira_hotfix_version_format)
                     )
               )

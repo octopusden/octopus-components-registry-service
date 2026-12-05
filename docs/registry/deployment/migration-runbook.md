@@ -171,7 +171,7 @@ format onto the BASE configuration row and adds the `afterMigrate` callback.
             WHEN b.jira_hotfix_version_format = c.jira_hotfix_version_format THEN 'none'
             WHEN EXISTS (SELECT 1 FROM audit_log a
                          WHERE a.entity_type = 'Component' AND a.entity_id = c.id::text AND a.source = 'api'
-                           AND ((a.action = 'UPDATE' AND a.change_diff::jsonb -> 'jiraHotfixVersionFormat' ->> 'new' = c.jira_hotfix_version_format)
+                           AND ((a.action IN ('UPDATE', 'RENAME') AND a.change_diff::jsonb -> 'jiraHotfixVersionFormat' ->> 'new' = c.jira_hotfix_version_format)
                              OR (a.action = 'CREATE' AND a.new_value::jsonb ->> 'jiraHotfixVersionFormat' = c.jira_hotfix_version_format)))
               THEN 'copy C to B (v4 edit)'
             ELSE 'keep B (unexplained)'
