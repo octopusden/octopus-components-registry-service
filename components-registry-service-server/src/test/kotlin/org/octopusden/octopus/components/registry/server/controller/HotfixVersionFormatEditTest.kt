@@ -264,6 +264,25 @@ class HotfixVersionFormatEditTest {
     }
 
     @Test
+    @DisplayName("SYS-112: clearing the hotfix version format of a component without a BASE row creates no BASE row")
+    fun `SYS-112 clearing the hotfix version format on a component without a BASE row creates no BASE row`() {
+        val name = createWithHotfixFormat("null")
+        val current = v4Component(name)
+        val id = UUID.fromString(current["id"].asText())
+        configurationRepository.findBaseByComponentId(id)?.let { configurationRepository.delete(it) }
+
+        mvc
+            .perform(
+                patch("/rest/api/4/components/$id")
+                    .with(adminJwt())
+                    .contentType(APPLICATION_JSON)
+                    .content("""{"version":${current["version"].asLong()},"jiraHotfixVersionFormat":""}"""),
+            ).andExpect(status().isOk)
+
+        assertNull(configurationRepository.findBaseByComponentId(id), "a clear creates no BASE row")
+    }
+
+    @Test
     @DisplayName("SYS-112: a PATCH that changes only the hotfix version format is audited under jira.hotfixVersionFormat")
     fun `SYS-112 PATCH of only the hotfix version format is audited under jira hotfixVersionFormat`() {
         val name = createWithHotfixFormat("\"\$major.\$minor.\$service-\$fix-A\"")
