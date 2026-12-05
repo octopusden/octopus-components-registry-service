@@ -118,11 +118,8 @@ data class JiraAspectResponse(
     val versionPrefix: String? = null,
     val versionFormat: String? = null,
     /**
-     * Per-range override for `componentVersionFormat.hotfixVersionFormat`.
-     * `null` here means "no per-range override for this range" — consumers
-     * MUST fall back to the per-component base on
-     * `ComponentDetailResponse.jiraHotfixVersionFormat` (which is itself
-     * inherited from `Defaults.groovy` if the DSL declared none).
+     * `componentVersionFormat.hotfixVersionFormat` of this row: the base value on BASE, the per-range value
+     * on an override. `ComponentDetailResponse.jiraHotfixVersionFormat` is the BASE row's value (SYS-112).
      */
     val hotfixVersionFormat: String? = null,
 )

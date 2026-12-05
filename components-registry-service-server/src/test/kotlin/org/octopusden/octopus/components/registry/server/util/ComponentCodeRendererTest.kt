@@ -691,10 +691,13 @@ class ComponentCodeRendererTest {
     }
 
     @Test
-    @DisplayName("RESOLVED: null-clear of jira.hotfixVersionFormat suppresses the per-component fallback")
+    @DisplayName("RESOLVED: null-clear of jira.hotfixVersionFormat suppresses the BASE value")
     fun resolvedHotfixNullClear() {
-        val c = component().also { it.jiraHotfixVersionFormat = "hf/\$major" }
-        base(c) { jiraProjectKey = "X" }
+        val c = component()
+        base(c) {
+            jiraProjectKey = "X"
+            jiraHotfixVersionFormat = "hf/\$major"
+        }
         // import-only null-clear: per-range SCALAR_OVERRIDE row exists with a NULL typed column
         scalarOverride(c, "[2,)", "jira.hotfixVersionFormat") { jiraHotfixVersionFormat = null }
 
@@ -702,7 +705,7 @@ class ComponentCodeRendererTest {
         assertFalse(inRange.contains("hotfixVersionFormat"), inRange)
         assertFalse(inRange.contains("hf/\$major"), inRange)
 
-        // Out of the override range → per-component fallback still applies.
+        // Out of the override range → the BASE value applies.
         val outOfRange = renderer.renderResolved(c, "1.0")!!
         assertTrue(outOfRange.contains("hotfixVersionFormat = 'hf/\$major'"), outOfRange)
     }

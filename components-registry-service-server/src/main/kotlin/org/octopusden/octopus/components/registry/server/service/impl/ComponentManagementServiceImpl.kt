@@ -359,7 +359,6 @@ class ComponentManagementServiceImpl(
                 copyright = stripIfHidden("component.copyright", request.copyright),
                 releasesInDefaultBranch = stripIfHidden("component.releasesInDefaultBranch", request.releasesInDefaultBranch),
                 jiraDisplayName = stripIfHidden("component.jiraDisplayName", request.jiraDisplayName),
-                jiraHotfixVersionFormat = stripIfHidden("component.jiraHotfixVersionFormat", request.jiraHotfixVersionFormat),
                 // CRS-A: create maps "" → NULL (treated as absent), consistent with the PATCH clear rule.
                 // CRS-C: reject the legacy NOT_AVAILABLE sentinel — it must never land in the column.
                 vcsExternalRegistry =
@@ -387,6 +386,9 @@ class ComponentManagementServiceImpl(
         // Base configuration row (cascade = ALL — flushed with the parent)
         val baseConfig = ComponentConfigurationEntity(component = entity, versionRange = ALL_VERSIONS, rowType = "BASE")
         applyBaseConfigurationCreate(baseConfig, baseConfigRequest)
+        // SYS-112: the hotfix version format lives on BASE; blank stores none.
+        baseConfig.jiraHotfixVersionFormat =
+            stripIfHidden(FIELD_COMPONENT_JIRA_HOTFIX_VERSION_FORMAT, request.jiraHotfixVersionFormat?.let(::clearBlankScalar))
         entity.configurations.add(baseConfig)
 
         // Against the values this create stores — trimmed, hidden fields stripped — not the raw request.
@@ -767,9 +769,6 @@ class ComponentManagementServiceImpl(
             if (!fieldConfigService.isHidden("component.releasesInDefaultBranch")) entity.releasesInDefaultBranch = it
         }
         request.jiraDisplayName?.let { if (!fieldConfigService.isHidden("component.jiraDisplayName")) entity.jiraDisplayName = it }
-        request.jiraHotfixVersionFormat?.let {
-            if (!fieldConfigService.isHidden("component.jiraHotfixVersionFormat")) entity.jiraHotfixVersionFormat = it
-        }
         request.vcsExternalRegistry?.let {
             // CRS-A: "" clears the external registry (persist NULL); non-blank sets verbatim.
             // CRS-C: reject the legacy NOT_AVAILABLE sentinel — it must never land in the column.
@@ -866,17 +865,31 @@ class ComponentManagementServiceImpl(
         }
 
         // Base configuration patch (scalars + cascaded child collections only)
+        // Get-or-create: the hotfix version format below may need the row even without a baseConfiguration.
+        fun ensureBase(): ComponentConfigurationEntity =
+            entity.configurations.firstOrNull { it.rowType == ROW_TYPE_BASE }
+                ?: ComponentConfigurationEntity(component = entity, versionRange = ALL_VERSIONS, rowType = ROW_TYPE_BASE).also {
+                    entity.configurations.add(it)
+                }
         request.baseConfiguration?.versionRange?.let { validateRangeSyntax(it) }
         val baseConfigForToolsSync =
             request.baseConfiguration?.let { patch ->
-                val base =
-                    entity.configurations.firstOrNull { it.rowType == "BASE" }
-                        ?: ComponentConfigurationEntity(component = entity, versionRange = ALL_VERSIONS, rowType = "BASE").also {
-                            entity.configurations.add(it)
-                        }
+                val base = ensureBase()
                 applyBaseConfigurationPatch(base, patch)
                 base.takeIf { patch.requiredTools != null }
             }
+        // SYS-112: the hotfix version format lives on BASE; blank clears.
+        request.jiraHotfixVersionFormat?.let {
+            if (!fieldConfigService.isHidden(FIELD_COMPONENT_JIRA_HOTFIX_VERSION_FORMAT)) {
+                val format = clearBlankScalar(it)
+                // A clear only touches an existing BASE row; it does not create one.
+                if (format == null) {
+                    entity.configurations.firstOrNull { row -> row.rowType == ROW_TYPE_BASE }?.jiraHotfixVersionFormat = null
+                } else {
+                    ensureBase().jiraHotfixVersionFormat = format
+                }
+            }
+        }
 
         // Q13: validate the COMBINED post-patch state (flag + base build system are both applied by
         // now). CHANGE-based, not presence-based: only a real transition is rejected — the flag
@@ -2512,7 +2525,11 @@ class ComponentManagementServiceImpl(
         }
         request.jiraDisplayName?.let { enforceFieldEditable("component.jiraDisplayName", it, entity.jiraDisplayName) }
         request.jiraHotfixVersionFormat?.let {
-            enforceFieldEditable("component.jiraHotfixVersionFormat", it, entity.jiraHotfixVersionFormat)
+            enforceFieldEditable(
+                FIELD_COMPONENT_JIRA_HOTFIX_VERSION_FORMAT,
+                it,
+                entity.configurations.firstOrNull { row -> row.rowType == ROW_TYPE_BASE }?.jiraHotfixVersionFormat,
+            )
         }
         request.vcsExternalRegistry?.let {
             enforceFieldEditable("component.vcsExternalRegistry", it, entity.vcsExternalRegistry)
@@ -2594,7 +2611,7 @@ class ComponentManagementServiceImpl(
         request.copyright?.let { enforceFieldEditable("component.copyright", it, null) }
         request.releasesInDefaultBranch?.let { enforceFieldEditable("component.releasesInDefaultBranch", it, null) }
         request.jiraDisplayName?.let { enforceFieldEditable("component.jiraDisplayName", it, null) }
-        request.jiraHotfixVersionFormat?.let { enforceFieldEditable("component.jiraHotfixVersionFormat", it, null) }
+        request.jiraHotfixVersionFormat?.let { enforceFieldEditable(FIELD_COMPONENT_JIRA_HOTFIX_VERSION_FORMAT, it, null) }
         request.vcsExternalRegistry?.let { enforceFieldEditable("component.vcsExternalRegistry", it, null) }
         // skipCommitCheck defaults to false on create; only a supplied `true` is a change to gate.
         request.skipCommitCheck.takeIf { it }?.let { enforceFieldEditable("component.skipCommitCheck", it, null) }
@@ -4750,7 +4767,6 @@ class ComponentManagementServiceImpl(
             "copyright" to entity.copyright,
             "releasesInDefaultBranch" to entity.releasesInDefaultBranch,
             "jiraDisplayName" to entity.jiraDisplayName,
-            "jiraHotfixVersionFormat" to entity.jiraHotfixVersionFormat,
             "vcsExternalRegistry" to entity.vcsExternalRegistry,
             "skipCommitCheck" to entity.skipCommitCheck,
             "distributionExplicit" to entity.distributionExplicit,
@@ -4973,6 +4989,7 @@ class ComponentManagementServiceImpl(
         private val log = org.slf4j.LoggerFactory.getLogger(ComponentManagementServiceImpl::class.java)
 
         private const val AUTO_RELEASE_FIELD = "component.autoRelease"
+        private const val FIELD_COMPONENT_JIRA_HOTFIX_VERSION_FORMAT = "component.jiraHotfixVersionFormat"
 
         // SYS-101 `involvesRoles` values.
         private const val INVOLVES_OWNER = "owner"

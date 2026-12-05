@@ -223,13 +223,9 @@ class ScalarNullOverrideRoundTripTest {
     @DisplayName("Task #16: null jiraHotfixVersionFormat override clears inherited base value on override range")
     fun `task-16 null jiraHotfixVersionFormat override - override range returns empty, base range returns base value`() {
         val comp = makeComponent("NULL_OVERRIDE_HOTFIX")
-        // Per-component base on `components.jira_hotfix_version_format`.
-        comp.jiraHotfixVersionFormat = "\$major.\$minor.\$service-\$fix"
         val base = makeBase(comp)
         base.jiraProjectKey = "HF"
-        // Per-range base on `component_configurations.jira_hotfix_version_format`
-        // (mirrors what ImportServiceImpl.populateScalarsFromConfig writes for
-        // the base config).
+        // The BASE row value (SYS-112: the only stored base value).
         base.jiraHotfixVersionFormat = "\$major.\$minor.\$service-\$fix"
 
         // Override row: explicitly clears jiraHotfixVersionFormat for [2.0,)
