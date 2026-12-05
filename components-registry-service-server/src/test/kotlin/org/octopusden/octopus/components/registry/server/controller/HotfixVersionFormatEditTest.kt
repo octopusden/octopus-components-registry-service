@@ -3,6 +3,7 @@ package org.octopusden.octopus.components.registry.server.controller
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Tag
@@ -11,6 +12,8 @@ import org.junit.jupiter.api.TestInstance
 import org.octopusden.cloud.commons.security.client.AuthServerClient
 import org.octopusden.octopus.components.registry.server.ComponentRegistryServiceApplication
 import org.octopusden.octopus.components.registry.server.entity.RegistryConfigEntity
+import org.octopusden.octopus.components.registry.server.repository.AuditLogRepository
+import org.octopusden.octopus.components.registry.server.repository.ComponentConfigurationRepository
 import org.octopusden.octopus.components.registry.server.repository.RegistryConfigRepository
 import org.octopusden.octopus.components.registry.server.service.ComponentSourceRegistry
 import org.octopusden.octopus.components.registry.server.support.adminJwt
@@ -18,6 +21,7 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.test.mock.mockito.MockBean
+import org.springframework.data.domain.PageRequest
 import org.springframework.http.MediaType.APPLICATION_JSON
 import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.context.DynamicPropertyRegistry
@@ -72,6 +76,12 @@ class HotfixVersionFormatEditTest {
 
     @Autowired
     private lateinit var registryConfigRepository: RegistryConfigRepository
+
+    @Autowired
+    private lateinit var configurationRepository: ComponentConfigurationRepository
+
+    @Autowired
+    private lateinit var auditLogRepository: AuditLogRepository
 
     init {
         val testResourcesPath =
@@ -227,6 +237,48 @@ class HotfixVersionFormatEditTest {
         val blank = createWithHotfixFormat("\"  \"")
         assertEquals(null, v4BaseHotfixFormat(blank))
         assertEquals(null, v4Component(blank)["jiraHotfixVersionFormat"].takeUnless { it.isNull })
+    }
+
+    @Test
+    @DisplayName("SYS-112: a PATCH that sets the hotfix version format of a component without a BASE row stores it on BASE")
+    fun `SYS-112 PATCH on a component without a BASE row stores the hotfix version format on BASE`() {
+        val name = createWithHotfixFormat("null")
+        val current = v4Component(name)
+        val id = UUID.fromString(current["id"].asText())
+        configurationRepository.findBaseByComponentId(id)?.let { configurationRepository.delete(it) }
+        assertNull(configurationRepository.findBaseByComponentId(id), "precondition: no BASE row")
+
+        val format = "\$major.\$minor.\$service-\$fix"
+        mvc
+            .perform(
+                patch("/rest/api/4/components/$id")
+                    .with(adminJwt())
+                    .contentType(APPLICATION_JSON)
+                    .content(
+                        """{"version":${current["version"].asLong()},"jiraHotfixVersionFormat":"$format",""" +
+                            """"baseConfiguration":{"build":{"buildSystem":"MAVEN"}}}""",
+                    ),
+            ).andExpect(status().isOk)
+
+        assertEquals(format, configurationRepository.findBaseByComponentId(id)?.jiraHotfixVersionFormat)
+    }
+
+    @Test
+    @DisplayName("SYS-112: a PATCH that changes only the hotfix version format is audited under jira.hotfixVersionFormat")
+    fun `SYS-112 PATCH of only the hotfix version format is audited under jira hotfixVersionFormat`() {
+        val name = createWithHotfixFormat("\"\$major.\$minor.\$service-\$fix-A\"")
+        patchHotfixFormat(name, "\"\$major.\$minor.\$service-\$fix-B\"")
+
+        val id = v4Component(name)["id"].asText()
+        val entry =
+            auditLogRepository
+                .findByEntityTypeAndEntityId("Component", id, PageRequest.of(0, 50))
+                .content
+                .filter { it.action == "UPDATE" }
+                .mapNotNull { it.changeDiff?.get("jira.hotfixVersionFormat") as Map<*, *>? }
+                .single()
+        assertEquals("\$major.\$minor.\$service-\$fix-A", entry["old"])
+        assertEquals("\$major.\$minor.\$service-\$fix-B", entry["new"])
     }
 
     /** Run [block] with the hotfix field under [policy] in the field-config cache row, then restore the row. */
