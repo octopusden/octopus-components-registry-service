@@ -50,10 +50,21 @@ class V14HotfixVersionFormatMigrationIntegrationTest {
         key: String,
         value: String,
         source: String = "api",
+        action: String = "UPDATE",
     ) = exec(
         "INSERT INTO audit_log(entity_type, entity_id, action, change_diff, source) " +
-            "SELECT 'Component', id::text, 'UPDATE', " +
+            "SELECT 'Component', id::text, '$action', " +
             "'{\"jiraHotfixVersionFormat\":{\"old\":null,\"new\":${jsonString(value)}}}', '$source' " +
+            "FROM components WHERE component_key = '$key'",
+    )
+
+    /** A v4 create that set the component-level format to [value]: the audit row carries the new entity. */
+    private fun Connection.v4Create(
+        key: String,
+        value: String,
+    ) = exec(
+        "INSERT INTO audit_log(entity_type, entity_id, action, new_value, source) " +
+            "SELECT 'Component', id::text, 'CREATE', '{\"jiraHotfixVersionFormat\":${jsonString(value)}}', 'api' " +
             "FROM components WHERE component_key = '$key'",
     )
 
@@ -113,6 +124,14 @@ class V14HotfixVersionFormatMigrationIntegrationTest {
                 conn.component("blank-component", "")
                 conn.base("blank-component", "B")
                 conn.v4Update("blank-component", "")
+                // A PATCH that renames the component is audited as RENAME with the same change_diff: C wins.
+                conn.component("renamed", "RENAMED")
+                conn.base("renamed", "IMPORTED")
+                conn.v4Update("renamed", "RENAMED", action = "RENAME")
+                // A v4 create that set C is audited as CREATE with the new entity in new_value: C wins.
+                conn.component("created", "CREATED")
+                conn.base("created", "IMPORTED")
+                conn.v4Create("created", "CREATED")
 
                 postgres.flyway("14").migrate()
 
@@ -128,6 +147,8 @@ class V14HotfixVersionFormatMigrationIntegrationTest {
                         "history-only" to ("NEWEST_BLOCK" to null),
                         "blank-base" to ("C" to null),
                         "blank-component" to ("" to null),
+                        "renamed" to ("RENAMED" to null),
+                        "created" to ("CREATED" to null),
                     ),
                     conn.state(),
                 )
