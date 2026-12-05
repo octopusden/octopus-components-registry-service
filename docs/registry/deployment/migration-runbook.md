@@ -183,9 +183,16 @@ format onto the BASE configuration row and adds the `afterMigrate` callback.
    WHERE c.jira_hotfix_version_format IS NOT NULL OR b.id IS NULL
    ORDER BY v14_case, c.component_key;
    ```
-2. **Deploy:** drain and stop the old process before the new one starts Flyway (one pod: the
-   ordinary stop-then-start rollout). Confirm Flyway is enabled in the effective profile; admit
-   traffic only after the migration and Hibernate validation pass.
+2. **Deploy:** the deploy job does a rolling update, so the old pod must be stopped first, or two
+   processes can run Flyway at once. Scale the deployment to zero and wait until its pod is gone:
+
+   ```sh
+   oc scale deploy/<release> -n <project> --replicas=0
+   oc get pods -n <project>   # repeat until no pod of <release> is listed
+   ```
+
+   Then run the deploy job, which scales the deployment back up. Confirm Flyway is enabled in the
+   effective profile; admit traffic only after the migration and Hibernate validation pass.
 3. **Check the log** for the V14 notices: the components moved because of a v4 edit, and the
    unexplained conflicts kept on BASE. Compare them with the pre-migration output.
 4. **Post-deploy query** (expect `0`):

@@ -46,7 +46,7 @@ Raw stored values; "blank" means a non-null string that is empty or whitespace. 
 
 | Case | Today's resolver returns | Action | After (`C` null wherever a BASE row exists) | Output change |
 |---|---|---|---|---|
-| No BASE row, `C` null | no resolved configuration | none; counted in the log | unchanged | none |
+| No BASE row, `C` null | no resolved configuration | none; left unchanged and not logged | unchanged | none |
 | No BASE row, `C` non-null | no resolved configuration; v4 detail shows `C` | the migration fails and names the component; resolved by hand before release | — | — |
 | `B` null, `C` null | `""` | none | `B` null | none |
 | `B` non-null, `C` null | `B` | none | `B` | none |
