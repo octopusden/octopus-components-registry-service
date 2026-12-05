@@ -1,7 +1,7 @@
 ## 1. Hotfix format on BASE (fixes #585)
 
 - [x] 1.1 Requirement `SYS-112` in `docs/registry/requirements-common.md`: a v4 edit of the hotfix version format is what v1–v3 resolve, within the compat boundary of design Decision 1.
-- [ ] 1.2 Run the pre-migration query against production: each component's decision-table case and the listed rows. Attach the anonymised result to the PR.
+- [x] 1.2 Run the pre-migration query against production: each component's decision-table case and the listed rows. Attach the anonymised result to the PR. (Run on a QA database recreated from production the same day; rerun against production right before deploy.)
 - [x] 1.3 `test:` commit with failing tests:
   - [x] 1.3.1 `SYS-112`: a component imported with a non-null BASE hotfix format, updated through v4, reloaded in a fresh persistence context, returns the new format over HTTP in the v1–v3 Jira component and in `detailed-version.hotfixVersion`. Fails on `main`.
   - [x] 1.3.2 A range override wins inside its range and BASE applies outside it; a null-clear override still clears inside its range (resolver level: `ScalarNullOverrideRoundTripTest` task-16).
