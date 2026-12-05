@@ -769,12 +769,6 @@ class ComponentManagementServiceImpl(
             if (!fieldConfigService.isHidden("component.releasesInDefaultBranch")) entity.releasesInDefaultBranch = it
         }
         request.jiraDisplayName?.let { if (!fieldConfigService.isHidden("component.jiraDisplayName")) entity.jiraDisplayName = it }
-        request.jiraHotfixVersionFormat?.let {
-            if (!fieldConfigService.isHidden(FIELD_COMPONENT_JIRA_HOTFIX_VERSION_FORMAT)) {
-                // SYS-112: the hotfix version format lives on BASE; blank clears.
-                entity.configurations.firstOrNull { row -> row.rowType == ROW_TYPE_BASE }?.jiraHotfixVersionFormat = clearBlankScalar(it)
-            }
-        }
         request.vcsExternalRegistry?.let {
             // CRS-A: "" clears the external registry (persist NULL); non-blank sets verbatim.
             // CRS-C: reject the legacy NOT_AVAILABLE sentinel — it must never land in the column.
@@ -871,17 +865,25 @@ class ComponentManagementServiceImpl(
         }
 
         // Base configuration patch (scalars + cascaded child collections only)
+        // Get-or-create: the hotfix version format below may need the row even without a baseConfiguration.
+        fun ensureBase(): ComponentConfigurationEntity =
+            entity.configurations.firstOrNull { it.rowType == ROW_TYPE_BASE }
+                ?: ComponentConfigurationEntity(component = entity, versionRange = ALL_VERSIONS, rowType = ROW_TYPE_BASE).also {
+                    entity.configurations.add(it)
+                }
         request.baseConfiguration?.versionRange?.let { validateRangeSyntax(it) }
         val baseConfigForToolsSync =
             request.baseConfiguration?.let { patch ->
-                val base =
-                    entity.configurations.firstOrNull { it.rowType == "BASE" }
-                        ?: ComponentConfigurationEntity(component = entity, versionRange = ALL_VERSIONS, rowType = "BASE").also {
-                            entity.configurations.add(it)
-                        }
+                val base = ensureBase()
                 applyBaseConfigurationPatch(base, patch)
                 base.takeIf { patch.requiredTools != null }
             }
+        // SYS-112: the hotfix version format lives on BASE; blank clears.
+        request.jiraHotfixVersionFormat?.let {
+            if (!fieldConfigService.isHidden(FIELD_COMPONENT_JIRA_HOTFIX_VERSION_FORMAT)) {
+                ensureBase().jiraHotfixVersionFormat = clearBlankScalar(it)
+            }
+        }
 
         // Q13: validate the COMBINED post-patch state (flag + base build system are both applied by
         // now). CHANGE-based, not presence-based: only a real transition is rejected — the flag
