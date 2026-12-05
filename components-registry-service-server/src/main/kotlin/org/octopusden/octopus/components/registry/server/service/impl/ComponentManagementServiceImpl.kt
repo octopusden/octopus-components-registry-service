@@ -881,7 +881,13 @@ class ComponentManagementServiceImpl(
         // SYS-112: the hotfix version format lives on BASE; blank clears.
         request.jiraHotfixVersionFormat?.let {
             if (!fieldConfigService.isHidden(FIELD_COMPONENT_JIRA_HOTFIX_VERSION_FORMAT)) {
-                ensureBase().jiraHotfixVersionFormat = clearBlankScalar(it)
+                val format = clearBlankScalar(it)
+                // A clear only touches an existing BASE row; it does not create one.
+                if (format == null) {
+                    entity.configurations.firstOrNull { row -> row.rowType == ROW_TYPE_BASE }?.jiraHotfixVersionFormat = null
+                } else {
+                    ensureBase().jiraHotfixVersionFormat = format
+                }
             }
         }
 
