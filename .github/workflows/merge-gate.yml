@@ -144,7 +144,7 @@ jobs:
         with:
           node-version: 22
       - name: Lint the v4 spec
-        run: npx --yes @stoplight/spectral-cli@6.17.1 lint --ruleset .spectral.yaml --fail-severity=warn components-registry-service-server/src/main/resources/openapi/v4.json
+        run: npx --yes --ignore-scripts @stoplight/spectral-cli@6.17.1 lint --ruleset .spectral.yaml --fail-severity=warn components-registry-service-server/src/main/resources/openapi/v4.json
 
   gate-merge:
     name: gate/merge
