@@ -18,6 +18,9 @@ refresh it with `./gradlew :components-registry-service-server:generateOpenApiDo
 
 ## Unreleased
 
+- **`403` of `POST /admin/service-events` and `POST /component-templates/{id}/components` now declares
+  its body.** The spec documents the `ErrorResponse` (`errorCode`, `errorMessage`) the service already
+  returned. No request or response shape changes.
 - **`artifactIds` PATCH accepts the component's current ownership ranges.** A per-range ownership
   mapping may now be re-sent at a range the component already owns by, even with no configuration row
   there (migration writes a DSL block that differs from the base only in groupId/artifactId that way),

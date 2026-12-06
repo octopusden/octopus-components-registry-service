@@ -5,6 +5,7 @@ import io.swagger.v3.oas.annotations.media.Schema
 import io.swagger.v3.oas.annotations.responses.ApiResponse
 import io.swagger.v3.oas.annotations.responses.ApiResponses
 import jakarta.validation.Valid
+import org.octopusden.octopus.components.registry.core.dto.ErrorResponse
 import org.octopusden.octopus.components.registry.core.exceptions.NotFoundException
 import org.octopusden.octopus.components.registry.server.config.ConditionalOnDatabaseEnabled
 import org.octopusden.octopus.components.registry.server.dto.v4.ComponentDetailResponse
@@ -67,7 +68,11 @@ class ComponentTemplateControllerV4(
             content = [Content(schema = Schema(implementation = ComponentDetailResponse::class))],
         ),
         ApiResponse(responseCode = "400", description = "A malformed Jira task key, or an override on a path the template does not list."),
-        ApiResponse(responseCode = "403", description = "The caller may not use the template, or may not override its fields."),
+        ApiResponse(
+            responseCode = "403",
+            description = "The caller may not use the template, or may not override its fields.",
+            content = [Content(schema = Schema(implementation = ErrorResponse::class))],
+        ),
         ApiResponse(responseCode = "404", description = "The template is unknown, failed or removed."),
         ApiResponse(
             responseCode = "422",
