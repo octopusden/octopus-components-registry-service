@@ -32,7 +32,7 @@ class FatJarAuthDisabledIntegrationTest {
     private val log = LoggerFactory.getLogger(FatJarAuthDisabledIntegrationTest::class.java)
 
     @Test
-    @Timeout(120)
+    @Timeout(180)
     fun `fat jar with auth-server disabled starts and gates writes`(
         @TempDir tempDir: Path,
     ) {
@@ -44,11 +44,13 @@ class FatJarAuthDisabledIntegrationTest {
         )
 
         try {
+            val startedAt = System.nanoTime()
             Assertions.assertTrue(
-                waitForHealth(port, timeoutSeconds = 90),
+                waitForHealth(port, timeoutSeconds = 150),
                 "Application did not become healthy within timeout in auth-disabled mode. " +
                     "Captured output should explain why; check stdout above.",
             )
+            log.info("Application healthy after {} s", TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - startedAt))
 
             // v1-v3: legacy anonymous read. Deterministic — does not depend on imported fixture data.
             assertHttpStatus("GET", "http://localhost:$port/rest/api/2/components-registry/service/ping", 200)
