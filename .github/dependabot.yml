@@ -32,6 +32,10 @@ updates:
       day: "monday"
     labels:
       - "ci"
+    groups:
+      octopus-base:
+        patterns:
+          - "octopusden/octopus-base*"
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]

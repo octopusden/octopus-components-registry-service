@@ -4,6 +4,7 @@ import org.octopusden.octopus.components.registry.core.exceptions.CrossComponent
 import org.octopusden.octopus.components.registry.core.exceptions.NotFoundException
 import org.octopusden.octopus.components.registry.server.dto.v4.ComponentCreateRequest
 import org.octopusden.octopus.components.registry.server.dto.v4.ComponentDetailResponse
+import org.octopusden.octopus.components.registry.server.entity.ComponentOrigin
 import org.octopusden.octopus.components.registry.server.model.ComponentTemplate
 import org.octopusden.octopus.components.registry.server.model.TemplateList
 import org.octopusden.octopus.components.registry.server.service.ListValues
@@ -57,7 +58,7 @@ class TemplateDryRun(
     private val parameters: ParameterChecker,
     private val lists: ListValues,
     private val defaults: () -> Map<String, String>,
-    private val create: (ComponentCreateRequest) -> ComponentDetailResponse,
+    private val create: (ComponentCreateRequest, ComponentOrigin) -> ComponentDetailResponse,
     transactionManager: PlatformTransactionManager,
 ) {
     private val transactions = TransactionTemplate(transactionManager)
@@ -83,7 +84,8 @@ class TemplateDryRun(
                 TemplateProblems.optionLabels(template, labels) +
                 parameters.checkOverrides(input.overrides)
         val commits = commit && beforeCreate.isEmpty()
-        return when (val outcome = createStep(rendered.request, commits)) {
+        val origin = ComponentOrigin.template(template.id, template.version)
+        return when (val outcome = createStep(rendered.request, origin, commits)) {
             is CreateOutcome.Created -> TemplateRun(emptyList(), rendered, beforeCreate, outcome.component.takeIf { commits })
             is CreateOutcome.Failed ->
                 TemplateRun(emptyList(), rendered, beforeCreate + TemplateProblems.create(template, outcome.message, rendered), null)
@@ -102,6 +104,7 @@ class TemplateDryRun(
 
     private fun createStep(
         request: ComponentCreateRequest,
+        origin: ComponentOrigin,
         commit: Boolean,
     ): CreateOutcome =
         try {
@@ -110,7 +113,7 @@ class TemplateDryRun(
             val component =
                 transactions.execute { status ->
                     if (!commit) status.setRollbackOnly()
-                    create(request)
+                    create(request, origin)
                 }
             CreateOutcome.Created(checkNotNull(component))
         } catch (e: IllegalArgumentException) {

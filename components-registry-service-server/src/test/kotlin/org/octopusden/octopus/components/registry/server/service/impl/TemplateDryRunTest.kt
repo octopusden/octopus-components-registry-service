@@ -40,7 +40,7 @@ class TemplateDryRunTest {
             parameters = ParameterChecker({ list -> TemplateFields.staticValues(list) ?: setOf("plugin") }) { ActiveStatus.ACTIVE },
             lists = { list -> TemplateFields.staticValues(list) ?: setOf("plugin") },
             defaults = { EXAMPLE_DEFAULTS },
-            create = create,
+            create = { request, _ -> create(request) },
             transactionManager = NoTransactions(),
         )
 
