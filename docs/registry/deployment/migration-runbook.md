@@ -159,29 +159,35 @@ format onto the BASE configuration row and adds the `afterMigrate` callback.
 
 1. **Before deploy:** run the pre-migration query and keep its output. A `fail` row stops V15: fix
    that component first. Only `copy C to B (v4 edit)` rows change what v1–v3 return: the edit
-   becomes effective (the `editor-reads-what-resolver-reads` decision table).
+   becomes effective (the `editor-reads-what-resolver-reads` decision table). A blank C (empty or
+   whitespace-only) counts as no value, in this query and in V15.
 
    ```sql
-   SELECT c.component_key,
+   WITH comp AS (
+     SELECT c.id, c.component_key,
+            NULLIF(btrim(c.jira_hotfix_version_format, E' \t\r\n'), '') AS component_value
+     FROM components c
+   )
+   SELECT comp.component_key,
           CASE
-            WHEN b.id IS NULL AND c.jira_hotfix_version_format IS NULL THEN 'skip: no BASE'
+            WHEN b.id IS NULL AND comp.component_value IS NULL THEN 'skip: no BASE'
             WHEN b.id IS NULL THEN 'fail: no BASE'
-            WHEN c.jira_hotfix_version_format IS NULL THEN 'none'
+            WHEN comp.component_value IS NULL THEN 'none'
             WHEN b.jira_hotfix_version_format IS NULL THEN 'copy C to B'
-            WHEN b.jira_hotfix_version_format = c.jira_hotfix_version_format THEN 'none'
+            WHEN b.jira_hotfix_version_format = comp.component_value THEN 'none'
             WHEN EXISTS (SELECT 1 FROM audit_log a
-                         WHERE a.entity_type = 'Component' AND a.entity_id = c.id::text AND a.source = 'api'
-                           AND ((a.action IN ('UPDATE', 'RENAME') AND a.change_diff::jsonb -> 'jiraHotfixVersionFormat' ->> 'new' = c.jira_hotfix_version_format)
-                             OR (a.action = 'CREATE' AND a.new_value::jsonb ->> 'jiraHotfixVersionFormat' = c.jira_hotfix_version_format)))
+                         WHERE a.entity_type = 'Component' AND a.entity_id = comp.id::text AND a.source = 'api'
+                           AND ((a.action IN ('UPDATE', 'RENAME') AND a.change_diff::jsonb -> 'jiraHotfixVersionFormat' ->> 'new' = comp.component_value)
+                             OR (a.action = 'CREATE' AND a.new_value::jsonb ->> 'jiraHotfixVersionFormat' = comp.component_value)))
               THEN 'copy C to B (v4 edit)'
             ELSE 'keep B (unexplained)'
           END AS v14_case,
           b.jira_hotfix_version_format AS base_value,
-          c.jira_hotfix_version_format AS component_value
-   FROM components c
-   LEFT JOIN component_configurations b ON b.component_id = c.id AND b.row_type = 'BASE'
-   WHERE c.jira_hotfix_version_format IS NOT NULL OR b.id IS NULL
-   ORDER BY v14_case, c.component_key;
+          comp.component_value AS component_value
+   FROM comp
+   LEFT JOIN component_configurations b ON b.component_id = comp.id AND b.row_type = 'BASE'
+   WHERE comp.component_value IS NOT NULL OR b.id IS NULL
+   ORDER BY v14_case, comp.component_key;
    ```
 2. **Deploy:** the deploy job does a rolling update, so the old pod must be stopped first, or two
    processes can run Flyway at once. Scale the deployment to zero and wait until its pod is gone:
@@ -194,7 +200,8 @@ format onto the BASE configuration row and adds the `afterMigrate` callback.
    Then run the deploy job, which scales the deployment back up. Confirm Flyway is enabled in the
    effective profile; admit traffic only after the migration and Hibernate validation pass.
 3. **Check the log** for the V15 notices: the components moved because of a v4 edit, and the
-   unexplained conflicts kept on BASE. Compare them with the pre-migration output.
+   unexplained conflicts kept on BASE. Compare them with the pre-migration output. If the log has no
+   `V15:` notice lines at all, Flyway did not run (`SPRING_FLYWAY_ENABLED` is off): roll back.
 4. **Post-deploy query** (expect `0`):
 
    ```sql
