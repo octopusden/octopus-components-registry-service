@@ -152,12 +152,12 @@ Git-resolver removal and the eventual drop of the routing layer are **post-cutov
 own bake-in windows — see [ADR-013](../adr/013-cutover-strategy.md). Do not remove the Git path as
 part of this runbook.
 
-## V14: hotfix version format on BASE (SYS-112)
+## V15: hotfix version format on BASE (SYS-116)
 
-The release with `V14__hotfix_version_format_on_base.sql` moves the component-level hotfix version
+The release with `V15__hotfix_version_format_on_base.sql` moves the component-level hotfix version
 format onto the BASE configuration row and adds the `afterMigrate` callback.
 
-1. **Before deploy:** run the pre-migration query and keep its output. A `fail` row stops V14: fix
+1. **Before deploy:** run the pre-migration query and keep its output. A `fail` row stops V15: fix
    that component first. Only `copy C to B (v4 edit)` rows change what v1–v3 return: the edit
    becomes effective (the `editor-reads-what-resolver-reads` decision table).
 
@@ -193,7 +193,7 @@ format onto the BASE configuration row and adds the `afterMigrate` callback.
 
    Then run the deploy job, which scales the deployment back up. Confirm Flyway is enabled in the
    effective profile; admit traffic only after the migration and Hibernate validation pass.
-3. **Check the log** for the V14 notices: the components moved because of a v4 edit, and the
+3. **Check the log** for the V15 notices: the components moved because of a v4 edit, and the
    unexplained conflicts kept on BASE. Compare them with the pre-migration output.
 4. **Post-deploy query** (expect `0`):
 

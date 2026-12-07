@@ -1425,7 +1425,7 @@ class ImportServiceImpl(
         entity.releasesInDefaultBranch = cfg.releasesInDefaultBranch
 
         // jira.displayName goes to a component-level column; jira.hotfixVersionFormat is written to the
-        // configuration rows only (SYS-112).
+        // configuration rows only (SYS-116).
         cfg.jiraConfiguration?.let { jira ->
             entity.jiraDisplayName = jira.displayName?.takeIf { it.isNotBlank() }
         }
@@ -1708,7 +1708,7 @@ class ImportServiceImpl(
                 row.jiraReleaseVersionFormat = cvf.releaseVersionFormat
                 row.jiraBuildVersionFormat = cvf.buildVersionFormat
                 row.jiraLineVersionFormat = cvf.lineVersionFormat
-                // Like the other Jira formats, hotfixVersionFormat lives on the rows only (SYS-112).
+                // Like the other Jira formats, hotfixVersionFormat lives on the rows only (SYS-116).
                 row.jiraHotfixVersionFormat = cvf.hotfixVersionFormat
             }
             jira.componentInfo?.let { info ->

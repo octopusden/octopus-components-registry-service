@@ -225,7 +225,7 @@ class ScalarNullOverrideRoundTripTest {
         val comp = makeComponent("NULL_OVERRIDE_HOTFIX")
         val base = makeBase(comp)
         base.jiraProjectKey = "HF"
-        // The BASE row value (SYS-112: the only stored base value).
+        // The BASE row value (SYS-116: the only stored base value).
         base.jiraHotfixVersionFormat = "\$major.\$minor.\$service-\$fix"
 
         // Override row: explicitly clears jiraHotfixVersionFormat for [2.0,)

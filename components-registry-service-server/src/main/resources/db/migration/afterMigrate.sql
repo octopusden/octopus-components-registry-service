@@ -1,5 +1,5 @@
--- SYS-112: runs after every Flyway migrate, including a start with no pending migration.
--- After V14 the component column jira_hotfix_version_format is unmapped, so a non-null value can only
+-- SYS-116: runs after every Flyway migrate, including a start with no pending migration.
+-- After V15 the component column jira_hotfix_version_format is unmapped, so a non-null value can only
 -- come from the previous binary during a rollback (PATCH, create, import). It is the latest intent:
 -- move it onto the BASE row and clear the column. Remove this file with the release that drops the column.
 

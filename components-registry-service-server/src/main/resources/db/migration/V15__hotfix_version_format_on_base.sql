@@ -1,4 +1,4 @@
--- SYS-112: the hotfix version format lives on the BASE configuration row only.
+-- SYS-116: the hotfix version format lives on the BASE configuration row only.
 -- Moves components.jira_hotfix_version_format (C) onto the BASE row (B) and clears C wherever a BASE
 -- row exists. The column stays, unmapped, so the previous binary (which resolves B ?: C) still reads
 -- the same values after a rollback. Decision table: openspec change editor-reads-what-resolver-reads.
@@ -13,7 +13,7 @@ BEGIN
     WHERE c.jira_hotfix_version_format IS NOT NULL
       AND NOT EXISTS (SELECT 1 FROM component_configurations b WHERE b.component_id = c.id AND b.row_type = 'BASE');
     IF orphans IS NOT NULL THEN
-        RAISE EXCEPTION 'V14: components with a hotfix version format but no BASE row: %', orphans;
+        RAISE EXCEPTION 'V15: components with a hotfix version format but no BASE row: %', orphans;
     END IF;
 END $$;
 
@@ -48,7 +48,7 @@ BEGIN
         RETURNING c.component_key
     )
     SELECT string_agg(component_key, ', ' ORDER BY component_key) INTO moved FROM moved_rows;
-    RAISE NOTICE 'V14: hotfix version format moved to BASE for: %', coalesce(moved, '(none)');
+    RAISE NOTICE 'V15: hotfix version format moved to BASE for: %', coalesce(moved, '(none)');
 END $$;
 
 -- Unexplained differences left on B: logged for review, resolved output unchanged.
@@ -61,7 +61,7 @@ BEGIN
     JOIN component_configurations b ON b.component_id = c.id AND b.row_type = 'BASE'
     WHERE c.jira_hotfix_version_format IS NOT NULL
       AND b.jira_hotfix_version_format IS DISTINCT FROM c.jira_hotfix_version_format;
-    RAISE NOTICE 'V14: BASE hotfix version format kept over a different component value for: %', coalesce(kept, '(none)');
+    RAISE NOTICE 'V15: BASE hotfix version format kept over a different component value for: %', coalesce(kept, '(none)');
 END $$;
 
 UPDATE components c

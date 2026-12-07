@@ -142,7 +142,7 @@ class ComponentConfigurationEntity(
     var jiraVersionFormat: String? = null,
     /**
      * `jira.componentVersionFormat.hotfixVersionFormat`, like its sibling format columns: the base value
-     * on the BASE row, a per-range value (or a null-clear) on a SCALAR_OVERRIDE row (SYS-112).
+     * on the BASE row, a per-range value (or a null-clear) on a SCALAR_OVERRIDE row (SYS-116).
      */
     @Column(name = "jira_hotfix_version_format")
     var jiraHotfixVersionFormat: String? = null,

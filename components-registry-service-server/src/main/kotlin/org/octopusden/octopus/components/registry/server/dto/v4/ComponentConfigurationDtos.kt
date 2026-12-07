@@ -119,7 +119,7 @@ data class JiraAspectResponse(
     val versionFormat: String? = null,
     /**
      * `componentVersionFormat.hotfixVersionFormat` of this row: the base value on BASE, the per-range value
-     * on an override. `ComponentDetailResponse.jiraHotfixVersionFormat` is the BASE row's value (SYS-112).
+     * on an override. `ComponentDetailResponse.jiraHotfixVersionFormat` is the BASE row's value (SYS-116).
      */
     val hotfixVersionFormat: String? = null,
 )

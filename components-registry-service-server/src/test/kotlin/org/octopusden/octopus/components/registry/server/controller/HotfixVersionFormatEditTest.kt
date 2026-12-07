@@ -37,7 +37,7 @@ import java.nio.file.Paths
 import java.util.UUID
 
 /**
- * SYS-112 — a v4 edit of the hotfix version format is what v1–v3 resolve.
+ * SYS-116 — a v4 edit of the hotfix version format is what v1–v3 resolve.
  *
  * Components are imported from the DSL fixtures, so their BASE configuration row carries the
  * hotfix version format, as in production. Each test edits through the v4 HTTP API and reads back
@@ -47,7 +47,7 @@ import java.util.UUID
  * - `TESTONE`: BASE `$major.$minor.$service.$fix`, a hotfix branch, no override.
  * - `TEST_PER_RANGE_HOTFIX_FORMAT`: BASE `$major.$minor.$service-$fix-$build` (the newest block, ADR-018),
  *   override `$major.$minor.$service-$fix` for `[1.0,2.0)`.
- * - `versions-api` (a TESTONE sub-component): BASE `$major.$minor.$service.$fix`; used only by the post-V14 test.
+ * - `versions-api` (a TESTONE sub-component): BASE `$major.$minor.$service.$fix`; used only by the post-V15 test.
  * - `SUB`: BASE `$major.$minor.$service-$build`; used only by the clear test.
  *
  * Each test edits its own component, so the tests do not depend on their order.
@@ -92,7 +92,7 @@ class HotfixVersionFormatEditTest {
     @BeforeAll
     fun importFixtures() {
         mvc.perform(post("/rest/api/4/admin/migrate-defaults").with(adminJwt())).andExpect(status().isOk)
-        for (name in listOf(TESTONE, PER_RANGE, CLEARED, AFTER_V14)) {
+        for (name in listOf(TESTONE, PER_RANGE, CLEARED, AFTER_V15)) {
             mvc.perform(post("/rest/api/4/admin/migrate-component/$name").with(adminJwt())).andExpect(status().isOk)
             sourceRegistry.setComponentSource(name, "db")
         }
@@ -150,8 +150,8 @@ class HotfixVersionFormatEditTest {
         )["hotfixVersion"]["version"].asText()
 
     @Test
-    @DisplayName("SYS-112: a v4 edit of the hotfix version format of an imported component is what v2 resolves")
-    fun `SYS-112 v4 edit of an imported hotfix version format is what v2 resolves`() {
+    @DisplayName("SYS-116: a v4 edit of the hotfix version format of an imported component is what v2 resolves")
+    fun `SYS-116 v4 edit of an imported hotfix version format is what v2 resolves`() {
         assertEquals("1.0.0.0", v2HotfixVersion(TESTONE, "1.0.0"), "precondition: the imported BASE format applies")
 
         patchHotfixFormat(TESTONE, "\"\$major.\$minor.\$service-\$fix\"")
@@ -168,8 +168,8 @@ class HotfixVersionFormatEditTest {
             ?.asText()
 
     @Test
-    @DisplayName("SYS-112: inside a hotfix override range the override still wins after a v4 edit of BASE")
-    fun `SYS-112 override range still wins after a v4 edit of BASE`() {
+    @DisplayName("SYS-116: inside a hotfix override range the override still wins after a v4 edit of BASE")
+    fun `SYS-116 override range still wins after a v4 edit of BASE`() {
         // ADR-018: import puts the newest block's value ([2.0,)) on BASE, and the older [1.0,2.0) block
         // becomes the override.
         assertEquals("\$major.\$minor.\$service-\$fix-\$build", v2HotfixFormat(PER_RANGE, "2.0.0"), "precondition: BASE")
@@ -182,8 +182,8 @@ class HotfixVersionFormatEditTest {
     }
 
     @Test
-    @DisplayName("SYS-112: an empty or whitespace hotfix version format clears it; null leaves it unchanged")
-    fun `SYS-112 blank clears the hotfix version format and null leaves it unchanged`() {
+    @DisplayName("SYS-116: an empty or whitespace hotfix version format clears it; null leaves it unchanged")
+    fun `SYS-116 blank clears the hotfix version format and null leaves it unchanged`() {
         patchHotfixFormat(CLEARED, "\"\$major.\$minor.\$service-\$fix\"")
 
         patchHotfixFormat(CLEARED, "null")
@@ -199,12 +199,12 @@ class HotfixVersionFormatEditTest {
     }
 
     @Test
-    @DisplayName("SYS-112: after V14 cleared the component column, v4 detail still shows the BASE hotfix version format")
-    fun `SYS-112 v4 detail shows the BASE hotfix version format after V14`() {
-        // V14 leaves the component column null; this profile builds the schema from the entities
+    @DisplayName("SYS-116: after V15 cleared the component column, v4 detail still shows the BASE hotfix version format")
+    fun `SYS-116 v4 detail shows the BASE hotfix version format after V15`() {
+        // V15 leaves the component column null; this profile builds the schema from the entities
         // (ddl-auto), where the column is no longer mapped at all. Either way only BASE holds the value.
 
-        assertEquals("\$major.\$minor.\$service.\$fix", v4Component(AFTER_V14)["jiraHotfixVersionFormat"]?.asText())
+        assertEquals("\$major.\$minor.\$service.\$fix", v4Component(AFTER_V15)["jiraHotfixVersionFormat"]?.asText())
     }
 
     /** POST a minimal component with [hotfixJson] as the top-level `jiraHotfixVersionFormat`; returns its name. */
@@ -229,8 +229,8 @@ class HotfixVersionFormatEditTest {
     }
 
     @Test
-    @DisplayName("SYS-112: a v4 create stores the hotfix version format on BASE; blank stores none")
-    fun `SYS-112 v4 create stores the hotfix version format on BASE and blank stores none`() {
+    @DisplayName("SYS-116: a v4 create stores the hotfix version format on BASE; blank stores none")
+    fun `SYS-116 v4 create stores the hotfix version format on BASE and blank stores none`() {
         val withFormat = createWithHotfixFormat("\"\$major.\$minor.\$service-\$fix\"")
         assertEquals("\$major.\$minor.\$service-\$fix", v4BaseHotfixFormat(withFormat))
 
@@ -240,8 +240,8 @@ class HotfixVersionFormatEditTest {
     }
 
     @Test
-    @DisplayName("SYS-112: a PATCH that sets the hotfix version format of a component without a BASE row stores it on BASE")
-    fun `SYS-112 PATCH on a component without a BASE row stores the hotfix version format on BASE`() {
+    @DisplayName("SYS-116: a PATCH that sets the hotfix version format of a component without a BASE row stores it on BASE")
+    fun `SYS-116 PATCH on a component without a BASE row stores the hotfix version format on BASE`() {
         val name = createWithHotfixFormat("null")
         val current = v4Component(name)
         val id = UUID.fromString(current["id"].asText())
@@ -264,8 +264,8 @@ class HotfixVersionFormatEditTest {
     }
 
     @Test
-    @DisplayName("SYS-112: clearing the hotfix version format of a component without a BASE row creates no BASE row")
-    fun `SYS-112 clearing the hotfix version format on a component without a BASE row creates no BASE row`() {
+    @DisplayName("SYS-116: clearing the hotfix version format of a component without a BASE row creates no BASE row")
+    fun `SYS-116 clearing the hotfix version format on a component without a BASE row creates no BASE row`() {
         val name = createWithHotfixFormat("null")
         val current = v4Component(name)
         val id = UUID.fromString(current["id"].asText())
@@ -283,8 +283,8 @@ class HotfixVersionFormatEditTest {
     }
 
     @Test
-    @DisplayName("SYS-112: a PATCH that changes only the hotfix version format is audited under jira.hotfixVersionFormat")
-    fun `SYS-112 PATCH of only the hotfix version format is audited under jira hotfixVersionFormat`() {
+    @DisplayName("SYS-116: a PATCH that changes only the hotfix version format is audited under jira.hotfixVersionFormat")
+    fun `SYS-116 PATCH of only the hotfix version format is audited under jira hotfixVersionFormat`() {
         val name = createWithHotfixFormat("\"\$major.\$minor.\$service-\$fix-A\"")
         patchHotfixFormat(name, "\"\$major.\$minor.\$service-\$fix-B\"")
 
@@ -321,8 +321,8 @@ class HotfixVersionFormatEditTest {
     }
 
     @Test
-    @DisplayName("SYS-112: read-only compares against the BASE hotfix version format; hidden strips the edit")
-    fun `SYS-112 read-only and hidden policies apply to the BASE hotfix version format`() {
+    @DisplayName("SYS-116: read-only compares against the BASE hotfix version format; hidden strips the edit")
+    fun `SYS-116 read-only and hidden policies apply to the BASE hotfix version format`() {
         val name = createWithHotfixFormat("\"\$major.\$minor.\$service-\$fix\"")
 
         withHotfixFieldPolicy(mapOf("visibility" to "readonly")) {
@@ -340,7 +340,7 @@ class HotfixVersionFormatEditTest {
         private const val TESTONE = "TESTONE"
         private const val PER_RANGE = "TEST_PER_RANGE_HOTFIX_FORMAT"
         private const val CLEARED = "SUB"
-        private const val AFTER_V14 = "versions-api"
+        private const val AFTER_V15 = "versions-api"
 
         @JvmStatic
         val postgres =

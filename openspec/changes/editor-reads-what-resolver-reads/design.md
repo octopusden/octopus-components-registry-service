@@ -13,14 +13,14 @@ Storage becomes BASE row + per-range overrides, like every other Jira format.
 CRS runs as a single instance and a short downtime is acceptable. The migration is an ordinary Flyway migration run at startup of the new version, in this order:
 
 1. Drain and stop the old process. It must be gone before the new process starts, not merely before it serves writes.
-2. The new process runs Flyway: V14 and the `afterMigrate` callback, each in one PostgreSQL transaction.
+2. The new process runs Flyway: V15 and the `afterMigrate` callback, each in one PostgreSQL transaction.
 3. Traffic is admitted only after migration and Hibernate validation succeed.
 
-The deployment profile must have Flyway enabled: the base `application.yml` disables it and the production runbook enables it, so the release checks the effective profile. If startup fails after Flyway (for example in Hibernate validation), V14 stays committed; that state is safe for the previous binary (see Rollback).
+The deployment profile must have Flyway enabled: the base `application.yml` disables it and the production runbook enables it, so the release checks the effective profile. If startup fails after Flyway (for example in Hibernate validation), V15 stays committed; that state is safe for the previous binary (see Rollback).
 
 ### The release
 
-- **Migration V14** reconciles the two copies by the decision table below, then sets the component column to null for every component. The column stays in the database, unmapped.
+- **Migration V15** reconciles the two copies by the decision table below, then sets the component column to null for every component. The column stays in the database, unmapped.
 - **Code:**
   - `ComponentEntity` no longer maps the column.
   - The resolver, `ComponentCodeRenderer` and `V4Mappers` read BASE only. `ComponentDetailResponse.jiraHotfixVersionFormat` stays as an alias of the BASE value; `configurations[].jira.hotfixVersionFormat` is unchanged.
@@ -32,9 +32,9 @@ The deployment profile must have Flyway enabled: the base `application.yml` disa
 
 ### Rollback
 
-Rolling back to the previous binary needs no database restore. It maps the column again and resolves `B ?: C`; with `C` null after V14 that is exactly `B`, including after a blank clear made in the new version. Moving rather than copying is what makes this hold: a stale `C` would otherwise resurface wherever `B` was cleared. The cost is that the old editor shows an empty top-level hotfix field after a rollback, while builds resolve correctly.
+Rolling back to the previous binary needs no database restore. It maps the column again and resolves `B ?: C`; with `C` null after V15 that is exactly `B`, including after a blank clear made in the new version. Moving rather than copying is what makes this hold: a stale `C` would otherwise resurface wherever `B` was cleared. The cost is that the old editor shows an empty top-level hotfix field after a rollback, while builds resolve correctly.
 
-While rolled back, the old binary writes `C` only, through PATCH, create and import. **Returning to the new binary must not lose those writes**, and Flyway skips V14 the second time. So the release adds an `afterMigrate` callback that runs at every startup: for every component with a BASE row and a non-null `C`, it sets `B` to `C` and nulls `C`. After V14, a non-null `C` can only come from the old binary, so it is the latest intent. For a component without a BASE row and a non-null `C`, the callback fails startup and names the component, like V14. The callback is removed by the release that drops the column.
+While rolled back, the old binary writes `C` only, through PATCH, create and import. **Returning to the new binary must not lose those writes**, and Flyway skips V15 the second time. So the release adds an `afterMigrate` callback that runs at every startup: for every component with a BASE row and a non-null `C`, it sets `B` to `C` and nulls `C`. After V15, a non-null `C` can only come from the old binary, so it is the latest intent. For a component without a BASE row and a non-null `C`, the callback fails startup and names the component, like V15. The callback is removed by the release that drops the column.
 
 ### Dropping the column
 
@@ -56,7 +56,7 @@ Raw stored values; "blank" means a non-null string that is empty or whitespace. 
 | `B` ≠ `C`, both non-null, no such audit event | `B` | none; listed in the log as unexplained | `B` | none |
 
 **Which value wins on a conflict:**
-- A v4 edit is the only way the component value could become the user's latest intent: it is the value the editor showed and the only one v4 could edit. The audit log records every v4 edit with the component snapshot, so V14 can tell an edit from an import shape.
+- A v4 edit is the only way the component value could become the user's latest intent: it is the value the editor showed and the only one v4 could edit. The audit log records every v4 edit with the component snapshot, so V15 can tell an edit from an import shape.
 - Import writes the same effective value (the newest version block's, ADR-018) to both copies, so it does not create a non-blank conflict. A conflict without a v4 audit event is therefore unexplained (for example a manual database change); `B` is what builds use today, so `B` is kept, `C` is cleared, resolved output does not change, and the component is listed for review.
 - The last row includes a blank `C` against a non-blank `B` when the audit shows it: the old PATCH could store a blank, which was the user's attempt to clear.
 - The PR attaches the pre-migration production query: every component's case and every listed row. In the current production snapshot two components have a conflict; the audit query confirms them as v4 edits before the release.

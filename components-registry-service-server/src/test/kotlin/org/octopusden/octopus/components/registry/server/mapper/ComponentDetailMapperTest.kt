@@ -117,7 +117,7 @@ class ComponentDetailMapperTest {
             it.copyright = "(c) 2026 Acme"
             it.releasesInDefaultBranch = true
             it.jiraDisplayName = "Alpha Jira"
-            // SYS-112: the top-level hotfix format is the BASE row's value.
+            // SYS-116: the top-level hotfix format is the BASE row's value.
             it.configurations.add(baseConfigFor(it).apply { jiraHotfixVersionFormat = "\$major.\$minor.x" })
             it.vcsExternalRegistry = "ssh://external.git"
             // skipCommitCheck is a dedicated flag independent of vcsExternalRegistry — the v4

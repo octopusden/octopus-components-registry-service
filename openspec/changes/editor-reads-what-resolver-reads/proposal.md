@@ -40,7 +40,7 @@ Phase 4 can land in parallel with 1–3; its hotfix scenarios turn green with ph
 
 ## Affected areas
 
-- `components-registry-service-server`: Flyway migration V14 and a later column drop; `ComponentEntity`; `EntityMappers`; `ComponentCodeRenderer`; `V4Mappers`; `ComponentManagementServiceImpl` write paths; the audit snapshot.
+- `components-registry-service-server`: Flyway migration V15 and a later column drop; `ComponentEntity`; `EntityMappers`; `ComponentCodeRenderer`; `V4Mappers`; `ComponentManagementServiceImpl` write paths; the audit snapshot.
 - v1–v3 output changes only for DB-sourced components whose two hotfix copies differ today, and for the edge rows listed in the design's decision table. The compat gate must show no other diff.
 - Portal: erasing the BASE hotfix format sends an explicit clear instead of `null`.
 - The v4 JSON shape does not change. The meaning of the top-level `jiraHotfixVersionFormat` (now the BASE value) is documented in `api-changelog.md`.

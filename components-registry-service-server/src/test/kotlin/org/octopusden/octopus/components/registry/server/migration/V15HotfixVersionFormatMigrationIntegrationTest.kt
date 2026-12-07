@@ -14,14 +14,14 @@ import java.sql.Connection
 import java.sql.DriverManager
 
 /**
- * SYS-112: V14 moves the component-level hotfix version format onto the BASE row and clears the
+ * SYS-116: V15 moves the component-level hotfix version format onto the BASE row and clears the
  * component column, by the decision table of the `editor-reads-what-resolver-reads` design.
- * `B` is the BASE row value, `C` the component column. Applies V1..V13 to a real PostgreSQL,
- * seeds one component per table row, then applies V14.
+ * `B` is the BASE row value, `C` the component column. Applies V1..V14 to a real PostgreSQL,
+ * seeds one component per table row, then applies V15.
  */
 @Timeout(120)
 @Tag("integration")
-class V14HotfixVersionFormatMigrationIntegrationTest {
+class V15HotfixVersionFormatMigrationIntegrationTest {
     private fun PostgreSQLContainer<*>.flyway(target: String) =
         Flyway
             .configure()
@@ -85,11 +85,11 @@ class V14HotfixVersionFormatMigrationIntegrationTest {
         }
 
     @Test
-    @DisplayName("SYS-112: V14 moves the component hotfix version format to BASE by the decision table")
-    fun `SYS-112 V14 moves the component hotfix version format to BASE by the decision table`() {
+    @DisplayName("SYS-116: V15 moves the component hotfix version format to BASE by the decision table")
+    fun `SYS-116 V15 moves the component hotfix version format to BASE by the decision table`() {
         PostgreSQLContainer("postgres:16-alpine").use { postgres ->
             postgres.start()
-            postgres.flyway("13").migrate()
+            postgres.flyway("14").migrate()
             DriverManager.getConnection(postgres.jdbcUrl, postgres.username, postgres.password).use { conn ->
                 // No BASE row, C null: nothing to move.
                 conn.component("no-base", null)
@@ -133,7 +133,7 @@ class V14HotfixVersionFormatMigrationIntegrationTest {
                 conn.base("created", "IMPORTED")
                 conn.v4Create("created", "CREATED")
 
-                postgres.flyway("14").migrate()
+                postgres.flyway("15").migrate()
 
                 assertEquals(
                     mapOf(
@@ -157,23 +157,23 @@ class V14HotfixVersionFormatMigrationIntegrationTest {
     }
 
     @Test
-    @DisplayName("SYS-112: after a rollback, the next start moves the format the previous binary wrote onto BASE")
-    fun `SYS-112 the next start moves a format written during a rollback onto BASE`() {
+    @DisplayName("SYS-116: after a rollback, the next start moves the format the previous binary wrote onto BASE")
+    fun `SYS-116 the next start moves a format written during a rollback onto BASE`() {
         PostgreSQLContainer("postgres:16-alpine").use { postgres ->
             postgres.start()
-            postgres.flyway("13").migrate()
+            postgres.flyway("14").migrate()
             DriverManager.getConnection(postgres.jdbcUrl, postgres.username, postgres.password).use { conn ->
                 conn.component("cleared-then-edited", null)
                 conn.base("cleared-then-edited", null)
                 conn.component("edited-over-base", null)
                 conn.base("edited-over-base", "NEW_BINARY")
-                postgres.flyway("14").migrate()
+                postgres.flyway("15").migrate()
 
                 // While rolled back, the previous binary writes only the component column.
                 conn.exec("UPDATE components SET jira_hotfix_version_format = 'OLD_BINARY' WHERE component_key LIKE '%edited%'")
 
                 // Back on the new binary: no pending migration, but Flyway still runs its callbacks.
-                postgres.flyway("14").migrate()
+                postgres.flyway("15").migrate()
 
                 assertEquals(
                     mapOf(
@@ -187,15 +187,15 @@ class V14HotfixVersionFormatMigrationIntegrationTest {
     }
 
     @Test
-    @DisplayName("SYS-112: V14 fails and names a component with a hotfix version format but no BASE row")
-    fun `SYS-112 V14 fails on a component with a hotfix version format but no BASE row`() {
+    @DisplayName("SYS-116: V15 fails and names a component with a hotfix version format but no BASE row")
+    fun `SYS-116 V15 fails on a component with a hotfix version format but no BASE row`() {
         PostgreSQLContainer("postgres:16-alpine").use { postgres ->
             postgres.start()
-            postgres.flyway("13").migrate()
+            postgres.flyway("14").migrate()
             DriverManager.getConnection(postgres.jdbcUrl, postgres.username, postgres.password).use { conn ->
                 conn.component("orphan-format", "C")
 
-                val error = assertThrows<FlywayException> { postgres.flyway("14").migrate() }
+                val error = assertThrows<FlywayException> { postgres.flyway("15").migrate() }
 
                 assertTrue(error.message!!.contains("orphan-format"), "names the component: ${error.message}")
                 assertEquals(mapOf("orphan-format" to (null to "C")), conn.state(), "nothing is written")

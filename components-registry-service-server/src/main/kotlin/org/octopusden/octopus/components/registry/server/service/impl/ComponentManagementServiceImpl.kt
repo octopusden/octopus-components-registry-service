@@ -430,7 +430,7 @@ class ComponentManagementServiceImpl(
         // Base configuration row (cascade = ALL — flushed with the parent)
         val baseConfig = ComponentConfigurationEntity(component = entity, versionRange = ALL_VERSIONS, rowType = "BASE")
         applyBaseConfigurationCreate(baseConfig, baseConfigRequest)
-        // SYS-112: the hotfix version format lives on BASE; blank stores none.
+        // SYS-116: the hotfix version format lives on BASE; blank stores none.
         baseConfig.jiraHotfixVersionFormat =
             stripIfHidden(FIELD_COMPONENT_JIRA_HOTFIX_VERSION_FORMAT, request.jiraHotfixVersionFormat?.let(::clearBlankScalar))
         entity.configurations.add(baseConfig)
@@ -917,7 +917,7 @@ class ComponentManagementServiceImpl(
                 applyBaseConfigurationPatch(base, patch)
                 base.takeIf { patch.requiredTools != null }
             }
-        // SYS-112: the hotfix version format lives on BASE; blank clears.
+        // SYS-116: the hotfix version format lives on BASE; blank clears.
         request.jiraHotfixVersionFormat?.let {
             if (!fieldConfigService.isHidden(FIELD_COMPONENT_JIRA_HOTFIX_VERSION_FORMAT)) {
                 val format = clearBlankScalar(it)
