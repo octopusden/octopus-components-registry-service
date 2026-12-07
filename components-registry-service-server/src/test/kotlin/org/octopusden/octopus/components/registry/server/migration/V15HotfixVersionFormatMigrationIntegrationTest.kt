@@ -120,7 +120,7 @@ class V15HotfixVersionFormatMigrationIntegrationTest {
                 conn.component("blank-base", "C")
                 conn.base("blank-base", "")
                 conn.v4Update("blank-base", "C")
-                // A v4 edit that stored a blank C (the old PATCH did not clear).
+                // A v4 edit that stored a blank C (the old PATCH did not clear): blank is no value, B is kept.
                 conn.component("blank-component", "")
                 conn.base("blank-component", "B")
                 conn.v4Update("blank-component", "")
@@ -146,7 +146,7 @@ class V15HotfixVersionFormatMigrationIntegrationTest {
                         "unexplained" to ("NEWEST_BLOCK" to null),
                         "history-only" to ("NEWEST_BLOCK" to null),
                         "blank-base" to ("C" to null),
-                        "blank-component" to ("" to null),
+                        "blank-component" to ("B" to null),
                         "renamed" to ("RENAMED" to null),
                         "created" to ("CREATED" to null),
                     ),
@@ -167,10 +167,20 @@ class V15HotfixVersionFormatMigrationIntegrationTest {
                 conn.base("cleared-then-edited", null)
                 conn.component("edited-over-base", null)
                 conn.base("edited-over-base", "NEW_BINARY")
+                conn.component("blank-over-base", null)
+                conn.base("blank-over-base", "KEPT")
+                conn.component("blank-no-base", null)
                 postgres.flyway("15").migrate()
 
-                // While rolled back, the previous binary writes only the component column.
-                conn.exec("UPDATE components SET jira_hotfix_version_format = 'OLD_BINARY' WHERE component_key LIKE '%edited%'")
+                // While rolled back, the previous binary writes only the component column; its PATCH writes "" verbatim.
+                conn.exec(
+                    "UPDATE components SET jira_hotfix_version_format = 'OLD_BINARY' " +
+                        "WHERE component_key IN ('cleared-then-edited', 'edited-over-base')",
+                )
+                conn.exec(
+                    "UPDATE components SET jira_hotfix_version_format = '' " +
+                        "WHERE component_key IN ('blank-over-base', 'blank-no-base')",
+                )
 
                 // Back on the new binary: no pending migration, but Flyway still runs its callbacks.
                 postgres.flyway("15").migrate()
@@ -179,6 +189,8 @@ class V15HotfixVersionFormatMigrationIntegrationTest {
                     mapOf(
                         "cleared-then-edited" to ("OLD_BINARY" to null),
                         "edited-over-base" to ("OLD_BINARY" to null),
+                        "blank-over-base" to ("KEPT" to null),
+                        "blank-no-base" to (null to null),
                     ),
                     conn.state(),
                 )
@@ -199,6 +211,34 @@ class V15HotfixVersionFormatMigrationIntegrationTest {
 
                 assertTrue(error.message!!.contains("orphan-format"), "names the component: ${error.message}")
                 assertEquals(mapOf("orphan-format" to (null to "C")), conn.state(), "nothing is written")
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("SYS-116: V15 treats a blank component hotfix version format as no value")
+    fun `SYS-116 V15 keeps the BASE format over a blank component format`() {
+        PostgreSQLContainer("postgres:16-alpine").use { postgres ->
+            postgres.start()
+            postgres.flyway("14").migrate()
+            DriverManager.getConnection(postgres.jdbcUrl, postgres.username, postgres.password).use { conn ->
+                conn.component("empty-over-base", "")
+                conn.base("empty-over-base", "real-format")
+                conn.component("spaces-over-base", "   ")
+                conn.base("spaces-over-base", "real-format")
+                // A blank C without a BASE row is not an orphan: the migrate succeeds, and afterMigrate (same run) clears it.
+                conn.component("blank-no-base", "  ")
+
+                postgres.flyway("15").migrate()
+
+                assertEquals(
+                    mapOf(
+                        "empty-over-base" to ("real-format" to null),
+                        "spaces-over-base" to ("real-format" to null),
+                        "blank-no-base" to (null to null),
+                    ),
+                    conn.state(),
+                )
             }
         }
     }

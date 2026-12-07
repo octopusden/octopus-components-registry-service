@@ -2,15 +2,17 @@
 -- Moves components.jira_hotfix_version_format (C) onto the BASE row (B) and clears C wherever a BASE
 -- row exists. The column stays, unmapped, so the previous binary (which resolves B ?: C) still reads
 -- the same values after a rollback. Decision table: openspec change editor-reads-what-resolver-reads.
+-- A blank C (empty or whitespace-only: the previous binary's PATCH writes "" verbatim) counts as no value.
 
--- A format with no BASE row has nowhere to go: stop and name the components.
+-- A format with no BASE row has nowhere to go (a BASE row needs a build system, which only a person can
+-- supply): stop and name the components.
 DO $$
 DECLARE
     orphans TEXT;
 BEGIN
     SELECT string_agg(c.component_key, ', ' ORDER BY c.component_key) INTO orphans
     FROM components c
-    WHERE c.jira_hotfix_version_format IS NOT NULL
+    WHERE NULLIF(btrim(c.jira_hotfix_version_format, E' \t\r\n'), '') IS NOT NULL
       AND NOT EXISTS (SELECT 1 FROM component_configurations b WHERE b.component_id = c.id AND b.row_type = 'BASE');
     IF orphans IS NOT NULL THEN
         RAISE EXCEPTION 'V15: components with a hotfix version format but no BASE row: %', orphans;
@@ -25,12 +27,12 @@ DECLARE
 BEGIN
     WITH moved_rows AS (
         UPDATE component_configurations b
-        SET jira_hotfix_version_format = c.jira_hotfix_version_format
+        SET jira_hotfix_version_format = NULLIF(btrim(c.jira_hotfix_version_format, E' \t\r\n'), '')
         FROM components c
         WHERE b.component_id = c.id
           AND b.row_type = 'BASE'
-          AND c.jira_hotfix_version_format IS NOT NULL
-          AND b.jira_hotfix_version_format IS DISTINCT FROM c.jira_hotfix_version_format
+          AND NULLIF(btrim(c.jira_hotfix_version_format, E' \t\r\n'), '') IS NOT NULL
+          AND b.jira_hotfix_version_format IS DISTINCT FROM NULLIF(btrim(c.jira_hotfix_version_format, E' \t\r\n'), '')
           AND (
               b.jira_hotfix_version_format IS NULL
               OR EXISTS (
@@ -40,8 +42,8 @@ BEGIN
                     AND a.entity_id = c.id::text
                     AND a.source = 'api'
                     AND (
-                        (a.action IN ('UPDATE', 'RENAME') AND a.change_diff::jsonb -> 'jiraHotfixVersionFormat' ->> 'new' = c.jira_hotfix_version_format)
-                        OR (a.action = 'CREATE' AND a.new_value::jsonb ->> 'jiraHotfixVersionFormat' = c.jira_hotfix_version_format)
+                        (a.action IN ('UPDATE', 'RENAME') AND a.change_diff::jsonb -> 'jiraHotfixVersionFormat' ->> 'new' = NULLIF(btrim(c.jira_hotfix_version_format, E' \t\r\n'), ''))
+                        OR (a.action = 'CREATE' AND a.new_value::jsonb ->> 'jiraHotfixVersionFormat' = NULLIF(btrim(c.jira_hotfix_version_format, E' \t\r\n'), ''))
                     )
               )
           )
@@ -59,11 +61,12 @@ BEGIN
     SELECT string_agg(c.component_key, ', ' ORDER BY c.component_key) INTO kept
     FROM components c
     JOIN component_configurations b ON b.component_id = c.id AND b.row_type = 'BASE'
-    WHERE c.jira_hotfix_version_format IS NOT NULL
-      AND b.jira_hotfix_version_format IS DISTINCT FROM c.jira_hotfix_version_format;
+    WHERE NULLIF(btrim(c.jira_hotfix_version_format, E' \t\r\n'), '') IS NOT NULL
+      AND b.jira_hotfix_version_format IS DISTINCT FROM NULLIF(btrim(c.jira_hotfix_version_format, E' \t\r\n'), '');
     RAISE NOTICE 'V15: BASE hotfix version format kept over a different component value for: %', coalesce(kept, '(none)');
 END $$;
 
+-- Blank C on a component with no BASE row is left for afterMigrate, which clears every C.
 UPDATE components c
 SET jira_hotfix_version_format = NULL
 WHERE c.jira_hotfix_version_format IS NOT NULL
