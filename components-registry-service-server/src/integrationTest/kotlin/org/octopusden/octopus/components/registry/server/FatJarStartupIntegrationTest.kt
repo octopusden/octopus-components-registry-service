@@ -114,7 +114,7 @@ class FatJarStartupIntegrationTest {
         try {
             // Wait for health check
             val startedAt = System.nanoTime()
-            val healthy = waitForHealth(port, 150) // 150 seconds timeout
+            val healthy = waitForHealth(process, port, 150) // 150 seconds timeout
 
             if (!healthy) {
                 // If not healthy, check if process is even alive
@@ -222,6 +222,7 @@ class FatJarStartupIntegrationTest {
     }
 
     private fun waitForHealth(
+        process: Process,
         port: Int,
         timeoutSeconds: Int,
     ): Boolean {
@@ -231,6 +232,7 @@ class FatJarStartupIntegrationTest {
         log.info("Waiting for health check at {}", healthUrl)
 
         while (System.currentTimeMillis() < endTime) {
+            if (!process.isAlive) return false
             try {
                 with(healthUrl.openConnection() as HttpURLConnection) {
                     requestMethod = "GET"

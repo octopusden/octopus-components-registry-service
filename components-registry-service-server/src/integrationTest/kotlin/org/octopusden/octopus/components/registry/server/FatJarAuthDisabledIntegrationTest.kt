@@ -45,11 +45,15 @@ class FatJarAuthDisabledIntegrationTest {
 
         try {
             val startedAt = System.nanoTime()
-            Assertions.assertTrue(
-                waitForHealth(port, timeoutSeconds = 150),
-                "Application did not become healthy within timeout in auth-disabled mode. " +
-                    "Captured output should explain why; check stdout above.",
-            )
+            Assertions.assertTrue(waitForHealth(process, port, timeoutSeconds = 150)) {
+                if (process.isAlive) {
+                    "Application did not become healthy within timeout in auth-disabled mode. " +
+                        "Captured output should explain why; check stdout above."
+                } else {
+                    "Application exited with code ${process.exitValue()} before becoming healthy in auth-disabled mode. " +
+                        "Captured output should explain why; check stdout above."
+                }
+            }
             log.info("Application healthy after {} s", TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - startedAt))
 
             // v1-v3: legacy anonymous read. Deterministic — does not depend on imported fixture data.
@@ -92,7 +96,7 @@ class FatJarAuthDisabledIntegrationTest {
             // 30s is well above CRS's normal context-refresh time on a healthy run. The contract
             // is "fail before health goes green", so we explicitly assert that health never comes
             // up. If it does, matchIfMissing = true was relaxed and prod is unprotected.
-            val becameHealthy = waitForHealth(port, timeoutSeconds = 30)
+            val becameHealthy = waitForHealth(process, port, timeoutSeconds = 30)
             Assertions.assertFalse(
                 becameHealthy,
                 "Application went healthy without auth-server config — the prod fail-fast " +
@@ -200,12 +204,14 @@ class FatJarAuthDisabledIntegrationTest {
     private fun findRandomPort(): Int = ServerSocket(0).use { it.localPort }
 
     private fun waitForHealth(
+        process: Process,
         port: Int,
         timeoutSeconds: Int,
     ): Boolean {
         val endTime = System.currentTimeMillis() + (timeoutSeconds * 1000L)
         val healthUrl = URI("http://localhost:$port/actuator/health").toURL()
         while (System.currentTimeMillis() < endTime) {
+            if (!process.isAlive) return false
             try {
                 with(healthUrl.openConnection() as HttpURLConnection) {
                     requestMethod = "GET"
