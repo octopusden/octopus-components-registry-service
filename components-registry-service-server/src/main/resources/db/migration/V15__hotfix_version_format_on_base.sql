@@ -27,12 +27,12 @@ DECLARE
 BEGIN
     WITH moved_rows AS (
         UPDATE component_configurations b
-        SET jira_hotfix_version_format = NULLIF(btrim(c.jira_hotfix_version_format, E' \t\r\n'), '')
+        SET jira_hotfix_version_format = c.jira_hotfix_version_format
         FROM components c
         WHERE b.component_id = c.id
           AND b.row_type = 'BASE'
           AND NULLIF(btrim(c.jira_hotfix_version_format, E' \t\r\n'), '') IS NOT NULL
-          AND b.jira_hotfix_version_format IS DISTINCT FROM NULLIF(btrim(c.jira_hotfix_version_format, E' \t\r\n'), '')
+          AND b.jira_hotfix_version_format IS DISTINCT FROM c.jira_hotfix_version_format
           AND (
               b.jira_hotfix_version_format IS NULL
               OR EXISTS (
@@ -42,8 +42,8 @@ BEGIN
                     AND a.entity_id = c.id::text
                     AND a.source = 'api'
                     AND (
-                        (a.action IN ('UPDATE', 'RENAME') AND a.change_diff::jsonb -> 'jiraHotfixVersionFormat' ->> 'new' = NULLIF(btrim(c.jira_hotfix_version_format, E' \t\r\n'), ''))
-                        OR (a.action = 'CREATE' AND a.new_value::jsonb ->> 'jiraHotfixVersionFormat' = NULLIF(btrim(c.jira_hotfix_version_format, E' \t\r\n'), ''))
+                        (a.action IN ('UPDATE', 'RENAME') AND a.change_diff::jsonb -> 'jiraHotfixVersionFormat' ->> 'new' = c.jira_hotfix_version_format)
+                        OR (a.action = 'CREATE' AND a.new_value::jsonb ->> 'jiraHotfixVersionFormat' = c.jira_hotfix_version_format)
                     )
               )
           )
@@ -62,7 +62,7 @@ BEGIN
     FROM components c
     JOIN component_configurations b ON b.component_id = c.id AND b.row_type = 'BASE'
     WHERE NULLIF(btrim(c.jira_hotfix_version_format, E' \t\r\n'), '') IS NOT NULL
-      AND b.jira_hotfix_version_format IS DISTINCT FROM NULLIF(btrim(c.jira_hotfix_version_format, E' \t\r\n'), '');
+      AND b.jira_hotfix_version_format IS DISTINCT FROM c.jira_hotfix_version_format;
     RAISE NOTICE 'V15: BASE hotfix version format kept over a different component value for: %', coalesce(kept, '(none)');
 END $$;
 

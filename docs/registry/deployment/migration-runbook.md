@@ -165,7 +165,7 @@ format onto the BASE configuration row and adds the `afterMigrate` callback.
    ```sql
    WITH comp AS (
      SELECT c.id, c.component_key,
-            NULLIF(btrim(c.jira_hotfix_version_format, E' \t\r\n'), '') AS component_value
+            CASE WHEN btrim(c.jira_hotfix_version_format, E' \t\r\n') <> '' THEN c.jira_hotfix_version_format END AS component_value
      FROM components c
    )
    SELECT comp.component_key,
