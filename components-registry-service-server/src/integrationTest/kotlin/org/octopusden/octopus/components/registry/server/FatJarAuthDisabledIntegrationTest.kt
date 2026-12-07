@@ -215,8 +215,9 @@ class FatJarAuthDisabledIntegrationTest {
                     if (responseCode == 200) return true
                 }
             } catch (_: Exception) {
-                Thread.sleep(1000)
+                // Connection refused while starting; pause below like any other unsuccessful attempt.
             }
+            Thread.sleep(1000)
         }
         return false
     }

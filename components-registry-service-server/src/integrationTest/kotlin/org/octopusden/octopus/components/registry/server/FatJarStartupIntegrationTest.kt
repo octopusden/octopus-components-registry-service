@@ -243,9 +243,9 @@ class FatJarStartupIntegrationTest {
                     }
                 }
             } catch (e: Exception) {
-                // Ignore connection failures while starting
-                Thread.sleep(1000)
+                // Ignore connection failures while starting; pause below like any other unsuccessful attempt
             }
+            Thread.sleep(1000)
         }
         return false
     }
