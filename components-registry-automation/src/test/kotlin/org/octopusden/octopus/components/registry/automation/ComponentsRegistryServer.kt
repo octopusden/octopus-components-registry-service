@@ -10,11 +10,12 @@ import java.net.URI
 import java.nio.file.Files
 import java.nio.file.Paths
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Components Registry Service for the automation tests: the server's fat jar in a separate JVM on a
  * Postgres Testcontainer. Same approach as FatJarAuthDisabledIntegrationTest in components-registry-service-server.
- * Started once per test class and stopped by the caller.
+ * Started once per test class and stopped by the caller, or by a shutdown hook if the test JVM is killed first.
  */
 internal class ComponentsRegistryServer private constructor(
     val port: Int,
@@ -22,7 +23,16 @@ internal class ComponentsRegistryServer private constructor(
     private val process: Process,
     private val tempDir: File,
 ) {
+    private val stopped = AtomicBoolean(false)
+    private val shutdownHook = Thread { stop() }
+
     fun stop() {
+        if (!stopped.compareAndSet(false, true)) return
+        try {
+            Runtime.getRuntime().removeShutdownHook(shutdownHook)
+        } catch (_: IllegalStateException) {
+            // The JVM is shutting down and this hook is the one running stop(); it cannot be removed then.
+        }
         if (process.isAlive) {
             process.destroy()
             if (!process.waitFor(STOP_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
@@ -85,7 +95,9 @@ internal class ComponentsRegistryServer private constructor(
                     .start()
 
                 waitForHealth(port, process, logFile)
-                return ComponentsRegistryServer(port, database, process, tempDir)
+                return ComponentsRegistryServer(port, database, process, tempDir).also {
+                    Runtime.getRuntime().addShutdownHook(it.shutdownHook)
+                }
             } catch (e: Exception) {
                 process?.destroyForcibly()
                 database.stop()
