@@ -1,6 +1,4 @@
 import org.gradle.api.tasks.testing.logging.TestLogEvent
-import java.net.InetAddress
-import java.util.zip.CRC32
 
 plugins {
     id 'application'

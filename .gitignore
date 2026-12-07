@@ -14,6 +14,7 @@ build/
 **/application-local.yml
 
 # Test/debug files
+components-registry-automation/downloaded_copyrights/
 .teamcity/target/
 BOOT-INF/
 *.class
