@@ -850,7 +850,7 @@ is never published/pushed.
 [1.0] Compile & UT [AUTO]   gradle `clean build dockerPushImage`
    │     compile + unit + smoke + static quality + image (~10 min). `build` also
    │     pulls the fat-jar FT (dockerPushImage depends on it → gates the push) and
-   │     automation:test (depends on ocCreate → dockerPushImage). Heavy @Tag("integration")
+   │     automation:test (fat jar on a Testcontainers Postgres, no cluster). Heavy @Tag("integration")
    │     DB tests excluded by tag. The image carries [1.0]'s OWN build number (no cross-
    │     config version-propagation) — exactly what the downstream configs pull.
    ├─→ [1.7]/[1.8] Compat, [2.0] Validate, [3.0] Deploy   (consume id10's image/artifacts)
@@ -892,7 +892,6 @@ testImplementation("org.testcontainers:junit-jupiter")
 Services are deployed to OKD using:
 - **Helm** (`spring-cloud` chart from `<gitserver>/f1/service-deployment` → `helm-charts/spring-cloud/`)
 - **Spring Cloud Config** (externalized YAML in `<gitserver>/f1/service-config` repository)
-- **`octopus-oc-template-gradle-plugin`** for functional testing in OKD
 
 ### 10.2 Configuration Changes (`<gitserver>/f1/service-config`)
 
@@ -968,87 +967,12 @@ Follow DMS pattern — dedicated database per service:
 - **QA**: `components-registry` database on QA PostgreSQL
 - Connection via JDBC URL in `service-config` YAML profiles (see `<gitserver>/f1/service-config`)
 
-### 10.5 Functional Testing with oc-template plugin
+### 10.5 Automation functional test
 
-Extend `components-registry-automation/build.gradle`:
-
-```groovy
-ocTemplate {
-    // ... existing config ...
-
-    service("postgres") {
-        templateFile = layout.projectDirectory.file("okd/postgres.yaml")
-        parameters.set(commonOkdParameters + [
-            "DATABASE_NAME": "components-registry"
-        ])
-    }
-
-    service("comp-reg") {
-        templateFile = layout.projectDirectory.file("okd/components-registry.yaml")
-        // existing config + new DB params
-        parameters.set(
-            commonOkdParameters + [
-                // ... existing params ...
-                "DB_HOST"    : ocTemplate.getOkdInternalHost("postgres"),
-                "DB_PORT"    : "5432",
-                "DB_NAME"    : "components-registry"
-            ]
-        )
-        dependsOn.set(["postgres"])  // wait for DB before starting service
-    }
-}
-```
-
-New OKD template for PostgreSQL (`components-registry-automation/okd/postgres.yaml`):
-```yaml
-apiVersion: template.openshift.io/v1
-kind: Template
-metadata:
-  name: postgres-template
-objects:
-  - apiVersion: v1
-    kind: Pod
-    metadata:
-      name: ${DEPLOYMENT_PREFIX}-postgres
-      labels:
-        app.kubernetes.io/name: ${DEPLOYMENT_PREFIX}-postgres
-    spec:
-      restartPolicy: Never
-      activeDeadlineSeconds: ${{ACTIVE_DEADLINE_SECONDS}}
-      containers:
-        - name: postgres
-          image: postgres:16
-          ports:
-            - containerPort: 5432
-          env:
-            - name: POSTGRES_DB
-              value: ${DATABASE_NAME}
-            - name: POSTGRES_USER
-              value: test
-            - name: POSTGRES_PASSWORD
-              value: test
-          readinessProbe:
-            tcpSocket:
-              port: 5432
-            initialDelaySeconds: 5
-            periodSeconds: 3
-  - apiVersion: v1
-    kind: Service
-    metadata:
-      name: ${DEPLOYMENT_PREFIX}-postgres-service
-    spec:
-      ports:
-        - port: 5432
-          targetPort: 5432
-      selector:
-        app.kubernetes.io/name: ${DEPLOYMENT_PREFIX}-postgres
-```
-
-### 10.6 OKD Template Update for Service
-
-Update `components-registry-automation/okd/components-registry.yaml` to support DB:
-- Add `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` parameters
-- Pass as Spring environment variables to container
+`components-registry-automation` tests run without a cluster. `ApplicationTest` starts the server's fat jar
+(`components-registry-service-server:bootJar`) in a separate JVM against a Postgres 16 Testcontainer, with the
+`test` profile and `data/components-registry-service.yaml` as `application-test.yaml`, and `auth-server.disabled=true`
+(reads anonymous). The test needs Docker, like `dbTest`.
 
 ## 11. Open Questions
 
