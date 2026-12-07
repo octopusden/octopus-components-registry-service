@@ -929,6 +929,14 @@ class ComponentManagementServiceImpl(
                 }
             }
         }
+        // ensureBase() may have created the BASE row above; a BASE row must carry a build system (DB CHECK),
+        // so reject it here as a 400 instead of letting the flush fail.
+        if (oldBase == null) {
+            val createdBase = entity.configurations.firstOrNull { it.rowType == ROW_TYPE_BASE }
+            require(createdBase == null || createdBase.buildSystem != null) {
+                "baseConfiguration.build.buildSystem is required: component ${entity.componentKey} has no base configuration yet"
+            }
+        }
 
         // Q13: validate the COMBINED post-patch state (flag + base build system are both applied by
         // now). CHANGE-based, not presence-based: only a real transition is rejected — the flag

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Tag
@@ -280,6 +281,32 @@ class HotfixVersionFormatEditTest {
             ).andExpect(status().isOk)
 
         assertNull(configurationRepository.findBaseByComponentId(id), "a clear creates no BASE row")
+    }
+
+    @Test
+    @DisplayName("SYS-116: a PATCH that would create a BASE row without a build system is rejected with 400 and changes nothing")
+    fun `SYS-116 PATCH that would create a BASE row without a build system is rejected with 400`() {
+        val name = createWithHotfixFormat("null")
+        val current = v4Component(name)
+        val id = UUID.fromString(current["id"].asText())
+        configurationRepository.findBaseByComponentId(id)?.let { configurationRepository.delete(it) }
+        assertNull(configurationRepository.findBaseByComponentId(id), "precondition: no BASE row")
+
+        val format = "\$major.\$minor.\$service-\$fix"
+        val response =
+            mvc
+                .perform(
+                    patch("/rest/api/4/components/$id")
+                        .with(adminJwt())
+                        .contentType(APPLICATION_JSON)
+                        .content("""{"version":${current["version"].asLong()},"jiraHotfixVersionFormat":"$format"}"""),
+                ).andExpect(status().isBadRequest)
+                .andReturn()
+                .response.contentAsString
+
+        assertTrue(response.contains("buildSystem"), "message names buildSystem: $response")
+        assertNull(configurationRepository.findBaseByComponentId(id), "the rejected PATCH creates no BASE row")
+        assertEquals(current["version"].asLong(), v4Component(name)["version"].asLong(), "the component is not updated")
     }
 
     @Test
