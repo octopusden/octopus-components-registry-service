@@ -47,6 +47,7 @@
     <ID>ForbiddenComment:ComponentRegistryResolverImpl.kt$ComponentRegistryResolverImpl$// TODO: should version be transformed to build/hotfix format in the same way as in getVCSSettings method?</ID>
     <ID>FunctionOnlyReturningConstant:ComponentsRegistryServiceController.kt$ComponentsRegistryServiceController$@GetMapping("ping") fun ping(): String</ID>
     <ID>LargeClass:ComponentCodeRendererTest.kt$ComponentCodeRendererTest</ID>
+    <ID>LargeClass:ComponentTemplateControllerV4Test.kt$ComponentTemplateControllerV4Test</ID>
     <ID>LargeClass:CrossComponentValidationTest.kt$CrossComponentValidationTest</ID>
     <ID>LargeClass:DatabaseComponentRegistryResolverMavenArtifactsRangeTest.kt$DatabaseComponentRegistryResolverMavenArtifactsRangeTest</ID>
     <ID>LargeClass:DatabaseComponentRegistryResolverTest.kt$DatabaseComponentRegistryResolverTest</ID>

@@ -107,6 +107,7 @@
 | SYS-112 | A create records the component's origin: the component template's id and version for a create from a template, the profile's id (no version) for a create naming a non-blank `profile`, nothing otherwise and on a dry run; the origin stays as recorded when the profile or template later changes or is removed                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | High | unit + integration-test | ✅ Tested |
 | SYS-113 | The v4 component detail returns `origin`: `{type: PROFILE, id, version: null}`, `{type: COMPONENT_TEMPLATE, id, version}`, or `null` when there is none; v1, v2 and v3 responses do not change                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | High | integration-test | ✅ Tested |
 | SYS-114 | No request sets or changes the origin: an `origin` in a create or update body is ignored, and an update keeps the stored origin                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | High | integration-test | ✅ Tested |
+| SYS-115 | Component templates: a `crs-list` parameter may set `options` (the values of its list it allows) and, for `labels` only, `max-selection`. Options of `build-systems` and `escrow-generation` are checked on load; a blank or repeated option, a default outside the options and a default over `max-selection` fail the template. `labels` options are checked by every dry run, a missing one being a template problem. A dry run or create rejects a value outside the options (P6) and more than `max-selection` values (P9). Describe returns the options as `values`, in configured order, and `maxSelection` | High | unit + integration-test | ✅ Tested |
 
 ---
 
@@ -4153,3 +4154,50 @@ An `origin` field in a create or update body is ignored, and an update keeps the
 
 **Test method:** `ProfileOnCreateTest` — `` `SYS-114 origin in a create body is ignored` `` (1);
 `ComponentTemplateControllerV4Test` — `` `SYS-114 update keeps the origin` `` (2).
+
+### SYS-115: Component templates — `crs-list` options and max-selection
+
+**Priority:** High
+**Test layer:** unit + integration-test
+**Status:** ✅ Tested
+
+**Motivation:**
+A `crs-list` parameter offered its whole list, so a template could not limit the choice, such as
+exactly one of two solution labels.
+
+**Description:**
+- A `crs-list` parameter may set `options`, the values of its list it allows, and `max-selection`,
+  for the `labels` list only.
+- Options of `build-systems` and `escrow-generation` are checked on load against the list. A blank
+  or repeated option, an empty `options`, a default outside the options and a default over
+  `max-selection` fail the template.
+- `labels` options are not checked on load. Every dry run and create checks them against the labels
+  dictionary, and a missing one is a template problem.
+- A dry run or create rejects a value outside the options (P6, and no P7) and more than
+  `max-selection` values (P9). An option missing from the dictionary passes the parameter checks and
+  is reported as a template problem.
+- Describe returns the options as `values`, in configured order, and `maxSelection`.
+- A `crs-list` without `options` and `max-selection` behaves as before.
+
+**Acceptance criteria:**
+1. `options` and `max-selection` load on a `labels` parameter; without them both are absent.
+2. `labels` options are not checked on load.
+3. An option outside a static list, a blank, empty or repeated option, `max-selection` on a
+   single-value list, and a default outside the options or over `max-selection` are failed with a
+   problem naming the key.
+4. A value outside the options is P6 only; more than `max-selection` values is P9; an option
+   missing from the dictionary passes the parameter checks.
+5. A `labels` option missing from the dictionary is a template problem on the fields using the
+   parameter, and nothing commits.
+6. Describe returns `values` in configured order and `maxSelection`.
+
+**Test method:** `TemplateCrsListParserTest` — `` `SYS-115 options and max-selection on labels` `` (1),
+`` `SYS-115 crs-list without options` `` (1), `` `SYS-115 labels options not checked on load` `` (2),
+`` `SYS-115 option outside static list` `` (3), `` `SYS-115 max-selection on single-value list` `` (3),
+`` `SYS-115 empty options` `` (3), `` `SYS-115 blank option` `` (3), `` `SYS-115 repeated option` `` (3),
+`` `SYS-115 default outside options` `` (3), `` `SYS-115 default over max-selection` `` (3);
+`ParameterCheckerTest` — `` `SYS-115 crs-list value outside options` `` (4),
+`` `SYS-115 option missing from dictionary passes` `` (4), `` `SYS-115 crs-list over max-selection` `` (4);
+`TemplateDryRunTest` — `` `SYS-115 chosen labels option missing from dictionary` `` (5),
+`` `SYS-115 unchosen labels option missing from dictionary` `` (5);
+`ComponentTemplateControllerV4Test` — `` `SYS-115 describe crs-list options` `` (6).

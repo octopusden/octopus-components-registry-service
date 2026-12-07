@@ -18,6 +18,10 @@ refresh it with `./gradlew :components-registry-service-server:generateOpenApiDo
 
 ## Unreleased
 
+- **`crs-list` template parameters take `options` and `max-selection` (SYS-115).** `GET /rest/api/4/component-templates/{id}`
+  returns such a parameter's `options` as `values`, in configured order, and its `maxSelection`. A dry run or
+  create rejects a value outside the options (P6) or more than `max-selection` values (P9). A `labels` option
+  missing from the dictionary is a template problem. Additive: a `crs-list` without options is unchanged.
 - **`origin` on the component detail (SYS-113, SYS-114).** `ComponentDetailResponse` (GET, create, update,
   template create) gains `origin`: `{ "type": "COMPONENT_TEMPLATE", "id": "client-solution", "version": 3 }`
   for a component created from a template, `{ "type": "PROFILE", "id": "regular-external", "version": null }`

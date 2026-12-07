@@ -327,6 +327,30 @@ class ComponentTemplateControllerV4Test {
     }
 
     @Test
+    @DisplayName("SYS-115: describe: a crs-list with options returns them in configured order, with max-selection")
+    fun `SYS-115 describe crs-list options`() {
+        configure(
+            standaloneTemplate().apply {
+                at("parameters")["SOLUTION"] =
+                    linkedMapOf(
+                        "label" to "Solution",
+                        "type" to "crs-list",
+                        "list" to "labels",
+                        "options" to listOf("helm", "ansible"),
+                        "max-selection" to "1",
+                    )
+                at("fields")["labels"] = listOf("plugin", "{{ SOLUTION }}")
+            },
+        )
+
+        describe()
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.parameters[4].list").value("labels"))
+            .andExpect(jsonPath("$.parameters[4].values", contains("helm", "ansible")))
+            .andExpect(jsonPath("$.parameters[4].maxSelection").value(1))
+    }
+
+    @Test
     @DisplayName("describe: a failed or unknown template answers 404")
     fun describeNotFound() {
         configure(standaloneTemplate().apply { remove("title") })

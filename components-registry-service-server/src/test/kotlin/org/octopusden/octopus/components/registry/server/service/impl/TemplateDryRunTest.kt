@@ -4,6 +4,9 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
+import org.mockito.Mockito.mock
+import org.octopusden.octopus.components.registry.server.dto.v4.ComponentCreateRequest
+import org.octopusden.octopus.components.registry.server.dto.v4.ComponentDetailResponse
 import org.octopusden.octopus.components.registry.server.model.ComponentTemplate
 import org.octopusden.octopus.components.registry.server.service.impl.ActiveStatus
 import org.octopusden.octopus.components.registry.server.support.EXAMPLE_DEFAULTS
@@ -32,17 +35,23 @@ private class NoTransactions : AbstractPlatformTransactionManager() {
 }
 
 class TemplateDryRunTest {
-    private fun dryRun(failure: RuntimeException) =
+    private fun dryRun(create: (ComponentCreateRequest) -> ComponentDetailResponse) =
         TemplateDryRun(
             parameters = ParameterChecker({ list -> TemplateFields.staticValues(list) ?: setOf("plugin") }) { ActiveStatus.ACTIVE },
             lists = { list -> TemplateFields.staticValues(list) ?: setOf("plugin") },
             defaults = { EXAMPLE_DEFAULTS },
-            create = { _, _ -> throw failure },
+            create = { request, _ -> create(request) },
             transactionManager = NoTransactions(),
         )
 
     private fun run(
         failure: RuntimeException,
+        template: ComponentTemplate = parsedTemplate(),
+        parameters: Map<String, List<String>> = emptyMap(),
+    ) = runCreating({ throw failure }, template, parameters)
+
+    private fun runCreating(
+        create: (ComponentCreateRequest) -> ComponentDetailResponse,
         template: ComponentTemplate = parsedTemplate(),
         parameters: Map<String, List<String>> = emptyMap(),
     ): TemplateRun {
@@ -55,7 +64,7 @@ class TemplateDryRunTest {
                         "PLUGIN_NAME" to listOf("Core API"),
                     ) + parameters,
             )
-        return dryRun(failure).run(template, input, caller = "jdoe", commit = true)
+        return dryRun(create).run(template, input, caller = "jdoe", commit = true)
     }
 
     @Test
@@ -100,5 +109,49 @@ class TemplateDryRunTest {
 
         val problem = run.problems.single { it.fields == listOf("baseConfiguration.vcsEntries[1].vcsPath") }
         assertEquals(setOf("UI"), problem.parameters)
+    }
+
+    @Test
+    @DisplayName(
+        "SYS-115: a chosen labels option missing from the dictionary passes the parameter checks and is a template problem, with no commit",
+    )
+    fun `SYS-115 chosen labels option missing from dictionary`() {
+        val template =
+            parsedTemplate(
+                exampleTemplate().apply {
+                    at("parameters")["SOLUTION"] =
+                        linkedMapOf("label" to "Solution", "type" to "crs-list", "list" to "labels", "options" to listOf("helm", "plugin"))
+                    at("fields")["labels"] = "{{ SOLUTION }}"
+                },
+            )
+
+        val run = run(IllegalArgumentException("not reached by a commit"), template, mapOf("SOLUTION" to listOf("helm")))
+
+        assertEquals(emptyList<ParameterProblem>(), run.parameterProblems)
+        val problem = run.problems.single { it.templateProblem }
+        assertEquals(listOf("labels"), problem.fields)
+        assertEquals("labels: 'helm' is not in the labels dictionary", problem.message)
+        assertEquals(null, run.created)
+    }
+
+    @Test
+    @DisplayName(
+        "SYS-115: a labels option missing from the dictionary is a template problem even when the chosen option is in it; nothing commits",
+    )
+    fun `SYS-115 unchosen labels option missing from dictionary`() {
+        val template =
+            parsedTemplate(
+                exampleTemplate().apply {
+                    at("parameters")["SOLUTION"] =
+                        linkedMapOf("label" to "Solution", "type" to "crs-list", "list" to "labels", "options" to listOf("helm", "plugin"))
+                    at("fields")["labels"] = "{{ SOLUTION }}"
+                },
+            )
+
+        val run = runCreating({ mock(ComponentDetailResponse::class.java) }, template, mapOf("SOLUTION" to listOf("plugin")))
+
+        assertEquals(emptyList<ParameterProblem>(), run.parameterProblems)
+        assertEquals("labels: 'helm' is not in the labels dictionary", run.problems.single().message)
+        assertEquals(null, run.created)
     }
 }
