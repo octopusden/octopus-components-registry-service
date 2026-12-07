@@ -11,6 +11,7 @@ import org.octopusden.octopus.components.registry.server.dto.v4.ComponentConfigu
 import org.octopusden.octopus.components.registry.server.dto.v4.ComponentDetailResponse
 import org.octopusden.octopus.components.registry.server.dto.v4.ComponentGroupResponse
 import org.octopusden.octopus.components.registry.server.dto.v4.ComponentGroupRole
+import org.octopusden.octopus.components.registry.server.dto.v4.ComponentOriginResponse
 import org.octopusden.octopus.components.registry.server.dto.v4.ComponentSummaryResponse
 import org.octopusden.octopus.components.registry.server.dto.v4.ConfigurationRowType
 import org.octopusden.octopus.components.registry.server.dto.v4.DocLinkResponse
@@ -99,6 +100,7 @@ fun ComponentEntity.toDetailResponse(teamcityBaseUrl: String? = null): Component
             this.configurations
                 .filter { it.rowType != "RANGE_PRESENCE" }
                 .map { it.toConfigurationResponse() },
+        origin = this.origin?.let(ComponentOriginResponse::from),
     )
 
 /**

@@ -38,6 +38,7 @@ import org.octopusden.octopus.components.registry.server.entity.ComponentDocLink
 import org.octopusden.octopus.components.registry.server.entity.ComponentEntity
 import org.octopusden.octopus.components.registry.server.entity.ComponentGroupEntity
 import org.octopusden.octopus.components.registry.server.entity.ComponentLabelEntity
+import org.octopusden.octopus.components.registry.server.entity.ComponentOrigin
 import org.octopusden.octopus.components.registry.server.entity.ComponentReleaseManagerEntity
 import org.octopusden.octopus.components.registry.server.entity.ComponentRequiredToolEntity
 import org.octopusden.octopus.components.registry.server.entity.ComponentSecurityChampionEntity
@@ -218,7 +219,89 @@ class ComponentManagementServiceImpl(
     // Create
     // ============================================================
 
-    override fun createComponent(request: ComponentCreateRequest): ComponentDetailResponse {
+    // Skip the uniqueness probe for a hidden displayName — the value is stripped on create
+    // (not persisted), so it must not surface a 4xx (hidden = silent, never rejected).
+    private fun requireDisplayNameUnique(normalizedDisplayName: String?) {
+        if (normalizedDisplayName != null && !fieldConfigService.isHidden("component.displayName")) {
+            require(!componentRepository.existsByDisplayName(normalizedDisplayName)) {
+                "displayName: a component with display name '$normalizedDisplayName' already exists"
+            }
+        }
+    }
+
+    // Value validators for the scalar create fields. Hidden fields are stripped on create, so
+    // their values are not validated.
+    private fun validateCreateScalars(
+        request: ComponentCreateRequest,
+        baseConfigRequest: BaseConfigurationRequest,
+        normalizedKey: String,
+        buildSystemValue: String,
+    ) {
+        request.productType?.let { if (!fieldConfigService.isHidden("component.productType")) validateProductType(it) }
+        request.clientCode?.let {
+            if (!fieldConfigService.isHidden("component.clientCode")) validateClientCode(it)
+        }
+        // SYS-095: the key's legal charset depends on the clientCode that will actually be
+        // persisted — a value supplied for a hidden field is stripped on create, so it grants nothing.
+        validateComponentKey(normalizedKey, stripIfHidden("component.clientCode", request.clientCode))
+        request.copyright?.let {
+            if (!fieldConfigService.isHidden("component.copyright")) validateCopyright(it)
+        }
+        baseConfigRequest.versionRange?.let { validateRangeSyntax(it) }
+        validateBuildSystem(buildSystemValue)
+        // Hidden escrow.generation is stripped on create → don't 4xx on its value here.
+        baseConfigRequest.escrow?.generation?.let {
+            if (!fieldConfigService.isHidden("escrow.generation")) validateEscrowGenerationMode(it)
+        }
+    }
+
+    private fun resolveCreateParent(
+        request: ComponentCreateRequest,
+        effectiveCanBeParent: Boolean,
+    ): ComponentEntity? {
+        val parent =
+            request.parentComponentName
+                ?.takeUnless { fieldConfigService.isHidden("component.parentComponentName") }
+                ?.let { parentKey ->
+                    componentRepository.findByComponentKey(parentKey)
+                        ?: throw NotFoundException("Parent component '$parentKey' not found")
+                }
+
+        // Parent invariants (create = everything is new): a chosen parent must be
+        // marked can-be-parent, and a component that itself can be a parent may
+        // not have a parent (a parent cannot have a parent).
+        if (parent != null) {
+            require(parent.canBeParent) {
+                "parentComponentName: parent '${parent.componentKey}' is not marked can-be-parent"
+            }
+            require(!effectiveCanBeParent) {
+                "parentComponentName: a component that can be a parent cannot itself have a parent"
+            }
+        }
+        return parent
+    }
+
+    private fun assignCreateOrigin(
+        entity: ComponentEntity,
+        baseConfig: ComponentConfigurationEntity,
+        requestProfile: String?,
+        origin: ComponentOrigin?,
+    ) {
+        // Against the values this create stores — trimmed, hidden fields stripped — not the raw request.
+        val profileId = requestProfile?.trim()?.takeIf { it.isNotEmpty() }
+        if (profileId != null) {
+            checkNotNull(
+                profileCreateCheck,
+            ) { "profile check is not configured" }.check(profileId, EntityCreatedComponent(entity, baseConfig))
+        }
+        // The origin is the caller's, never the request body's; a profile that passed the check is the fallback.
+        entity.origin = origin ?: profileId?.let(ComponentOrigin::profile)
+    }
+
+    override fun createComponent(
+        request: ComponentCreateRequest,
+        origin: ComponentOrigin?,
+    ): ComponentDetailResponse {
         val normalizedKey = request.name.trim()
         require(normalizedKey.isNotEmpty()) { "name must not be blank" }
         require(!componentRepository.existsByComponentKey(normalizedKey)) {
@@ -234,13 +317,7 @@ class ComponentManagementServiceImpl(
         // (mirrors EscrowConfigValidator.validateExplicitExternalComponent). The 400 is
         // colon-prefixed so the Portal routes it inline onto the displayName field.
         val normalizedDisplayName = request.displayName?.trim()?.takeIf { it.isNotEmpty() }
-        // Skip the uniqueness probe for a hidden displayName — the value is stripped below
-        // (not persisted), so it must not surface a 4xx (hidden = silent, never rejected).
-        if (normalizedDisplayName != null && !fieldConfigService.isHidden("component.displayName")) {
-            require(!componentRepository.existsByDisplayName(normalizedDisplayName)) {
-                "displayName: a component with display name '$normalizedDisplayName' already exists"
-            }
-        }
+        requireDisplayNameUnique(normalizedDisplayName)
         // Strict contract (UI-swift-sloth): a component cannot legitimately exist
         // without a build system on its BASE configuration row. The Portal's Create
         // dialog enforces it at the UX layer; the server is the source of truth and
@@ -274,22 +351,7 @@ class ComponentManagementServiceImpl(
         // value validators below so an INVALID value on a non-editable field surfaces the
         // editability error (403/422), not a value-400 — the gate must win the ordering.
         enforceEditabilityOnCreate(request)
-        request.productType?.let { if (!fieldConfigService.isHidden("component.productType")) validateProductType(it) }
-        request.clientCode?.let {
-            if (!fieldConfigService.isHidden("component.clientCode")) validateClientCode(it)
-        }
-        // SYS-095: the key's legal charset depends on the clientCode that will actually be
-        // persisted — a value supplied for a hidden field is stripped below, so it grants nothing.
-        validateComponentKey(normalizedKey, stripIfHidden("component.clientCode", request.clientCode))
-        request.copyright?.let {
-            if (!fieldConfigService.isHidden("component.copyright")) validateCopyright(it)
-        }
-        baseConfigRequest.versionRange?.let { validateRangeSyntax(it) }
-        validateBuildSystem(buildSystemValue)
-        // Hidden escrow.generation is stripped below → don't 4xx on its value here.
-        baseConfigRequest.escrow?.generation?.let {
-            if (!fieldConfigService.isHidden("escrow.generation")) validateEscrowGenerationMode(it)
-        }
+        validateCreateScalars(request, baseConfigRequest, normalizedKey, buildSystemValue)
         // vcsEntries[].repositoryType / packages[].packageType are validated
         // inside `replaceVcsEntries` / `replacePackages` (covers both base-config
         // and field-override marker paths).
@@ -321,25 +383,7 @@ class ComponentManagementServiceImpl(
         // `false` default. Editability (adminOnly/none) is enforced separately by
         // enforceEditabilityOnCreate before this point.
         val effectiveCanBeParent = request.canBeParent && !fieldConfigService.isHidden("component.canBeParent")
-        val parent =
-            request.parentComponentName
-                ?.takeUnless { fieldConfigService.isHidden("component.parentComponentName") }
-                ?.let { parentKey ->
-                    componentRepository.findByComponentKey(parentKey)
-                        ?: throw NotFoundException("Parent component '$parentKey' not found")
-                }
-
-        // Parent invariants (create = everything is new): a chosen parent must be
-        // marked can-be-parent, and a component that itself can be a parent may
-        // not have a parent (a parent cannot have a parent).
-        if (parent != null) {
-            require(parent.canBeParent) {
-                "parentComponentName: parent '${parent.componentKey}' is not marked can-be-parent"
-            }
-            require(!effectiveCanBeParent) {
-                "parentComponentName: a component that can be a parent cannot itself have a parent"
-            }
-        }
+        val parent = resolveCreateParent(request, effectiveCanBeParent)
 
         val entity =
             ComponentEntity(
@@ -391,12 +435,7 @@ class ComponentManagementServiceImpl(
             stripIfHidden(FIELD_COMPONENT_JIRA_HOTFIX_VERSION_FORMAT, request.jiraHotfixVersionFormat?.let(::clearBlankScalar))
         entity.configurations.add(baseConfig)
 
-        // Against the values this create stores — trimmed, hidden fields stripped — not the raw request.
-        request.profile?.trim()?.takeIf { it.isNotEmpty() }?.let { profileId ->
-            checkNotNull(
-                profileCreateCheck,
-            ) { "profile check is not configured" }.check(profileId, EntityCreatedComponent(entity, baseConfig))
-        }
+        assignCreateOrigin(entity, baseConfig, request.profile, origin)
 
         // Person fields (componentOwner / releaseManager / securityChampion) FIRST.
         // On create everything is new, so the active-employee check is always

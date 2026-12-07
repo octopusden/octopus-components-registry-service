@@ -1,6 +1,7 @@
 package org.octopusden.octopus.components.registry.server.entity
 import jakarta.persistence.CascadeType
 import jakarta.persistence.Column
+import jakarta.persistence.Embedded
 import jakarta.persistence.Entity
 import jakarta.persistence.FetchType
 import jakarta.persistence.GeneratedValue
@@ -166,6 +167,9 @@ class ComponentEntity(
     var distributionExplicit: Boolean? = null,
     @Column(name = "distribution_external")
     var distributionExternal: Boolean? = null,
+    // The profile or template this component was created from; set at create, never by an update.
+    @Embedded
+    var origin: ComponentOrigin? = null,
     @Version
     @Column(name = "version", nullable = false)
     var version: Long = 0,

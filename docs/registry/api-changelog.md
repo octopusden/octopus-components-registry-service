@@ -18,7 +18,17 @@ refresh it with `./gradlew :components-registry-service-server:generateOpenApiDo
 
 ## Unreleased
 
-- **The hotfix version format is the BASE configuration value (SYS-112).** The top-level
+- **`crs-list` template parameters take `options` and `max-selection` (SYS-115).** `GET /rest/api/4/component-templates/{id}`
+  returns such a parameter's `options` as `values`, in configured order, and its `maxSelection`. A dry run or
+  create rejects a value outside the options (P6) or more than `max-selection` values (P9). A `labels` option
+  missing from the dictionary is a template problem. Additive: a `crs-list` without options is unchanged.
+- **`origin` on the component detail (SYS-113, SYS-114).** `ComponentDetailResponse` (GET, create, update,
+  template create) gains `origin`: `{ "type": "COMPONENT_TEMPLATE", "id": "client-solution", "version": 3 }`
+  for a component created from a template, `{ "type": "PROFILE", "id": "regular-external", "version": null }`
+  for one created with a profile, and `null` for any other. Read-only: it is set at the create and no
+  request changes it, so an `origin` in a create or update body is ignored. Not on the summary or list
+  responses; v1-v3 are unchanged.
+- **The hotfix version format is the BASE configuration value (SYS-116).** The top-level
   `jiraHotfixVersionFormat` of the component detail, create and update now reads and writes the BASE
   configuration row, the same value as `configurations[BASE].jira.hotfixVersionFormat`. Before, it was a
   separate component-level copy that v1–v3 ignored whenever BASE was set, so an edit did not reach builds.

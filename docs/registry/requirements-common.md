@@ -104,6 +104,10 @@
 | SYS-109 | Cross-component ownership uniqueness compares a base (`ALL_VERSIONS`) mapping only where it is in force: the component's supported versions minus its own per-range override ranges (range subtraction with exact bracket inclusivity, composite ranges and whitespace after a comma, in the registry's numeric version order); an unparseable range keeps the unsubtracted ranges                                                                                                                       | High | unit + integration-test | ✅ Tested |
 | SYS-110 | Component templates: a template may set any number of VCS entries (`baseConfiguration.vcsEntries[i]`: `vcsPath`, `branch`, `tag`, `checkoutDirectory`) and `baseConfiguration.buildWorkingDirectory`, rendered into the create request in index order; only the first entry takes the `component-defaults` branch and tag. With more than one entry, a gap in the indexes is failed on load with one problem naming the first missing entry, and a template missing any entry's `vcsPath`, or a `checkoutDirectory` after the first, is failed on load with a problem naming it; so is a first-entry `checkoutDirectory` without a build working directory. An entry after the first that renders empty keeps its place, and the dry run reports its empty `vcsPath`. A checkout layout failure of the create names the template field, and a field that rendered empty names its parameters. Profile `rules` still name only the first entry's `vcsPath`, `branch` and `tag` | High | unit-test | ✅ Tested |
 | SYS-111 | An ownership-uniqueness 409 explains the conflict in plain words: what each component claims (all artifacts of the group, all not claimed by others, or the `group:artifactId` list), the versions (`all versions` instead of `(,0),[0,)`), and a fix hint that resolves that pairing (ALL vs ALL: narrow both or move one to another group). The `uniqueness violation: groupId/artifactId ownership` prefix and `UNIQUENESS_VIOLATION` code are unchanged                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | High | unit-test | ✅ Tested |
+| SYS-112 | A create records the component's origin: the component template's id and version for a create from a template, the profile's id (no version) for a create naming a non-blank `profile`, nothing otherwise and on a dry run; the origin stays as recorded when the profile or template later changes or is removed                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | High | unit + integration-test | ✅ Tested |
+| SYS-113 | The v4 component detail returns `origin`: `{type: PROFILE, id, version: null}`, `{type: COMPONENT_TEMPLATE, id, version}`, or `null` when there is none; v1, v2 and v3 responses do not change                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | High | integration-test | ✅ Tested |
+| SYS-114 | No request sets or changes the origin: an `origin` in a create or update body is ignored, and an update keeps the stored origin                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | High | integration-test | ✅ Tested |
+| SYS-115 | Component templates: a `crs-list` parameter may set `options` (the values of its list it allows) and, for `labels` only, `max-selection`. Options of `build-systems` and `escrow-generation` are checked on load; a blank or repeated option, a default outside the options and a default over `max-selection` fail the template. `labels` options are checked by every dry run, a missing one being a template problem. A dry run or create rejects a value outside the options (P6) and more than `max-selection` values (P9). Describe returns the options as `values`, in configured order, and `maxSelection` | High | unit + integration-test | ✅ Tested |
 
 ---
 
@@ -4083,7 +4087,122 @@ usual cause is claiming all artifacts of a group another component already partl
 **Test method:** `OwnershipCollisionMatrixTest` — `` `SYS-111 message for ALL vs EXPLICIT` `` (1),
 `` `SYS-111 message for ALL vs ALL` `` (2), `` `SYS-111 message for EXPLICIT vs EXPLICIT` `` (3).
 
-### SYS-112: A v4 edit of the hotfix version format is what builds resolve
+### SYS-112: A create records the component's origin
+
+**Priority:** High
+**Test layer:** unit + integration-test
+**Status:** ✅ Tested
+
+**Description:**
+A create from a component template records the template's id and version as the origin. A create
+that names a non-blank `profile` records that profile's id as the origin, with no version. Any other
+create records no origin, and a dry run records nothing. The origin stays as recorded when the
+profile or template is later changed or removed.
+
+**Acceptance criteria:**
+1. `POST /rest/api/4/component-templates/client-solution/components?dryRun=false` at template
+   version 3 creates a component whose origin is template `client-solution`, version 3.
+2. `POST /rest/api/4/components` with `profile: regular-external` creates a component whose origin
+   is profile `regular-external`, with no version.
+3. `POST /rest/api/4/components` without `profile` creates a component with no origin.
+4. A dry run records no origin.
+
+**Test method:** `ComponentTemplateControllerV4Test` — `` `SYS-112 create from a template stores its id and version` `` (1),
+`` `SYS-112 template dry run stores nothing` `` (4);
+`ProfileOnCreateTest` — `` `SYS-112 create with a profile stores its id and no version` `` (2),
+`` `SYS-112 create without a profile stores no origin` `` (3),
+`` `SYS-112 a profile id longer than 255 characters is stored as the origin` `` (2);
+`FlywayValidatePostgresStartupTest` — `` `SYS-112 a long origin id is stored by the Flyway schema` `` (2);
+`ComponentOriginTest` — `` `SYS-112 profile origin has no version` `` (2),
+`` `SYS-112 template origin has id and version` `` (1), `` `SYS-112 blank origin id is rejected` ``.
+
+### SYS-113: The v4 detail returns the origin
+
+**Priority:** High
+**Test layer:** integration-test
+**Status:** ✅ Tested
+
+**Description:**
+The v4 component detail includes `origin`: `{ "type": "PROFILE", "id": <profile id>, "version": null }`
+for a profile, `{ "type": "COMPONENT_TEMPLATE", "id": <template id>, "version": <version> }` for a
+template, and `null` when the component has no origin. The v1, v2 and v3 responses do not change.
+
+**Acceptance criteria:**
+1. `GET /rest/api/4/components/{id}` for a component created from template `client-solution` at
+   version 3 returns `origin` `{ "type": "COMPONENT_TEMPLATE", "id": "client-solution", "version": 3 }`.
+2. A component created with a profile returns `origin` of type `PROFILE` with `version: null`.
+3. A component with no origin returns `origin: null`.
+
+**Test method:** `ComponentTemplateControllerV4Test` — `` `SYS-113 template created component returns its origin` `` (1);
+`ProfileOnCreateTest` — `` `SYS-113 profile created component returns its origin` `` (2),
+`` `SYS-113 component without an origin returns null` `` (3).
+
+### SYS-114: No request sets or changes the origin
+
+**Priority:** High
+**Test layer:** integration-test
+**Status:** ✅ Tested
+
+**Description:**
+An `origin` field in a create or update body is ignored, and an update keeps the stored origin.
+
+**Acceptance criteria:**
+1. `POST /rest/api/4/components` carrying an `origin` and no `profile` creates a component with no
+   origin.
+2. Updating a component created from template `client-solution` at version 3, with or without an
+   `origin` in the body, leaves its origin as `client-solution` at version 3.
+
+**Test method:** `ProfileOnCreateTest` — `` `SYS-114 origin in a create body is ignored` `` (1);
+`ComponentTemplateControllerV4Test` — `` `SYS-114 update keeps the origin` `` (2).
+
+### SYS-115: Component templates — `crs-list` options and max-selection
+
+**Priority:** High
+**Test layer:** unit + integration-test
+**Status:** ✅ Tested
+
+**Motivation:**
+A `crs-list` parameter offered its whole list, so a template could not limit the choice, such as
+exactly one of two solution labels.
+
+**Description:**
+- A `crs-list` parameter may set `options`, the values of its list it allows, and `max-selection`,
+  for the `labels` list only.
+- Options of `build-systems` and `escrow-generation` are checked on load against the list. A blank
+  or repeated option, an empty `options`, a default outside the options and a default over
+  `max-selection` fail the template.
+- `labels` options are not checked on load. Every dry run and create checks them against the labels
+  dictionary, and a missing one is a template problem.
+- A dry run or create rejects a value outside the options (P6, and no P7) and more than
+  `max-selection` values (P9). An option missing from the dictionary passes the parameter checks and
+  is reported as a template problem.
+- Describe returns the options as `values`, in configured order, and `maxSelection`.
+- A `crs-list` without `options` and `max-selection` behaves as before.
+
+**Acceptance criteria:**
+1. `options` and `max-selection` load on a `labels` parameter; without them both are absent.
+2. `labels` options are not checked on load.
+3. An option outside a static list, a blank, empty or repeated option, `max-selection` on a
+   single-value list, and a default outside the options or over `max-selection` are failed with a
+   problem naming the key.
+4. A value outside the options is P6 only; more than `max-selection` values is P9; an option
+   missing from the dictionary passes the parameter checks.
+5. A `labels` option missing from the dictionary is a template problem on the fields using the
+   parameter, and nothing commits.
+6. Describe returns `values` in configured order and `maxSelection`.
+
+**Test method:** `TemplateCrsListParserTest` — `` `SYS-115 options and max-selection on labels` `` (1),
+`` `SYS-115 crs-list without options` `` (1), `` `SYS-115 labels options not checked on load` `` (2),
+`` `SYS-115 option outside static list` `` (3), `` `SYS-115 max-selection on single-value list` `` (3),
+`` `SYS-115 empty options` `` (3), `` `SYS-115 blank option` `` (3), `` `SYS-115 repeated option` `` (3),
+`` `SYS-115 default outside options` `` (3), `` `SYS-115 default over max-selection` `` (3);
+`ParameterCheckerTest` — `` `SYS-115 crs-list value outside options` `` (4),
+`` `SYS-115 option missing from dictionary passes` `` (4), `` `SYS-115 crs-list over max-selection` `` (4);
+`TemplateDryRunTest` — `` `SYS-115 chosen labels option missing from dictionary` `` (5),
+`` `SYS-115 unchosen labels option missing from dictionary` `` (5);
+`ComponentTemplateControllerV4Test` — `` `SYS-115 describe crs-list options` `` (6).
+
+### SYS-116: A v4 edit of the hotfix version format is what builds resolve
 
 **Priority:** High
 **Test layer:** integration-test
@@ -4116,13 +4235,13 @@ against a format the editor no longer showed.
    previous binary wrote.
 
 **Test method:** `HotfixVersionFormatEditTest` —
-`` `SYS-112 v4 edit of an imported hotfix version format is what v2 resolves` `` (1),
-`` `SYS-112 override range still wins after a v4 edit of BASE` `` (2),
-`` `SYS-112 blank clears the hotfix version format and null leaves it unchanged` `` (3),
-`` `SYS-112 v4 create stores the hotfix version format on BASE and blank stores none` `` (3),
-`` `SYS-112 read-only and hidden policies apply to the BASE hotfix version format` `` (3),
-`` `SYS-112 v4 detail shows the BASE hotfix version format after V14` `` (1);
+`` `SYS-116 v4 edit of an imported hotfix version format is what v2 resolves` `` (1),
+`` `SYS-116 override range still wins after a v4 edit of BASE` `` (2),
+`` `SYS-116 blank clears the hotfix version format and null leaves it unchanged` `` (3),
+`` `SYS-116 v4 create stores the hotfix version format on BASE and blank stores none` `` (3),
+`` `SYS-116 read-only and hidden policies apply to the BASE hotfix version format` `` (3),
+`` `SYS-116 v4 detail shows the BASE hotfix version format after V14` `` (1);
 `V14HotfixVersionFormatMigrationIntegrationTest` —
-`` `SYS-112 V14 moves the component hotfix version format to BASE by the decision table` ``,
-`` `SYS-112 V14 fails on a component with a hotfix version format but no BASE row` ``,
-`` `SYS-112 the next start moves a format written during a rollback onto BASE` `` (4).
+`` `SYS-116 V14 moves the component hotfix version format to BASE by the decision table` ``,
+`` `SYS-116 V14 fails on a component with a hotfix version format but no BASE row` ``,
+`` `SYS-116 the next start moves a format written during a rollback onto BASE` `` (4).
