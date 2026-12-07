@@ -1,7 +1,9 @@
 package org.octopusden.octopus.components.registry.automation
 
+import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.Arguments
 import org.junit.jupiter.params.provider.MethodSource
@@ -99,14 +101,26 @@ class ApplicationTest {
         private const val TEST_TARGET_PATH = "downloaded_copyrights/COPYRIGHT"
         private const val HELP_OPTION = "-h"
 
-        private val componentsRegistryServiceHost = System.getProperty("test.components-registry-service-host")
-            ?: throw Exception("System property 'test.components-registry-service-host' must be defined")
-
-        private val testComponentsRegistryServiceHost = "http://$componentsRegistryServiceHost"
-        private val componentsRegistryCommandOptions = "${URL_OPTION}=$testComponentsRegistryServiceHost"
-
         private val copyrightFile by lazy {
             File(Paths.get(TEST_TARGET_PATH).toUri())
+        }
+
+        private lateinit var server: ComponentsRegistryServer
+
+        // Read by the @MethodSource factories, which JUnit calls after @BeforeAll.
+        private val componentsRegistryCommandOptions: String
+            get() = "${URL_OPTION}=http://localhost:${server.port}"
+
+        @JvmStatic
+        @BeforeAll
+        fun startServer() {
+            server = ComponentsRegistryServer.start()
+        }
+
+        @JvmStatic
+        @AfterAll
+        fun stopServer() {
+            if (::server.isInitialized) server.stop()
         }
 
         @JvmStatic
