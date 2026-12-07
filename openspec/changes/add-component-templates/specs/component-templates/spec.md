@@ -553,7 +553,8 @@ The Jira task key and comment SHALL follow today's create:
 - a key that does not match today's pattern SHALL be rejected with 400;
 - a blank or absent key SHALL be accepted.
 
-The component SHALL keep no link to the template.
+The component SHALL record the template as its origin, as the `component-origin` capability
+(`record-component-origin` change) specifies.
 
 #### Scenario: Created
 - **WHEN** every check passes
