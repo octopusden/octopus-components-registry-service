@@ -165,34 +165,19 @@ object id10CompileUtAuto : BuildType({
       **/build/test-results/**/*.xml => test-results
       build/**/logs/** => logs
       build/**/diagnostics/** => diagnostics""")
-        param("GRADLE_EXTRA_PARAMETERS", """
-            -Pokd.cluster-domain=%OKD_APPS_DOMAIN_DEV%
-            -Pokd.project=%OKD_F1_TEST_PROJECT%
-        """.trimIndent())
         // [1.0] compiles, runs unit + H2/MOCK smoke + static quality and pushes the image — one
         // step, so the image carries [1.0]'s OWN version (no cross-config propagation). It
         // publishes no Maven artifacts: the active downstream configs take the docker image.
         // (Add `publishAllPublicationsToArtifactoryRepository` to upload them for [2.0].)
         // `build` also runs the fat-jar FT (dockerPushImage depends on it, so it gates the push)
-        // and :…-automation:test (depends on ocCreate -> dockerPushImage, so it deploys the
-        // just-pushed image). Only the heavy @Tag("integration") DB suite is split out, to [2.1]
+        // and :…-automation:test (starts the CRS fat jar against a Testcontainers Postgres; no cluster).
+        // Only the heavy @Tag("integration") DB suite is split out, to [2.1]
         // (excluded from build/check by the gradle tag filter).
         param("GRADLE_TASK", "clean build dockerPushImage")
         param("COMPONENTS_REGISTRY_BRANCH", "master")
     }
 
     steps {
-        script {
-            name = "Login to the OKD cluster"
-            id = "Login_to_the_OKD_cluster"
-            scriptContent = """
-                oc login --token=%OKD_F1_FT_TOKEN% %OKD_SERVER_DEV_URL%
-                oc project %OKD_F1_TEST_PROJECT%
-            """.trimIndent()
-            param("org.jfrog.artifactory.selectedDeployableServer.useSpecs", "false")
-            param("org.jfrog.artifactory.selectedDeployableServer.uploadSpecSource", "Job configuration")
-            param("org.jfrog.artifactory.selectedDeployableServer.downloadSpecSource", "Job configuration")
-        }
         gradle {
             name = "Gradle Build & UT"
             id = "RUNNER_1768"
@@ -201,7 +186,6 @@ object id10CompileUtAuto : BuildType({
             gradleParams = """
                 --info
                 %GRADLE_STANDARD_PARAMETERS%
-                %GRADLE_EXTRA_PARAMETERS%
             """.trimIndent()
             enableStacktrace = true
             jdkHome = "%env.JAVA_HOME%"
@@ -209,7 +193,7 @@ object id10CompileUtAuto : BuildType({
             dockerRunParameters = "--userns=keep-id -e JAVA_HOME=/opt/java/openjdk -v %env.BUILD_ENV%:/opt/BUILD_ENV -v %teamcity.build.checkoutDir%:/home/tcagent/work -v %teamcity.agent.jvm.user.home%:/home/tcagent -w /home/tcagent/work -e TZ=Europe/Brussels"
             param("org.jfrog.artifactory.selectedDeployableServer.defaultModuleVersionConfiguration", "GLOBAL")
         }
-        stepsOrder = arrayListOf("Login_to_the_OKD_cluster", "RUNNER_1720", "RUNNER_1768")
+        stepsOrder = arrayListOf("RUNNER_1720", "RUNNER_1768")
     }
 
     failureConditions {
@@ -281,7 +265,7 @@ object id10CompileUtAuto : BuildType({
 // Testcontainers / full Spring context, across server/client/light-client), triggered off
 // id10 alongside the compat/validate fan-out. This is the ONLY thing split out of [1.0]
 // (tagged out of `build`/`check`); it is a release gate via id40's snapshot below.
-// automation:test runs in [1.0] (it transitively triggers dockerPushImage), NOT here.
+// automation:test runs in [1.0] (via `build`), NOT here.
 object id12IntegrationDbTestsAuto : BuildType({
     templates(AbsoluteId("Octopus_OctopusGradleBuild"))
     id("12IntegrationDbTestsAuto")
@@ -301,31 +285,14 @@ object id12IntegrationDbTestsAuto : BuildType({
       **/build/test-results/**/*.xml => test-results
       build/**/logs/** => logs
       build/**/diagnostics/** => diagnostics""")
-        param("GRADLE_EXTRA_PARAMETERS", """
-            -Pokd.cluster-domain=%OKD_APPS_DOMAIN_DEV%
-            -Pokd.project=%OKD_F1_TEST_PROJECT%
-        """.trimIndent())
-        // Pure DB/Spring heavy suite only. automation:test is intentionally NOT here: its test
-        // task depends on ocCreate -> dockerPushImage, so running it would push the image; it
-        // belongs in [1.0] (where `build`'s subproject sweep already runs it and the push
-        // happens). dbTest itself pulls no docker/publish/ocCreate task.
+        // Pure DB/Spring heavy suite only. automation:test is intentionally NOT here: `build` in
+        // [1.0] already runs it. dbTest itself pulls no docker/publish task.
         param("GRADLE_TASK", "clean :components-registry-service-server:dbTest :components-registry-service-client:dbTest :components-registry-service-light-client:dbTest")
         param("COMPONENTS_REGISTRY_BRANCH", "master")
         param("BUILD_NUMBER", "${id10CompileUtAuto.depParamRefs.buildNumber}")
     }
 
     steps {
-        script {
-            name = "Login to the OKD cluster"
-            id = "Login_to_the_OKD_cluster"
-            scriptContent = """
-                oc login --token=%OKD_F1_FT_TOKEN% %OKD_SERVER_DEV_URL%
-                oc project %OKD_F1_TEST_PROJECT%
-            """.trimIndent()
-            param("org.jfrog.artifactory.selectedDeployableServer.useSpecs", "false")
-            param("org.jfrog.artifactory.selectedDeployableServer.uploadSpecSource", "Job configuration")
-            param("org.jfrog.artifactory.selectedDeployableServer.downloadSpecSource", "Job configuration")
-        }
         gradle {
             name = "Gradle Integration & DB Tests"
             id = "RUNNER_1768"
@@ -334,7 +301,6 @@ object id12IntegrationDbTestsAuto : BuildType({
             gradleParams = """
                 --info
                 %GRADLE_STANDARD_PARAMETERS%
-                %GRADLE_EXTRA_PARAMETERS%
             """.trimIndent()
             enableStacktrace = true
             jdkHome = "%env.JAVA_HOME%"
@@ -356,7 +322,7 @@ object id12IntegrationDbTestsAuto : BuildType({
             id = "PIN_BUILD_NUMBER"
             scriptContent = "echo \"##teamcity[buildNumber '%BUILD_NUMBER%']\""
         }
-        stepsOrder = arrayListOf("Login_to_the_OKD_cluster", "RUNNER_1720", "RUNNER_1768", "PIN_BUILD_NUMBER")
+        stepsOrder = arrayListOf("RUNNER_1720", "RUNNER_1768", "PIN_BUILD_NUMBER")
     }
 
     failureConditions {
