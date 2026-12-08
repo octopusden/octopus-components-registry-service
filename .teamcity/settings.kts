@@ -964,7 +964,7 @@ object id17CompatLocalStandManual : BuildType({
                          "${'$'}TRACE_DATA_DIR"; do
                     echo "--- ${'$'}d ---"
                     if [ -d "${'$'}d" ]; then
-                        ls -la "${'$'}d" | head -25
+                        ls -la "${'$'}d" | sed -n '1,25p'
                         if [ -d "${'$'}d/.git" ]; then
                             (cd "${'$'}d" && git remote -v && git log -1 --oneline 2>/dev/null) || true
                         fi
@@ -1262,7 +1262,7 @@ object id18CompatLocalStandGitModeAuto : BuildType({
                          "${'$'}TRACE_DATA_DIR"; do
                     echo "--- ${'$'}d ---"
                     if [ -d "${'$'}d" ]; then
-                        ls -la "${'$'}d" | head -25
+                        ls -la "${'$'}d" | sed -n '1,25p'
                         if [ -d "${'$'}d/.git" ]; then
                             (cd "${'$'}d" && git remote -v && git log -1 --oneline 2>/dev/null) || true
                         fi
