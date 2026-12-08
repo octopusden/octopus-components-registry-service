@@ -19,6 +19,7 @@ import org.octopusden.octopus.components.registry.server.dto.v4.BuildAspectReque
 import org.octopusden.octopus.components.registry.server.dto.v4.BuildToolBeanRequest
 import org.octopusden.octopus.components.registry.server.dto.v4.ComponentCreateRequest
 import org.octopusden.octopus.components.registry.server.dto.v4.ComponentUpdateRequest
+import org.octopusden.octopus.components.registry.server.entity.ComponentConfigurationEntity
 import org.octopusden.octopus.components.registry.server.entity.ComponentEntity
 import org.octopusden.octopus.components.registry.server.repository.ComponentArtifactMappingRepository
 import org.octopusden.octopus.components.registry.server.repository.ComponentArtifactMappingTokenRepository
@@ -389,6 +390,10 @@ class CheapFieldFormatValidationTest {
                 ),
                 buildToolBeans = listOf(BuildToolBeanRequest(beanType = "odbc")),
             )
+        // A stored component always has its BASE row, which carries the build system (DB CHECK).
+        existing.configurations.add(
+            ComponentConfigurationEntity(component = existing, versionRange = "", rowType = "BASE", buildSystem = "MAVEN"),
+        )
         org.junit.jupiter.api.assertDoesNotThrow {
             service.updateComponent(existingId, updateReq)
         }

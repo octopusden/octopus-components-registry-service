@@ -152,6 +152,69 @@ Git-resolver removal and the eventual drop of the routing layer are **post-cutov
 own bake-in windows — see [ADR-013](../adr/013-cutover-strategy.md). Do not remove the Git path as
 part of this runbook.
 
+## V15: hotfix version format on BASE (SYS-116)
+
+The release with `V15__hotfix_version_format_on_base.sql` moves the component-level hotfix version
+format onto the BASE configuration row and adds the `afterMigrate` callback.
+
+1. **Before deploy:** run the pre-migration query and keep its output. A `fail` row stops V15: fix
+   that component first. Only `copy C to B (v4 edit)` rows change what v1–v3 return: the edit
+   becomes effective (the `editor-reads-what-resolver-reads` decision table). A blank C (empty or
+   whitespace-only) counts as no value, in this query and in V15.
+
+   ```sql
+   WITH comp AS (
+     SELECT c.id, c.component_key,
+            CASE WHEN btrim(c.jira_hotfix_version_format, E' \t\r\n') <> '' THEN c.jira_hotfix_version_format END AS component_value
+     FROM components c
+   )
+   SELECT comp.component_key,
+          CASE
+            WHEN b.id IS NULL AND comp.component_value IS NULL THEN 'skip: no BASE'
+            WHEN b.id IS NULL THEN 'fail: no BASE'
+            WHEN comp.component_value IS NULL THEN 'none'
+            WHEN b.jira_hotfix_version_format IS NULL THEN 'copy C to B'
+            WHEN b.jira_hotfix_version_format = comp.component_value THEN 'none'
+            WHEN EXISTS (SELECT 1 FROM audit_log a
+                         WHERE a.entity_type = 'Component' AND a.entity_id = comp.id::text AND a.source = 'api'
+                           AND ((a.action IN ('UPDATE', 'RENAME') AND a.change_diff::jsonb -> 'jiraHotfixVersionFormat' ->> 'new' = comp.component_value)
+                             OR (a.action = 'CREATE' AND a.new_value::jsonb ->> 'jiraHotfixVersionFormat' = comp.component_value)))
+              THEN 'copy C to B (v4 edit)'
+            ELSE 'keep B (unexplained)'
+          END AS v14_case,
+          b.jira_hotfix_version_format AS base_value,
+          comp.component_value AS component_value
+   FROM comp
+   LEFT JOIN component_configurations b ON b.component_id = comp.id AND b.row_type = 'BASE'
+   WHERE comp.component_value IS NOT NULL OR b.id IS NULL
+   ORDER BY v14_case, comp.component_key;
+   ```
+2. **Deploy:** the deploy job does a rolling update, so the old pod must be stopped first, or two
+   processes can run Flyway at once. Scale the deployment to zero and wait until its pod is gone:
+
+   ```sh
+   oc scale deploy/<release> -n <project> --replicas=0
+   oc get pods -n <project>   # repeat until no pod of <release> is listed
+   ```
+
+   Then run the deploy job, which scales the deployment back up. Confirm Flyway is enabled in the
+   effective profile; admit traffic only after the migration and Hibernate validation pass.
+3. **Check the log** for the V15 notices: the components moved because of a v4 edit, and the
+   unexplained conflicts kept on BASE. Compare them with the pre-migration output. If the log has no
+   `V15:` notice lines at all, Flyway did not run (`SPRING_FLYWAY_ENABLED` is off): roll back.
+4. **Post-deploy query** (expect `0`):
+
+   ```sql
+   SELECT count(*) FROM components c
+   WHERE c.jira_hotfix_version_format IS NOT NULL
+     AND EXISTS (SELECT 1 FROM component_configurations b
+                 WHERE b.component_id = c.id AND b.row_type = 'BASE');
+   ```
+
+**Rollback** to the previous image stays possible: the column is kept, and the next start of this
+release moves any value the previous binary wrote onto BASE. A later release drops the column and
+the callback.
+
 ## Source references
 
 - Admin endpoints: `AdminControllerV4` (`migrate`, `migrate/job`, `migrate-history`,
