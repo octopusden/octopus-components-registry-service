@@ -1,6 +1,7 @@
 # REST API guideline lint (Spectral). Ruleset pinned to a commit of octopus-quality-gates.
 # Run: npx --yes --ignore-scripts @stoplight/spectral-cli@6.17.1 lint --ruleset .spectral.yaml --fail-severity=warn components-registry-service-server/src/main/resources/openapi/v4.json
 extends:
+  # rest-api-lint-v1.0.0
   - https://raw.githubusercontent.com/octopusden/octopus-quality-gates/9d235168642f00683194cf5ed357d76f9cf6885c/rest-api-lint/octopus-rest.spectral.yaml
 
 # Existing violations only, each a wire-format or URL change. Debt: octopusden/octopus-components-registry-service#588.
