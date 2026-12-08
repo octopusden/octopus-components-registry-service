@@ -16,7 +16,6 @@ pluginManagement {
         id 'org.sonarqube'                              version '7.5.0.8588'
         id 'com.bmuschko.docker-java-application'       version settings['gradle-docker-plugin.version']
         id 'com.gradleup.shadow'                        version '9.6.1'
-        id 'org.octopusden.octopus.oc-template'         version settings['octopus-oc-template.version']
     }
     repositories {
         gradlePluginPortal()

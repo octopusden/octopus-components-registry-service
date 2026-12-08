@@ -70,12 +70,7 @@ teamcity:
     gradle-default-build-step-id: AUTOMATION_GRADLE_STEP
     maven-default-build-step-id: AUTOMATION_MAVEN_STEP
 
-# auth-server.url and auth-server.realm are injected by the OKD template as
-# AUTH_SERVER_URL and AUTH_SERVER_REALM env vars (Spring's relaxed binding maps
-# them to auth-server.url/realm). The actual values come from Gradle project
-# properties at ocProcess time (-Pauth-server.url=..., -Pauth-server.realm=...),
-# which TeamCity passes from its project configuration. Missing either will
-# fail the Gradle build before the template is even processed.
+# The automation test starts the server with auth-server.disabled=true, so no auth-server settings are needed here.
 
 octopus-security:
   roles:
