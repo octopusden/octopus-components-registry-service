@@ -1227,6 +1227,9 @@
           "name" : {
             "type" : "string"
           },
+          "origin" : {
+            "$ref" : "#/components/schemas/ComponentOriginResponse"
+          },
           "parentComponentName" : {
             "type" : "string"
           },
@@ -1380,6 +1383,34 @@
           "groupKey",
           "isFake",
           "role"
+        ],
+        "type" : "object"
+      },
+      "ComponentOriginResponse" : {
+        "description" : "The profile or component template the component was created from. Read-only: set at the create, never changed.",
+        "nullable" : true,
+        "properties" : {
+          "id" : {
+            "description" : "The profile id or the component template id.",
+            "type" : "string"
+          },
+          "type" : {
+            "enum" : [
+              "PROFILE",
+              "COMPONENT_TEMPLATE"
+            ],
+            "type" : "string"
+          },
+          "version" : {
+            "description" : "The template version the component was created from; null for a profile.",
+            "format" : "int32",
+            "nullable" : true,
+            "type" : "integer"
+          }
+        },
+        "required" : [
+          "id",
+          "type"
         ],
         "type" : "object"
       },
@@ -1695,9 +1726,9 @@
             "type" : "string"
           },
           "values" : {
-            "description" : "A crs-list parameter's list, as it is at the time of the call.",
+            "description" : "A crs-list parameter's allowed values: its options in configured order, or else its list as it is at the time of the call.",
             "items" : {
-              "description" : "A crs-list parameter's list, as it is at the time of the call.",
+              "description" : "A crs-list parameter's allowed values: its options in configured order, or else its list as it is at the time of the call.",
               "type" : "string"
             },
             "type" : "array"

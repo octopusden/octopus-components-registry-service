@@ -21,6 +21,16 @@ refresh it with `./gradlew :components-registry-service-server:generateOpenApiDo
 - **`403` of `POST /admin/service-events` and `POST /component-templates/{id}/components` now declares
   its body.** The spec documents the `ErrorResponse` (`errorCode`, `errorMessage`) the service already
   returned. No request or response shape changes.
+- **`crs-list` template parameters take `options` and `max-selection` (SYS-115).** `GET /rest/api/4/component-templates/{id}`
+  returns such a parameter's `options` as `values`, in configured order, and its `maxSelection`. A dry run or
+  create rejects a value outside the options (P6) or more than `max-selection` values (P9). A `labels` option
+  missing from the dictionary is a template problem. Additive: a `crs-list` without options is unchanged.
+- **`origin` on the component detail (SYS-113, SYS-114).** `ComponentDetailResponse` (GET, create, update,
+  template create) gains `origin`: `{ "type": "COMPONENT_TEMPLATE", "id": "client-solution", "version": 3 }`
+  for a component created from a template, `{ "type": "PROFILE", "id": "regular-external", "version": null }`
+  for one created with a profile, and `null` for any other. Read-only: it is set at the create and no
+  request changes it, so an `origin` in a create or update body is ignored. Not on the summary or list
+  responses; v1-v3 are unchanged.
 - **`artifactIds` PATCH accepts the component's current ownership ranges.** A per-range ownership
   mapping may now be re-sent at a range the component already owns by, even with no configuration row
   there (migration writes a DSL block that differs from the base only in groupId/artifactId that way),
