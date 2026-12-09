@@ -182,14 +182,22 @@ class ReplaceVcsEntriesBaselineTest {
     @Test
     @DisplayName("ONB-001: a second entry at the checkout root (no checkoutDirectory) is rejected on the later one")
     fun `two entries at the checkout root`() {
-        assertRejected("vcsEntries[1].checkoutDirectory: ", VcsEntryRequest(tag = TAG, vcsPath = REPO_A), VcsEntryRequest(tag = TAG, vcsPath = REPO_B))
+        assertRejected(
+            "vcsEntries[1].checkoutDirectory: ",
+            VcsEntryRequest(tag = TAG, vcsPath = REPO_A),
+            VcsEntryRequest(tag = TAG, vcsPath = REPO_B),
+        )
     }
 
     @Test
     @DisplayName("ONB-001 rev. 3: the first entry may carry a checkoutDirectory when a later entry is at the checkout root")
     fun `first entry placed, later entry at the root`() {
         val config = baseRow()
-        write(config, VcsEntryRequest(tag = TAG, vcsPath = REPO_A, checkoutDirectory = "core"), VcsEntryRequest(tag = TAG, vcsPath = REPO_B))
+        write(
+            config,
+            VcsEntryRequest(tag = TAG, vcsPath = REPO_A, checkoutDirectory = "core"),
+            VcsEntryRequest(tag = TAG, vcsPath = REPO_B),
+        )
 
         assertEquals(listOf("core", null), config.vcsEntries.map { it.checkoutDirectory })
     }
@@ -389,7 +397,10 @@ class ReplaceVcsEntriesBaselineTest {
         assertEquals(
             "vcsEntries[0].checkoutDirectory: 'Target' is reserved: the build tooling uses that folder at the checkout root. " +
                 "Choose another folder name, for example 'tdsecure'.",
-            messageOf(VcsEntryRequest(tag = TAG, vcsPath = tds, checkoutDirectory = "Target"), VcsEntryRequest(tag = TAG, vcsPath = plugins)),
+            messageOf(
+                VcsEntryRequest(tag = TAG, vcsPath = tds, checkoutDirectory = "Target"),
+                VcsEntryRequest(tag = TAG, vcsPath = plugins),
+            ),
         )
         assertEquals(
             "vcsEntries[0].sourcePath: '../x' is not a valid Source Path: use a relative path of '/'-separated folder names " +
@@ -402,11 +413,23 @@ class ReplaceVcsEntriesBaselineTest {
     @DisplayName("ONB-001: the suggested folder name is itself a valid, free Checkout Directory")
     fun `suggested folder name is valid`() {
         val target = "ssh://git@example.test/proj/target.git"
-        assertTrue(messageOf(VcsEntryRequest(tag = TAG, vcsPath = REPO_A), VcsEntryRequest(tag = TAG, vcsPath = "")).contains("a folder name such as 'app',"))
-        assertTrue(messageOf(VcsEntryRequest(tag = TAG, vcsPath = REPO_A), VcsEntryRequest(tag = TAG, vcsPath = target)).contains("a folder name such as 'app',"))
         assertTrue(
-            messageOf(VcsEntryRequest(tag = TAG, vcsPath = target, checkoutDirectory = "Target"), VcsEntryRequest(tag = TAG, vcsPath = REPO_A))
-                .endsWith("Choose another folder name, for example 'app'."),
+            messageOf(
+                VcsEntryRequest(tag = TAG, vcsPath = REPO_A),
+                VcsEntryRequest(tag = TAG, vcsPath = ""),
+            ).contains("a folder name such as 'app',"),
+        )
+        assertTrue(
+            messageOf(
+                VcsEntryRequest(tag = TAG, vcsPath = REPO_A),
+                VcsEntryRequest(tag = TAG, vcsPath = target),
+            ).contains("a folder name such as 'app',"),
+        )
+        assertTrue(
+            messageOf(
+                VcsEntryRequest(tag = TAG, vcsPath = target, checkoutDirectory = "Target"),
+                VcsEntryRequest(tag = TAG, vcsPath = REPO_A),
+            ).endsWith("Choose another folder name, for example 'app'."),
         )
         // The derived name is already another VCS root's Checkout Directory: suggest a free one.
         assertTrue(
@@ -468,13 +491,21 @@ class ReplaceVcsEntriesBaselineTest {
     fun `root entry keeps its repository's name`() {
         val config = stored(baseRow(), "core")
         val repo = config.vcsEntries.single().vcsPath
-        write(config, VcsEntryRequest(tag = TAG, vcsPath = repo), VcsEntryRequest(tag = TAG, vcsPath = REPO_B, checkoutDirectory = "feature"))
+        write(
+            config,
+            VcsEntryRequest(tag = TAG, vcsPath = repo),
+            VcsEntryRequest(tag = TAG, vcsPath = REPO_B, checkoutDirectory = "feature"),
+        )
         assertEquals(listOf("core", "feature"), names(config))
 
         write(config, *echo(config))
         assertEquals(listOf("core", "feature"), names(config))
 
-        write(config, VcsEntryRequest(tag = TAG, vcsPath = REPO_C), VcsEntryRequest(tag = TAG, vcsPath = REPO_B, checkoutDirectory = "feature"))
+        write(
+            config,
+            VcsEntryRequest(tag = TAG, vcsPath = REPO_C),
+            VcsEntryRequest(tag = TAG, vcsPath = REPO_B, checkoutDirectory = "feature"),
+        )
         assertEquals(listOf("main", "feature"), names(config))
     }
 

@@ -227,12 +227,14 @@ class V4WriteValidationTest {
     @Test
     @DisplayName("#600 field-override marker `vcs.settings` rejects a GIT vcsEntry without tag")
     fun fieldOverride_rejects_gitVcsEntryWithoutTagInMarker() {
-        val id = objectMapper.readTree(
-            postCreate(validSeedBody("validation-test-comp-tag-fo"))
-                .andExpect(status().is2xxSuccessful)
-                .andReturn()
-                .response.contentAsString,
-        )["id"].asText()
+        val id = objectMapper
+            .readTree(
+                postCreate(validSeedBody("validation-test-comp-tag-fo"))
+                    .andExpect(status().is2xxSuccessful)
+                    .andReturn()
+                    .response.contentAsString,
+            )["id"]
+            .asText()
         val payload =
             """
             {

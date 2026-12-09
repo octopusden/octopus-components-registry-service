@@ -79,7 +79,8 @@ class VcsCheckoutLayoutV4Test {
         val id = newComponent()
         patchComponent(
             id,
-            """"baseConfiguration":{"vcsEntries":[{"tag":"v1.0","vcsPath":"$REPO_A","repositoryType":"GIT","checkoutDirectory":"","sourcePath":" "}]}""",
+            """"baseConfiguration":{"vcsEntries":[{"tag":"v1.0","vcsPath":"$REPO_A",""" +
+                """"repositoryType":"GIT","checkoutDirectory":"","sourcePath":" "}]}""",
         ).andExpect(status().isOk)
 
         val entry = baseVcsEntries(getComponent(id)).single()
@@ -173,7 +174,8 @@ class VcsCheckoutLayoutV4Test {
         val detail =
             patchComponent(
                 id,
-                """"baseConfiguration":{"vcsEntries":[{"tag":"v1.0","vcsPath":"$REPO_A"},{"tag":"v1.0","vcsPath":"$REPO_B","checkoutDirectory":"feature"}]}""",
+                """"baseConfiguration":{"vcsEntries":[{"tag":"v1.0","vcsPath":"$REPO_A"},""" +
+                    """{"tag":"v1.0","vcsPath":"$REPO_B","checkoutDirectory":"feature"}]}""",
             ).andExpect(status().isOk)
                 .json()
         assertEquals(listOf(CHAIN_WARNING), detail["warnings"].map { it.asText() })
@@ -232,7 +234,8 @@ class VcsCheckoutLayoutV4Test {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(
                             """{"overriddenAttribute":"vcs.settings","versionRange":"[1.0,2.0)",""" +
-                                """"markerChildren":{"vcsEntries":[{"tag":"v1.0","vcsPath":"$REPO_A"}],"buildWorkingDirectory":"mapper"}}""",
+                                """"markerChildren":{"vcsEntries":[{"tag":"v1.0",""" +
+                                """"vcsPath":"$REPO_A"}],"buildWorkingDirectory":"mapper"}}""",
                         ),
                 ).andExpect(status().is2xxSuccessful)
                 .json()
@@ -258,7 +261,8 @@ class VcsCheckoutLayoutV4Test {
         val id = newComponent()
         patchComponent(
             id,
-            """"baseConfiguration":{"vcsEntries":[{"tag":"v1.0","vcsPath":"$REPO_A","checkoutDirectory":"core"},{"tag":"v1.0","vcsPath":"$REPO_B"}]}""",
+            """"baseConfiguration":{"vcsEntries":[{"tag":"v1.0","vcsPath":"$REPO_A",""" +
+                """"checkoutDirectory":"core"},{"tag":"v1.0","vcsPath":"$REPO_B"}]}""",
         ).andExpect(status().isOk)
 
         val error = patchComponent(
@@ -273,7 +277,8 @@ class VcsCheckoutLayoutV4Test {
     @DisplayName("ONB-001 rev. 3: Build Working Directory errors of marker rows in a combined PATCH carry the fieldOverrides index")
     fun `combined patch prefixes build working directory errors`() {
         val id = newComponent()
-        val bothPlaced = """[{"tag":"v1.0","vcsPath":"$REPO_A","checkoutDirectory":"core"},{"tag":"v1.0","vcsPath":"$REPO_B","checkoutDirectory":"feature"}]"""
+        val bothPlaced = """[{"tag":"v1.0","vcsPath":"$REPO_A","checkoutDirectory":"core"},""" +
+            """{"tag":"v1.0","vcsPath":"$REPO_B","checkoutDirectory":"feature"}]"""
         val missing =
             patchComponent(
                 id,
@@ -306,7 +311,8 @@ class VcsCheckoutLayoutV4Test {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(
                             """{"overriddenAttribute":"vcs.settings","versionRange":"[1.0,2.0)",""" +
-                                """"markerChildren":{"vcsEntries":[{"tag":"v1.0","vcsPath":"$REPO_A"}],"buildWorkingDirectory":"mapper"}}""",
+                                """"markerChildren":{"vcsEntries":[{"tag":"v1.0",""" +
+                                """"vcsPath":"$REPO_A"}],"buildWorkingDirectory":"mapper"}}""",
                         ),
                 ).andExpect(status().is2xxSuccessful)
                 .json()["id"]
@@ -328,7 +334,8 @@ class VcsCheckoutLayoutV4Test {
                         """{"name":"vcs-checkout-layout-${UUID.randomUUID().toString().take(8)}","componentOwner":"owner1",""" +
                             """"group":{"groupKey":"org.example.test","isFake":false},""" +
                             """"baseConfiguration":{"build":{"buildSystem":"MAVEN"},""" +
-                            """"vcsEntries":[{"tag":"v1.0","vcsPath":"$REPO_A","checkoutDirectory":"core"}],"buildWorkingDirectory":"core"}}""",
+                            """"vcsEntries":[{"tag":"v1.0","vcsPath":"$REPO_A",""" +
+                            """"checkoutDirectory":"core"}],"buildWorkingDirectory":"core"}}""",
                     ),
                 ).andExpect(status().is2xxSuccessful)
                 .json()
