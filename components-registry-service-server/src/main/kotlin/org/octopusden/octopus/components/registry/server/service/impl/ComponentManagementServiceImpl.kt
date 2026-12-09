@@ -402,7 +402,7 @@ class ComponentManagementServiceImpl(
                 canBeParent = effectiveCanBeParent,
                 copyright = stripIfHidden("component.copyright", request.copyright),
                 releasesInDefaultBranch = stripIfHidden("component.releasesInDefaultBranch", request.releasesInDefaultBranch),
-                jiraDisplayName = stripIfHidden("component.jiraDisplayName", request.jiraDisplayName),
+                jiraDisplayName = stripIfHidden("component.jiraDisplayName", request.jiraDisplayName?.let(::clearBlankScalar)),
                 // CRS-A: create maps "" → NULL (treated as absent), consistent with the PATCH clear rule.
                 // CRS-C: reject the legacy NOT_AVAILABLE sentinel — it must never land in the column.
                 vcsExternalRegistry =
@@ -807,7 +807,9 @@ class ComponentManagementServiceImpl(
         request.releasesInDefaultBranch?.let {
             if (!fieldConfigService.isHidden("component.releasesInDefaultBranch")) entity.releasesInDefaultBranch = it
         }
-        request.jiraDisplayName?.let { if (!fieldConfigService.isHidden("component.jiraDisplayName")) entity.jiraDisplayName = it }
+        request.jiraDisplayName?.let {
+            if (!fieldConfigService.isHidden("component.jiraDisplayName")) entity.jiraDisplayName = clearBlankScalar(it)
+        }
         request.vcsExternalRegistry?.let {
             // CRS-A: "" clears the external registry (persist NULL); non-blank sets verbatim.
             // CRS-C: reject the legacy NOT_AVAILABLE sentinel — it must never land in the column.
