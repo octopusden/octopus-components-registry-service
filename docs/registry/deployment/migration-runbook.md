@@ -201,7 +201,7 @@ format onto the BASE configuration row and adds the `afterMigrate` callback.
    effective profile; admit traffic only after the migration and Hibernate validation pass.
 3. **Check the log** for the V15 notices: the components moved because of a v4 edit, and the
    unexplained conflicts kept on BASE. Compare them with the pre-migration output. If the log has no
-   `V15:` notice lines at all, Flyway did not run (`SPRING_FLYWAY_ENABLED` is off): roll back.
+   `V15:` notice lines at all, Flyway did not run (it is off in the effective profile): roll back.
 4. **Post-deploy query** (expect `0`):
 
    ```sql
