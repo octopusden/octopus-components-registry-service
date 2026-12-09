@@ -371,12 +371,17 @@ class ListComponentsExtendedFiltersTest {
             baseBody(
                 multi,
                 build = """"build":{"buildSystem":"MAVEN"},"vcsEntries":[""" +
-                    """{"name":"main","vcsPath":"octo/ext-multi-a"},""" +
-                    """{"name":"alt","vcsPath":"octo/ext-multi-b","checkoutDirectory":"alt"}]""",
+                    """{"name":"main","tag":"v1.0","vcsPath":"octo/ext-multi-a"},""" +
+                    """{"name":"alt","tag":"v1.0","vcsPath":"octo/ext-multi-b","checkoutDirectory":"alt"}]""",
             ),
         )
         val other = uniqueName("ext_vcs_other")
-        create(baseBody(other, build = """"build":{"buildSystem":"MAVEN"},"vcsEntries":[{"name":"main","vcsPath":"octo/unrelated"}]"""))
+        create(
+            baseBody(
+                other,
+                build = """"build":{"buildSystem":"MAVEN"},"vcsEntries":[{"name":"main","tag":"v1.0","vcsPath":"octo/unrelated"}]""",
+            ),
+        )
 
         val n = names("vcsPath" to "ext-multi")
         assert(n.contains(multi)) { "expected $multi in $n" }
@@ -400,14 +405,16 @@ class ListComponentsExtendedFiltersTest {
         create(
             baseBody(
                 match,
-                build = """"build":{"buildSystem":"MAVEN"},"vcsEntries":[{"name":"main","vcsPath":"octo/br","branch":"release/2025"}]""",
+                build = """"build":{"buildSystem":"MAVEN"},"vcsEntries":[{"name":"main",""" +
+                    """"tag":"v1.0","vcsPath":"octo/br","branch":"release/2025"}]""",
             ),
         )
         val other = uniqueName("ext_br_other")
         create(
             baseBody(
                 other,
-                build = """"build":{"buildSystem":"MAVEN"},"vcsEntries":[{"name":"main","vcsPath":"octo/br2","branch":"master"}]""",
+                build = """"build":{"buildSystem":"MAVEN"},"vcsEntries":[{"name":"main",""" +
+                    """"tag":"v1.0","vcsPath":"octo/br2","branch":"master"}]""",
             ),
         )
         val n = names("productionBranch" to "release")

@@ -2957,7 +2957,14 @@ class ComponentManagementServiceImpl(
         config: ComponentConfigurationEntity,
         entries: List<VcsEntryRequest>,
     ) {
-        entries.forEach { req -> req.repositoryType?.let { validateRepositoryType(it) } }
+        entries.forEachIndexed { index, req ->
+            req.repositoryType?.let { validateRepositoryType(it) }
+            // A GIT entry (null repositoryType maps to GIT) without a tag crashes the v3 list endpoint (#600).
+            val isGit = (req.repositoryType ?: "GIT") == "GIT"
+            require(!isGit || !req.tag.isNullOrBlank()) {
+                "vcsEntry.tag must not be blank for a GIT entry (index $index, vcsPath '${req.vcsPath}')"
+            }
+        }
         // Name derivation (ADR-022 decision 4) is shared with the TeamCity checkout layout Diff job's
         // INVALID check — see VcsCheckoutLayoutValidator.deriveNames' kdoc for the rule.
         val checkoutDirectories = entries.map { it.checkoutDirectory?.trim()?.ifEmpty { null } }
