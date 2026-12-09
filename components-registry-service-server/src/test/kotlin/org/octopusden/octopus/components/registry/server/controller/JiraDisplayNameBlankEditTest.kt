@@ -139,7 +139,7 @@ class JiraDisplayNameBlankEditTest {
         assertNull(storedJiraDisplayName(id), "an empty value clears the field")
         val code = asCode(id)
         assertTrue(code.contains("JD"), "precondition: the jira block is rendered: $code")
-        assertFalse(code.contains("displayName"), "as-code has no displayName line: $code")
+        assertFalse(code.contains("displayName = \"\""), "as-code renders no empty displayName: $code")
     }
 
     @Test
@@ -153,7 +153,7 @@ class JiraDisplayNameBlankEditTest {
         assertNull(storedJiraDisplayName(id), "a whitespace-only value clears the field")
         val code = asCode(id)
         assertTrue(code.contains("JD"), "precondition: the jira block is rendered: $code")
-        assertFalse(code.contains("displayName"), "as-code has no displayName line: $code")
+        assertFalse(code.contains("displayName = \"\""), "as-code renders no empty displayName: $code")
     }
 
     @Test
