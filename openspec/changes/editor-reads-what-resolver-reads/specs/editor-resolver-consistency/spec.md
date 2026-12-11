@@ -88,7 +88,7 @@ The scenarios apply to components whose effective source is the database, at sup
 
 ### Requirement: Every v4-writable configuration path is classified, and the named scenarios are read back
 
-Every configuration path writable through the v4 component and override write paths SHALL be classified in the consistency guard, and every unclassified field of the v4 write request types SHALL fail the build. The named write→read scenarios SHALL write through v4 and read each applicable surface over HTTP after a fresh persistence context. A failing scenario × reader cell SHALL be listed as a known gap with a TD reference.
+Every configuration path writable through the v4 component and override write paths SHALL be classified in the consistency guard, and every unclassified field of the v4 write request types SHALL fail the build. The named write→read scenarios SHALL write through v4 and read each reader they check over HTTP after a fresh persistence context. A failing scenario/step × reader cell SHALL be listed as a known gap with a TD reference.
 
 #### Scenario: An unclassified writable path fails the build
 

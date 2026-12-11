@@ -38,8 +38,8 @@
 
 ## 4. Write→read consistency guard
 
-- [x] 4.1 Requirement `SYS-117` (renumbered from `SYS-113`: that id is already used in `requirements-common.md` for the origin field). Every v4-writable configuration path in scope is classified in the matrix and every applicable reader agrees, with known gaps TD-referenced.
-- [x] 4.2 Classification of writable paths with explicit reasons, and the reflection completeness check, including the supported-versions exclusion. Descoped: the cell-by-cell driver over `path × operation × reader` is not part of this change (design Decision 3).
+- [x] 4.1 Requirement `SYS-117` (renumbered from `SYS-113`: that id is already used in `requirements-common.md` for the origin field). Every v4-writable configuration path in scope is classified in the matrix and every reader the scenarios check agrees, with known gaps TD-referenced.
+- [x] 4.2 Classification of writable paths with explicit reasons, and the reflection completeness check, including the excluded write bodies (supported-versions PUT, template create, TeamCity checkout-layout sync). Descoped: the cell-by-cell driver over `path × operation × reader` is not part of this change (design Decision 3).
 - [x] 4.3 The named scenarios, read over HTTP after a fresh persistence context. Descoped: the Java/Maven RMS cells, tracked in TD-032; the Portal payload scenario is out of scope.
-- [x] 4.4 `editor-resolver-known-gaps.txt` keyed by scenario × reader, with its loader and one `TD-NNN` file per entry. No entries: no scenario diverged. The #586 audit findings are tracked in #586, not here, since no scenario reproduces them.
-- [x] 4.5 The test fails on an unlisted failure and on a listed entry that passes. Both paths were exercised by a deliberately broken run (a bogus known-gap entry, then a diverging expectation), each reverted.
+- [x] 4.4 `editor-resolver-known-gaps.txt` keyed by scenario/step × reader, with its loader and one `TD-NNN` file per entry. No entries: no scenario diverged. The #586 audit findings are tracked in #586, not here, since no scenario reproduces them.
+- [x] 4.5 The test fails on an unlisted failure and on a listed entry that passes. Both paths were exercised by a deliberately broken run (a bogus known-gap entry, then a diverging expectation), each reverted. The #585 scenario `imported-base-edit` is a failing guard: with the v4 BASE write skipped, `imported-base-edit/edit × V4_DETAIL` fails as an unlisted divergence. The other scenarios pass on the current code and have not been shown to fail for their bug.

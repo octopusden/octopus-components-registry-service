@@ -91,15 +91,15 @@ Cleanup is not part of the migration, so that the migration's compat diff contai
 
 Reflection can find writable inputs; it cannot say which readers apply or what value they should return. The guard therefore has two parts, and it does not drive every path through every reader.
 
-- **Classification of writable paths:** `EditorResolverMatrix.kt` lists every writable configuration path: the scalar `aspect.field` paths (equal to `SCALAR_ATTRIBUTE_PATHS`) and the marker families (`vcs.settings`, `distribution.*`, `build.requiredTools`, `build.buildTools`). Every other request field is listed with its reason: the optimistic-lock token, `group`/`clearGroup`, commands and audit metadata are non-configuration; `autoRelease` is v4-only (SYS-104) with no v1–v3 reader; the supported-versions PUT is excluded from this change.
-- **Completeness check:** `EditorResolverCompletenessTest` runs reflection over the v4 write request types, the aspect request types and `SCALAR_ATTRIBUTE_PATHS`. It fails on a field that the classification does not cover, before any reader is checked.
-- **Named scenarios:** `EditorResolverConsistencyTest` writes through the v4 HTTP API and reads over HTTP after a fresh persistence context, each call in its own transaction. The readers are the v2 detailed component, detailed version, VCS settings and Jira component; the v3 projection; as-code FULL and resolved; and the v4 detail. The scenarios are:
+- **Classification of writable paths:** `EditorResolverMatrix.kt` lists every writable configuration path: the scalar `aspect.field` paths (equal to `SCALAR_ATTRIBUTE_PATHS`) and the marker families (`vcs.settings`, `distribution.*`, `build.requiredTools`, `build.buildTools`). Every other request field is listed with its reason: the optimistic-lock token, `group`/`clearGroup`, commands and audit metadata are non-configuration; `autoRelease` is v4-only (SYS-104) with no v1–v3 reader. The other v4 request bodies are excluded with their reasons: the supported-versions PUT, the template create and the TeamCity checkout-layout sync.
+- **Completeness check:** `EditorResolverCompletenessTest` walks by reflection from the v4 write request types through their nested DTOs, and checks the aspect request types and `SCALAR_ATTRIBUTE_PATHS`. Classification keys are `Type.field`. It fails on a field that the classification does not cover, before any reader is checked.
+- **Named scenarios:** `EditorResolverConsistencyTest` writes through the v4 HTTP API and reads over HTTP after a fresh persistence context, each call in its own transaction. The readers the scenarios check are the v2 Jira component, the v2 detailed version, as-code FULL and resolved, and the v4 detail. The scenarios are:
   - an imported component with a non-null BASE hotfix format, then a v4 edit (#585);
   - BASE hotfix set, blank clear, and `null` no-op;
   - an imported null-clear override kept across an unrelated edit, and deleted;
   - versions inside, outside, on the boundary of, and in a gap between override ranges;
   - a Git-routed control.
-- **Known gaps:** `editor-resolver-known-gaps.txt`, keyed by `scenario × reader`, with one `TD-NNN` file per entry. The test fails on a failing cell that is not listed, and on a listed cell that passes. Adding an entry is a reviewed change to that file plus its TD; the test does not prevent it. The scenarios showed no divergence, so the file has no entries.
+- **Known gaps:** `editor-resolver-known-gaps.txt`, keyed by `scenario/step × reader`, with one `TD-NNN` file per entry. The test fails on a failing cell that is not listed, and on a listed cell that passes. Adding an entry is a reviewed change to that file plus its TD; the test does not prevent it. The scenarios showed no divergence, so the file has no entries.
 
 Not part of this change:
 
