@@ -1,0 +1,7 @@
+# Known write->read gaps of the v4 editor (SYS-117). One entry per divergence:
+#
+#   scenario | READER | TD-NNN
+#
+# scenario is the scenario key used in EditorResolverConsistencyTest, READER a Reader constant.
+# Each entry needs its own TD-NNN file under docs/registry/tech-debt/. A failing cell that is not
+# listed fails the test, and a listed cell that starts passing fails it too: remove the entry then.
