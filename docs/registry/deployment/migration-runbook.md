@@ -211,10 +211,9 @@ format onto the BASE configuration row and adds the `afterMigrate` callback.
                  WHERE b.component_id = c.id AND b.row_type = 'BASE');
    ```
 
-**Rollback:** until V16 has run, a pre-3.3.0 binary can still run against this schema: the column is kept,
-and the callback of this release moves any value it wrote onto BASE at the next start. Rollback to a
-binary before 3.3.0 is **not supported after V16**, because V16 drops the column that binary reads (see
-[V16](#v16-drop-the-component-hotfix-version-format-column)).
+**Rollback:** until V16 has run, a binary before 3.3.1 can still run against this schema: the column is
+kept, and the callback of this release moves any value it wrote onto BASE at the next start. After V16
+see [V16](#v16-drop-the-component-hotfix-version-format-column).
 
 ## V16: drop the component hotfix version format column
 
@@ -223,8 +222,25 @@ left unmapped. The value lives on the BASE configuration row
 (`component_configurations.jira_hotfix_version_format`), which this migration does not touch. The release
 also removes the V15 `afterMigrate` callback.
 
-- **Before deploy:** run the V15 post-deploy query and confirm it returns `0`. No other pre-query is needed.
+- **Before deploy:** confirm that no component holds a value in the column, with or without a BASE row
+  (expect `0`). This release has no callback, so such a value would be lost.
+
+  ```sql
+  SELECT count(*) FROM components
+  WHERE NULLIF(btrim(jira_hotfix_version_format, E' \t\r\n'), '') IS NOT NULL;
+  ```
 - **Deploy:** follow the stop-the-old-pod-first procedure in [V15, step 2](#v15-hotfix-version-format-on-base-sys-116).
+- **Rollback after V16:** no released image starts on this schema as is. A binary before 3.3.1 reads the
+  dropped column, and 3.3.1–3.3.2 run the `afterMigrate` callback on every start, which reads and updates
+  it. Re-create the column before starting such an image (V16 stays recorded as applied):
+
+  ```sql
+  ALTER TABLE components ADD COLUMN jira_hotfix_version_format VARCHAR(255);
+  ```
+
+  Before rolling forward again, run the pre-deploy query above; a non-zero count means a value written
+  during the rollback is still in the column (3.3.1–3.3.2 move it onto BASE only at their next start), so
+  restart the old image once. Then drop the column by hand; Flyway does not run V16 a second time.
 
 ## Report: range overrides equal to BASE
 
@@ -263,7 +279,9 @@ WHERE o.row_type = 'SCALAR_OVERRIDE'
 ORDER BY c.component_key, o.overridden_attribute, o.version_range;
 ```
 
-An attribute added to `SCALAR_ATTRIBUTE_PATHS` (`ConfigurationRowAccessors.kt`) needs a row in `attr`.
+An attribute added to `SCALAR_ATTRIBUTE_PATHS` (`ConfigurationRowAccessors.kt`) needs a row in `attr`. A
+misspelled column name gives no error: it reads NULL on both sides, so every override of that attribute
+shows as equal to BASE.
 
 ## Source references
 
