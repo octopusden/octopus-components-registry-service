@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Assertions.fail
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Tag
@@ -38,12 +39,13 @@ import java.util.UUID
 /**
  * SYS-117 — write→read consistency of the v4 editor.
  *
- * Each scenario writes through the v4 HTTP API, then reads each applicable surface over HTTP, every
- * call in its own request and transaction. A cell is `scenario × reader`. A failing cell must be
- * listed in `editor-resolver-known-gaps.txt`; a listed cell that passes fails the test.
+ * Each scenario writes through the v4 HTTP API, then reads over HTTP, every call in its own request and
+ * transaction. A cell is `scenario/step × reader`; a failing cell must be listed in
+ * `editor-resolver-known-gaps.txt`, and a listed cell that passes fails the test.
  *
- * Scenarios use their own fixture component, so their order does not matter. The git-routed control
- * is created by the scenario itself and never written to by any other scenario.
+ * Each scenario writes only its own component: the imported fixtures TESTONE, SUB and versions-api, or a
+ * component the scenario creates. The Git-routed control is only read. The null-clear override is inserted
+ * directly, because v4 cannot create a null-clearing row; the Groovy import is its only producer.
  */
 @AutoConfigureMockMvc
 @SpringBootTest(
@@ -82,7 +84,7 @@ class EditorResolverConsistencyTest {
     @BeforeAll
     fun importFixtures() {
         mvc.perform(post("/rest/api/4/admin/migrate-defaults").with(adminJwt())).andExpect(status().isOk)
-        for (name in listOf(TESTONE, PER_RANGE, CLEARED, NULL_CLEAR)) {
+        for (name in listOf(TESTONE, CLEARED, NULL_CLEAR)) {
             mvc.perform(post("/rest/api/4/admin/migrate-component/$name").with(adminJwt())).andExpect(status().isOk)
             sourceRegistry.setComponentSource(name, "db")
         }
@@ -93,22 +95,30 @@ class EditorResolverConsistencyTest {
     // ------------------------------------------------------------------------------------------
 
     /**
-     * Runs one cell. A divergence is allowed only when the cell is listed as a known gap; a listed cell
-     * that passes is itself a failure, so the list cannot go stale.
+     * Runs one cell, named `scenario/step`, that reads [reader]. An [AssertionError] is a divergence, allowed
+     * only when the cell is listed as a known gap; a listed cell that passes is itself a failure. Any other
+     * exception is a crash and fails the test.
      */
     private fun cell(
         scenario: String,
+        step: String,
         reader: Reader,
         check: () -> Unit,
     ) {
-        val divergence = runCatching(check).exceptionOrNull()
-        val listed = EditorResolverKnownGaps.isListed(scenario, reader)
+        val name = "$scenario/$step"
+        val divergence: AssertionError? =
+            try {
+                check()
+                null
+            } catch (e: AssertionError) {
+                e
+            }
+        val listed = EditorResolverKnownGaps.isListed(name, reader)
         when {
             divergence != null && !listed ->
-                throw AssertionError("$scenario × $reader diverges and is not a listed known gap: ${divergence.message}", divergence)
+                throw AssertionError("$name × $reader diverges and is not a listed known gap: ${divergence.message}", divergence)
             divergence == null && listed ->
-                org.junit.jupiter.api.Assertions
-                    .fail<Unit>("$scenario × $reader passes but is listed; remove it from the known-gaps file")
+                fail<Unit>("$name × $reader passes but is listed; remove it from the known-gaps file")
         }
     }
 
@@ -153,6 +163,9 @@ class EditorResolverConsistencyTest {
             .first { it["rowType"].asText() == "BASE" }["jira"]["hotfixVersionFormat"]
             .takeUnless { it == null || it.isNull }
             ?.asText()
+
+    /** Ids of the rows in the v4 detail's `configurations`. */
+    private fun v4RowIds(name: String): Set<String> = v4Component(name)["configurations"].map { it["id"].asText() }.toSet()
 
     private fun fieldOverrides(name: String): List<JsonNode> {
         val body =
@@ -205,7 +218,7 @@ class EditorResolverConsistencyTest {
             .response.contentAsString
     }
 
-    /** Inserts an import-shaped SCALAR_OVERRIDE row with every typed column null (a null-clear). */
+    /** Inserts an import-shape SCALAR_OVERRIDE row with every typed column null (a null-clear). */
     private fun insertNullClearHotfixOverride(
         name: String,
         range: String,
@@ -220,6 +233,24 @@ class EditorResolverConsistencyTest {
             )
         return requireNotNull(configurationRepository.save(row).id)
     }
+
+    /** POST a non-null hotfix override through v4; returns its id. */
+    private fun addHotfixOverride(
+        name: String,
+        range: String,
+        value: String,
+    ): String =
+        json(
+            mvc
+                .perform(
+                    post("/rest/api/4/components/${v4Component(name)["id"].asText()}/field-overrides")
+                        .with(adminJwt())
+                        .contentType(APPLICATION_JSON)
+                        .content("""{"overriddenAttribute":"$HOTFIX_PATH","versionRange":"$range","value":"$value"}"""),
+                ).andExpect(status().isCreated)
+                .andReturn()
+                .response.contentAsString,
+        )["id"].asText()
 
     private fun deleteOverride(
         name: String,
@@ -268,27 +299,31 @@ class EditorResolverConsistencyTest {
 
         setBaseHotfix(TESTONE, "\"$after\"")
 
-        cell(scenario, Reader.V4_DETAIL) { assertEquals(after, v4BaseHotfix(TESTONE)) }
-        cell(scenario, Reader.V2_JIRA_COMPONENT) { assertEquals(after, v2JiraHotfix(TESTONE, "1.0.0")) }
-        cell(scenario, Reader.V2_DETAILED_VERSION) { assertEquals("1.0.0-0", v2HotfixVersion(TESTONE, "1.0.0")) }
-        cell(scenario, Reader.AS_CODE_FULL) { assertTrue(asCode(TESTONE, null).contains("'$after'"), "FULL as-code") }
-        cell(scenario, Reader.AS_CODE_RESOLVED) { assertTrue(asCode(TESTONE, "1.0.0").contains("'$after'"), "resolved as-code") }
+        cell(scenario, "edit", Reader.V4_DETAIL) { assertEquals(after, v4BaseHotfix(TESTONE)) }
+        cell(scenario, "edit", Reader.V2_JIRA_COMPONENT) { assertEquals(after, v2JiraHotfix(TESTONE, "1.0.0")) }
+        cell(scenario, "edit", Reader.V2_DETAILED_VERSION) { assertEquals("1.0.0-0", v2HotfixVersion(TESTONE, "1.0.0")) }
+        cell(scenario, "edit", Reader.AS_CODE_FULL) { assertTrue(asCode(TESTONE, null).contains("'$after'"), "FULL as-code") }
+        cell(scenario, "edit", Reader.AS_CODE_RESOLVED) { assertTrue(asCode(TESTONE, "1.0.0").contains("'$after'"), "resolved as-code") }
     }
 
     @Test
-    @DisplayName("SYS-117: BASE hotfix format set, blank clear and null no-op each read back")
+    @DisplayName("SYS-117: BASE hotfix format set, null no-op and blank clear each read back")
     fun `SYS-117 BASE set, blank clear and null no-op read back`() {
         val scenario = "base-set-blank-null"
         val format = "\$major.\$minor.\$service-\$fix"
 
         setBaseHotfix(CLEARED, "\"$format\"")
         setBaseHotfix(CLEARED, "null")
-        cell(scenario, Reader.V4_DETAIL) { assertEquals(format, v4BaseHotfix(CLEARED), "null leaves the format") }
-        cell(scenario, Reader.V2_JIRA_COMPONENT) { assertEquals(format, v2JiraHotfix(CLEARED, "1.0.0"), "null leaves the format") }
+        cell(scenario, "null-keeps-format", Reader.V4_DETAIL) { assertEquals(format, v4BaseHotfix(CLEARED), "null leaves the format") }
+        cell(scenario, "null-keeps-format", Reader.V2_JIRA_COMPONENT) {
+            assertEquals(format, v2JiraHotfix(CLEARED, "1.0.0"), "null leaves the format")
+        }
 
         setBaseHotfix(CLEARED, "\"  \"")
-        cell(scenario, Reader.V4_DETAIL) { assertEquals(null, v4BaseHotfix(CLEARED), "whitespace clears BASE") }
-        cell(scenario, Reader.V2_JIRA_COMPONENT) { assertEquals("", v2JiraHotfix(CLEARED, "1.0.0"), "cleared BASE emits no format") }
+        cell(scenario, "blank-clears", Reader.V4_DETAIL) { assertEquals(null, v4BaseHotfix(CLEARED), "whitespace clears BASE") }
+        cell(scenario, "blank-clears", Reader.V2_JIRA_COMPONENT) {
+            assertEquals("", v2JiraHotfix(CLEARED, "1.0.0"), "cleared BASE emits no format")
+        }
     }
 
     @Test
@@ -297,71 +332,61 @@ class EditorResolverConsistencyTest {
         val scenario = "null-clear-override"
         val range = "[3.0,4.0)"
         val baseFormat = "\$major.\$minor.\$service.\$fix"
-        val overrideId = insertNullClearHotfixOverride(NULL_CLEAR, range)
-        val overrideRow = { fieldOverrides(NULL_CLEAR).firstOrNull { it["id"].asText() == overrideId.toString() } }
-
+        val overrideId = insertNullClearHotfixOverride(NULL_CLEAR, range).toString()
+        val overrideIds = fieldOverrides(NULL_CLEAR).map { it["id"].asText() }
+        assertEquals(listOf(overrideId), overrideIds, "precondition: the null-clear row is the only override")
         assertEquals("", v2JiraHotfix(NULL_CLEAR, "3.5.0"), "precondition: the null-clear clears inside its range")
 
-        patchComponent(NULL_CLEAR, """"displayName":"sys-117 unrelated edit ${UUID.randomUUID()}"""")
+        // The Portal re-sends the whole desired override set, the null-clear row echoed with value null.
+        patchComponent(
+            NULL_CLEAR,
+            """"displayName":"sys-117 unrelated edit ${UUID.randomUUID()}","fieldOverrides":[""" +
+                """{"id":"$overrideId","overriddenAttribute":"$HOTFIX_PATH","versionRange":"$range","value":null}]""",
+        )
 
-        cell(scenario, Reader.V4_DETAIL) {
-            assertTrue(overrideRow() != null, "the null-clear row survives an unrelated edit")
+        cell(scenario, "unrelated-edit", Reader.V4_DETAIL) {
+            assertTrue(overrideId in v4RowIds(NULL_CLEAR), "the null-clear row survives an unrelated edit")
         }
-        cell(scenario, Reader.V2_JIRA_COMPONENT) {
+        cell(scenario, "unrelated-edit", Reader.V2_JIRA_COMPONENT) {
             assertEquals("", v2JiraHotfix(NULL_CLEAR, "3.5.0"), "inside the range after the unrelated edit")
             assertEquals(baseFormat, v2JiraHotfix(NULL_CLEAR, "2.0.0"), "outside the range the BASE format applies")
         }
 
-        deleteOverride(NULL_CLEAR, overrideId)
+        deleteOverride(NULL_CLEAR, UUID.fromString(overrideId))
 
-        cell(scenario, Reader.V4_DETAIL) {
-            assertEquals(null, overrideRow(), "the deleted override is gone")
+        cell(scenario, "deleted", Reader.V4_DETAIL) {
+            assertFalse(overrideId in v4RowIds(NULL_CLEAR), "the deleted override is gone")
         }
-        cell(scenario, Reader.V2_JIRA_COMPONENT) {
+        cell(scenario, "deleted", Reader.V2_JIRA_COMPONENT) {
             assertEquals(baseFormat, v2JiraHotfix(NULL_CLEAR, "3.5.0"), "BASE applies once the override is deleted")
         }
     }
 
     @Test
-    @DisplayName("SYS-117: versions inside, outside, on the boundary of and in a gap between hotfix override ranges")
+    @DisplayName("SYS-117: versions outside, inside, on the boundary of and in a gap between hotfix override ranges")
     fun `SYS-117 override ranges resolve inside, on the boundary, outside and in a gap`() {
         val scenario = "range-boundaries"
         val base = "\$major.\$minor.\$service-\$fix-\$build"
         val override = "\$major.\$minor.\$service-\$fix"
         val second = "\$major.\$minor.\$service"
-        // PER_RANGE: BASE is `base`; the imported override is `override` on [1.0,2.0).
-        // A second null-free override on [3.0,4.0) leaves a gap at [2.0,3.0).
-        val secondOverrideId =
-            requireNotNull(
-                configurationRepository
-                    .save(
-                        ComponentConfigurationEntity(
-                            component = requireNotNull(componentRepository.findByComponentKey(PER_RANGE)),
-                            versionRange = "[3.0,4.0)",
-                            overriddenAttribute = HOTFIX_PATH,
-                            rowType = "SCALAR_OVERRIDE",
-                            jiraHotfixVersionFormat = second,
-                        ),
-                    ).id,
+        val name = createWithHotfixFormat("\"$base\"")
+        addHotfixOverride(name, "[1.0,2.0)", override)
+        addHotfixOverride(name, "[3.0,4.0)", second)
+        val expected =
+            linkedMapOf(
+                "0.9.0" to base, // outside, below the first range
+                "1.0.0" to override, // lower boundary, inclusive
+                "1.9.9" to override, // inside
+                "2.0.0" to base, // upper boundary, exclusive
+                "2.5.0" to base, // gap
+                "3.0.0" to second, // lower boundary of the second range
+                "3.9.9" to second, // inside the second range
+                "4.0.0" to base, // upper boundary of the second range
             )
-        try {
-            val expected =
-                linkedMapOf(
-                    "1.0.0" to override, // lower boundary, inclusive
-                    "1.9.9" to override, // inside
-                    "2.0.0" to base, // upper boundary, exclusive
-                    "2.5.0" to base, // gap
-                    "3.0.0" to second, // lower boundary of the second range
-                    "3.9.9" to second, // inside the second range
-                    "4.0.0" to base, // upper boundary of the second range
-                )
-            cell(scenario, Reader.V2_JIRA_COMPONENT) {
-                for ((version, format) in expected) {
-                    assertEquals(format, v2JiraHotfix(PER_RANGE, version), "hotfix format at $version")
-                }
+        cell(scenario, "versions", Reader.V2_JIRA_COMPONENT) {
+            for ((version, format) in expected) {
+                assertEquals(format, v2JiraHotfix(name, version), "hotfix format at $version")
             }
-        } finally {
-            deleteOverride(PER_RANGE, secondOverrideId)
         }
     }
 
@@ -374,14 +399,13 @@ class EditorResolverConsistencyTest {
         val before = versions.associateWith { v2JiraHotfix(CONTROL, it) to v2HotfixVersion(CONTROL, it) }
 
         createWithHotfixFormat("\"\$major.\$minor.\$service-\$fix\"")
-        setBaseHotfix(TESTONE, "\"\$major.\$minor.\$service.\$fix\"")
 
-        cell(scenario, Reader.V2_JIRA_COMPONENT) {
+        cell(scenario, "named-reads", Reader.V2_JIRA_COMPONENT) {
             for (version in versions) {
                 assertEquals(before[version]!!.first, v2JiraHotfix(CONTROL, version), "control format at $version")
             }
         }
-        cell(scenario, Reader.V2_DETAILED_VERSION) {
+        cell(scenario, "named-reads", Reader.V2_DETAILED_VERSION) {
             for (version in versions) {
                 assertEquals(before[version]!!.second, v2HotfixVersion(CONTROL, version), "control hotfixVersion at $version")
             }
@@ -390,7 +414,6 @@ class EditorResolverConsistencyTest {
 
     companion object {
         private const val TESTONE = "TESTONE"
-        private const val PER_RANGE = "TEST_PER_RANGE_HOTFIX_FORMAT"
         private const val CLEARED = "SUB"
         private const val NULL_CLEAR = "versions-api"
         private const val CONTROL = "SUB_WITH_SIMPLE_VERSION_FORMAT"
