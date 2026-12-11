@@ -215,6 +215,45 @@ format onto the BASE configuration row and adds the `afterMigrate` callback.
 release moves any value the previous binary wrote onto BASE. A later release drops the column and
 the callback.
 
+## Report: range overrides equal to BASE
+
+Read-only. Lists SCALAR_OVERRIDE rows whose value equals the component's BASE value for the same
+attribute; a null override on a null BASE counts as equal. Such a row changes nothing today, but it
+pins the range against the next BASE edit. Equality identifies candidates, not intent: a row may be a
+deliberate pin, so confirm with the component owner before deleting it through v4.
+
+```sql
+WITH attr(path, col) AS (VALUES
+  ('build.buildSystem', 'build_system'), ('build.javaVersion', 'java_version'),
+  ('build.mavenVersion', 'maven_version'), ('build.gradleVersion', 'gradle_version'),
+  ('build.buildFilePath', 'build_file_path'), ('build.deprecated', 'deprecated'),
+  ('build.requiredProject', 'required_project'), ('build.projectVersion', 'project_version'),
+  ('build.systemProperties', 'system_properties'), ('build.buildTasks', 'build_tasks'),
+  ('escrow.providedDependencies', 'escrow_provided_dependencies'), ('escrow.reusable', 'escrow_reusable'),
+  ('escrow.generation', 'escrow_generation'), ('escrow.diskSpace', 'escrow_disk_space'),
+  ('escrow.additionalSources', 'escrow_additional_sources'),
+  ('escrow.gradleIncludeConfigurations', 'escrow_gradle_include_configurations'),
+  ('escrow.gradleExcludeConfigurations', 'escrow_gradle_exclude_configurations'),
+  ('escrow.gradleIncludeTestConfigurations', 'escrow_gradle_include_test_configurations'),
+  ('escrow.buildTask', 'escrow_build_task'), ('jira.projectKey', 'jira_project_key'),
+  ('jira.technical', 'jira_technical'), ('jira.minorVersionFormat', 'jira_minor_version_format'),
+  ('jira.releaseVersionFormat', 'jira_release_version_format'),
+  ('jira.buildVersionFormat', 'jira_build_version_format'),
+  ('jira.lineVersionFormat', 'jira_line_version_format'), ('jira.versionPrefix', 'jira_version_prefix'),
+  ('jira.versionFormat', 'jira_version_format'), ('jira.hotfixVersionFormat', 'jira_hotfix_version_format'))
+SELECT c.component_key, o.version_range, o.overridden_attribute,
+       to_jsonb(o) -> a.col AS override_value
+FROM component_configurations o
+JOIN attr a ON a.path = o.overridden_attribute
+JOIN components c ON c.id = o.component_id
+JOIN component_configurations b ON b.component_id = o.component_id AND b.row_type = 'BASE'
+WHERE o.row_type = 'SCALAR_OVERRIDE'
+  AND (to_jsonb(o) -> a.col) IS NOT DISTINCT FROM (to_jsonb(b) -> a.col)
+ORDER BY c.component_key, o.overridden_attribute, o.version_range;
+```
+
+An attribute added to `SCALAR_ATTRIBUTE_PATHS` (`ConfigurationRowAccessors.kt`) needs a row in `attr`.
+
 ## Source references
 
 - Admin endpoints: `AdminControllerV4` (`migrate`, `migrate/job`, `migrate-history`,
