@@ -34,7 +34,7 @@
 
 ## 3. Drop the column (a later release)
 
-- [ ] 3.1 Once rollback to the pre-change binary is no longer an option: `V16__drop_component_hotfix_version_format.sql`, a plain `DROP COLUMN`, and remove the `afterMigrate` callback.
+- [x] 3.1 Once rollback to the pre-change binary is no longer an option: `V16__drop_component_hotfix_version_format.sql`, a plain `DROP COLUMN`, and remove the `afterMigrate` callback.
 
 ## 4. Write→read consistency guard
 

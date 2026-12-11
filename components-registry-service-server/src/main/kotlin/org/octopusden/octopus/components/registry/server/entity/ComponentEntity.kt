@@ -153,7 +153,7 @@ class ComponentEntity(
     @Column(name = "jira_display_name")
     var jiraDisplayName: String? = null,
     // SYS-116: the hotfix version format lives on the BASE configuration row; the
-    // components.jira_hotfix_version_format column is unmapped (kept only for rollback).
+    // No components.jira_hotfix_version_format column: the value is on the BASE row.
     @Column(name = "vcs_external_registry", columnDefinition = "TEXT")
     var vcsExternalRegistry: String? = null,
     // Dedicated replacement for the legacy `externalRegistry = "NOT_AVAILABLE"` sentinel

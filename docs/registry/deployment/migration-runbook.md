@@ -211,9 +211,20 @@ format onto the BASE configuration row and adds the `afterMigrate` callback.
                  WHERE b.component_id = c.id AND b.row_type = 'BASE');
    ```
 
-**Rollback** to the previous image stays possible: the column is kept, and the next start of this
-release moves any value the previous binary wrote onto BASE. A later release drops the column and
-the callback.
+**Rollback:** until V16 has run, a pre-3.3.0 binary can still run against this schema: the column is kept,
+and the callback of this release moves any value it wrote onto BASE at the next start. Rollback to a
+binary before 3.3.0 is **not supported after V16**, because V16 drops the column that binary reads (see
+[V16](#v16-drop-the-component-hotfix-version-format-column)).
+
+## V16: drop the component hotfix version format column
+
+`V16__drop_component_hotfix_version_format.sql` drops `components.jira_hotfix_version_format`, which V15
+left unmapped. The value lives on the BASE configuration row
+(`component_configurations.jira_hotfix_version_format`), which this migration does not touch. The release
+also removes the V15 `afterMigrate` callback.
+
+- **Before deploy:** run the V15 post-deploy query and confirm it returns `0`. No other pre-query is needed.
+- **Deploy:** follow the stop-the-old-pod-first procedure in [V15, step 2](#v15-hotfix-version-format-on-base-sys-116).
 
 ## Report: range overrides equal to BASE
 
