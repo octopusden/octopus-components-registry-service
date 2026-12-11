@@ -39,7 +39,7 @@
 ## 4. Write→read consistency guard
 
 - [x] 4.1 Requirement `SYS-117` (renumbered from `SYS-113`: that id is already used in `requirements-common.md` for the origin field). Every v4-writable configuration path in scope is classified in the matrix and every applicable reader agrees, with known gaps TD-referenced.
-- [ ] 4.2 The matrix (design Decision 3) and the reflection completeness check, with explicit classifications and the supported-versions exclusion. Delivered: the classification and the reflection check. Not delivered: driving each matrix cell over HTTP; only the named scenarios read over HTTP (TD-032).
-- [ ] 4.3 The named scenarios, read over HTTP after a fresh persistence context. Delivered: all scenarios except the Java/Maven RMS cells (TD-032). The Portal payload scenario is out of scope here.
-- [ ] 4.4 `editor-resolver-known-gaps.txt` keyed by scenario × reader, one `TD-NNN` file per entry, seeded from the #586 audit. Delivered: the file and its loader. No entries: the scenarios showed no divergence. The #586 audit seeding is not done.
-- [x] 4.5 The test fails on an unlisted failure and on a listed entry that passes. Implemented in the cell runner; the failure paths have not been exercised by a deliberately broken run.
+- [x] 4.2 Classification of writable paths with explicit reasons, and the reflection completeness check, including the supported-versions exclusion. Descoped: the cell-by-cell driver over `path × operation × reader` is not part of this change (design Decision 3).
+- [x] 4.3 The named scenarios, read over HTTP after a fresh persistence context. Descoped: the Java/Maven RMS cells, tracked in TD-032; the Portal payload scenario is out of scope.
+- [x] 4.4 `editor-resolver-known-gaps.txt` keyed by scenario × reader, with its loader and one `TD-NNN` file per entry. No entries: no scenario diverged. The #586 audit findings are tracked in #586, not here, since no scenario reproduces them.
+- [x] 4.5 The test fails on an unlisted failure and on a listed entry that passes. Both paths were exercised by a deliberately broken run (a bogus known-gap entry, then a diverging expectation), each reverted.

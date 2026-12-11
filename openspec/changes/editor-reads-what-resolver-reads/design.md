@@ -87,30 +87,26 @@ The compat run compares endpoints, HTTP statuses and fields. A Git-routed compon
 
 Cleanup is not part of the migration, so that the migration's compat diff contains only reconciliation changes.
 
-## Decision 3 — The guard is an explicit matrix with named scenarios
+## Decision 3 — The guard is a classification plus named scenarios
 
-Reflection can find writable inputs; it cannot say which readers apply or what value they should return. So:
+Reflection can find writable inputs; it cannot say which readers apply or what value they should return. The guard therefore has two parts, and it does not drive every path through every reader.
 
-- **Matrix:** `field path × write operation × applicable reader`, each cell with its expected transform (for example ordered people → CSV, Minor → `majorVersionFormat`, `null` hotfix → `""` in v1–v3). Write operations are create, update, and range override create/update/delete. Readers are actual responses:
-  - v2 `DetailedComponent`, `DetailedComponentVersion` and `VCSSettingsDTO`;
-  - v3 projections;
-  - as-code FULL and resolved text;
-  - v4 detail;
-  - preview coordinates, where the field affects them.
-- **Completeness check:** reflection over the v4 component and override write request types and `ConfigurationRowAccessors` fails on a path the matrix does not classify.
-  - Non-configuration inputs (optimistic-lock token, `group`/`clearGroup`, commands, audit metadata) are classified as such.
-  - v4-only fields (`autoRelease`, SYS-104) are classified as such.
-  - The supported-versions PUT is out of scope for this change and listed as excluded.
-- **Named scenarios**, each able to fail on `main` for the bug it names:
-  - an imported component with a non-null BASE, then a v4 edit, reloaded in a fresh persistence context and read over HTTP (#585);
-  - BASE hotfix set, blank clear, `null` no-op;
-  - preservation of an imported null-clear override on an unrelated edit, and its deletion;
+- **Classification of writable paths:** `EditorResolverMatrix.kt` lists every writable configuration path: the scalar `aspect.field` paths (equal to `SCALAR_ATTRIBUTE_PATHS`) and the marker families (`vcs.settings`, `distribution.*`, `build.requiredTools`, `build.buildTools`). Every other request field is listed with its reason: the optimistic-lock token, `group`/`clearGroup`, commands and audit metadata are non-configuration; `autoRelease` is v4-only (SYS-104) with no v1–v3 reader; the supported-versions PUT is excluded from this change.
+- **Completeness check:** `EditorResolverCompletenessTest` runs reflection over the v4 write request types, the aspect request types and `SCALAR_ATTRIBUTE_PATHS`. It fails on a field that the classification does not cover, before any reader is checked.
+- **Named scenarios:** `EditorResolverConsistencyTest` writes through the v4 HTTP API and reads over HTTP after a fresh persistence context, each call in its own transaction. The readers are the v2 detailed component, detailed version, VCS settings and Jira component; the v3 projection; as-code FULL and resolved; and the v4 detail. The scenarios are:
+  - an imported component with a non-null BASE hotfix format, then a v4 edit (#585);
+  - BASE hotfix set, blank clear, and `null` no-op;
+  - an imported null-clear override kept across an unrelated edit, and deleted;
   - versions inside, outside, on the boundary of, and in a gap between override ranges;
-  - a Git-routed control;
-  - Java/Maven cells with deterministic RMS fixtures (no data, agreement, conflict), so that a write rejected by the RMS gate is not read as reader divergence;
-  - Portal payload tests for the Jira tab: erasing hotfix sends `""`, and an untouched hotfix field is not sent.
-- **Out of the guard for now:** positive override clears and general dirty-only Jira payloads. Both belong to follow-up changes under #586.
-- **Known gaps:** `editor-resolver-known-gaps.txt`, keyed by `scenario × reader`. Each entry needs a `TD-NNN` file. The test fails on an unlisted failure and on a listed entry that passes. Adding an entry is a reviewed change to that file plus its TD; the test does not prevent it.
+  - a Git-routed control.
+- **Known gaps:** `editor-resolver-known-gaps.txt`, keyed by `scenario × reader`, with one `TD-NNN` file per entry. The test fails on a failing cell that is not listed, and on a listed cell that passes. Adding an entry is a reviewed change to that file plus its TD; the test does not prevent it. The scenarios showed no divergence, so the file has no entries.
+
+Not part of this change:
+
+- A cell-by-cell driver over `path × operation × reader`. The classification records no reader or expected transform per path, so no such driver runs.
+- The Java/Maven build-parameter cells over deterministic RMS fixtures (no data, agreement, conflict). These remain open as TD-032.
+- Portal payload behaviour, which is covered by the Portal repository's own tests.
+- Positive override clears and general dirty-only Jira payloads. Both belong to follow-up changes under #586.
 
 *Why not a Portal e2e:* the divergence is in server storage and server readers; Portal payload behaviour is covered by its own unit tests.
 

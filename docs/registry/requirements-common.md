@@ -108,7 +108,7 @@
 | SYS-113 | The v4 component detail returns `origin`: `{type: PROFILE, id, version: null}`, `{type: COMPONENT_TEMPLATE, id, version}`, or `null` when there is none; v1, v2 and v3 responses do not change                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | High | integration-test | ✅ Tested |
 | SYS-114 | No request sets or changes the origin: an `origin` in a create or update body is ignored, and an update keeps the stored origin                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | High | integration-test | ✅ Tested |
 | SYS-115 | Component templates: a `crs-list` parameter may set `options` (the values of its list it allows) and, for `labels` only, `max-selection`. Options of `build-systems` and `escrow-generation` are checked on load; a blank or repeated option, a default outside the options and a default over `max-selection` fail the template. `labels` options are checked by every dry run, a missing one being a template problem. A dry run or create rejects a value outside the options (P6) and more than `max-selection` values (P9). Describe returns the options as `values`, in configured order, and `maxSelection` | High | unit + integration-test | ✅ Tested |
-| SYS-117 | Write→read consistency of the v4 editor: a value written through v4 is returned by the applicable readers (v2 detail, detailed version and VCS settings, v3, as-code, v4 detail), read over HTTP after a fresh persistence context. Every writable configuration path is classified in the matrix, and the write request types are checked by reflection for unclassified fields. Divergences are listed in `editor-resolver-known-gaps.txt` with a TD entry | High | unit + integration-test | ✅ Tested |
+| SYS-117 | Write→read consistency of the v4 editor: a value written through v4 is returned by the applicable readers (v2 detail, detailed version and VCS settings, v3, as-code, v4 detail), read over HTTP after a fresh persistence context. Every writable configuration path is classified, and the write request types are checked by reflection for unclassified fields. The named scenarios are read over HTTP; divergences are listed in `editor-resolver-known-gaps.txt` with a TD entry | High | unit + integration-test | ✅ Tested |
 
 ---
 
@@ -4261,16 +4261,16 @@ divergence; a guard is needed so that the next one fails a test instead of reach
 
 **Description:**
 - Every writable configuration path (`aspect.field` of `component_configurations`, and the marker
-  families) is classified in a matrix with the readers that apply to it and the expected transform.
+  families) is classified. Non-configuration inputs, the v4-only `autoRelease` field and the
+  supported-versions PUT are classified with their reasons.
 - Reflection over the v4 component, configuration and override write request types, the aspect
-  request types and `SCALAR_ATTRIBUTE_PATHS` fails on any field the matrix does not classify.
-  Non-configuration inputs, the v4-only `autoRelease` field and the supported-versions PUT are
-  classified explicitly.
+  request types and `SCALAR_ATTRIBUTE_PATHS` fails on any field the classification does not cover.
 - The named scenarios write through the v4 HTTP API and read each applicable surface over HTTP,
   each call in its own transaction. A failing `scenario × reader` cell must be listed in
   `editor-resolver-known-gaps.txt` with a TD entry; a listed cell that passes fails the test.
-- Out of scope for this requirement: Java/Maven build-parameter cells over RMS fixtures, and the
-  Portal payload behaviour (covered in the Portal repository). Both are tracked in TD-032.
+- Out of scope for this requirement: a cell-by-cell driver over `path × operation × reader`,
+  Java/Maven build-parameter cells over RMS fixtures, and the Portal payload behaviour (covered in
+  the Portal repository). The driver and the RMS cells are tracked in TD-032.
 
 **Acceptance criteria:**
 1. A field added to a v4 write request type, or a scalar added to `SCALAR_ATTRIBUTE_PATHS`, without
@@ -4287,7 +4287,7 @@ divergence; a guard is needed so that the next one fails a test instead of reach
 **Test method:** `EditorResolverCompletenessTest` —
 `` `SYS-117 every field of a v4 write request type is classified` `` (1),
 `` `SYS-117 every aspect request field is a classified configuration path` `` (1),
-`` `SYS-117 scalar attribute paths and matrix scalar paths are the same set` `` (1),
+`` `SYS-117 scalar attribute paths and classified scalar paths are the same set` `` (1),
 `` `SYS-117 marker child fields map to classified marker paths` `` (1),
 `` `SYS-117 classifications do not overlap` `` (1),
 `` `SYS-117 every known gap references an existing TD entry` `` (6);

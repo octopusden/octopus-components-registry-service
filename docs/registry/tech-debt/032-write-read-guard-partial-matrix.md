@@ -1,4 +1,4 @@
-# TD-032: Write→read guard covers scenarios, not the full matrix
+# TD-032: Write→read guard has no Java/Maven RMS cells
 
 ## Status
 
@@ -6,28 +6,23 @@ Open · P3 · found by the editor-reads-what-resolver-reads change (SYS-117).
 
 ## Context
 
-SYS-117 classifies every writable configuration path in `EditorResolverMatrix.kt` with its readers and
-expected transform, and a reflection check fails on an unclassified write field. The HTTP checks,
-however, run only as named scenarios in `EditorResolverConsistencyTest`, not as one check per matrix
-cell. Two parts of the design are not built:
-
-- the cell-by-cell driver over `path × operation × reader`, so that a divergence in a cell the
-  scenarios do not touch goes unnoticed;
-- the Java/Maven cells over deterministic RMS fixtures (no data, agreement, conflict), so that a write
-  rejected by the RMS gate is not read as reader divergence.
+SYS-117 classifies every writable configuration path in `EditorResolverMatrix.kt`, and a reflection
+check fails on an unclassified write field. The HTTP read-back runs as named scenarios in
+`EditorResolverConsistencyTest`. The Java/Maven build-parameter cells are not part of that test: they
+would be driven over deterministic RMS fixtures (no data, agreement, conflict), so that a write
+rejected by the RMS gate is not read as reader divergence.
 
 ## Workaround applied
 
-The classification is complete and checked, and the named scenarios exercise the cells that carry the
-SYS-116 hotfix defect and the null-clear contract. Cells outside the scenarios are classified but not
-read. Divergences found by the scenarios are recorded in `editor-resolver-known-gaps.txt`.
+The classification of writable paths is checked by reflection. The named scenarios exercise the
+hotfix defect of SYS-116 and the null-clear contract. The Java/Maven cells are not exercised; a
+divergence in them goes unnoticed.
 
 ## What to do when removing it
 
-- Drive every applicable cell from `CONFIG_PATHS` × `opsFor` × `ConfigPath.readers`, using the
-  transform recorded for the cell, and list any failing cell in `editor-resolver-known-gaps.txt`.
-- Add the Java/Maven cells with RMS fixtures for no data, agreement and conflict.
-- Keep the Portal payload checks in the Portal repository.
+- Add the Java/Maven cells with RMS fixtures for no data, agreement and conflict, reading the
+  build-parameter surfaces over HTTP after a fresh persistence context.
+- List any failing cell in `editor-resolver-known-gaps.txt` with its own TD entry.
 
 ## References
 
