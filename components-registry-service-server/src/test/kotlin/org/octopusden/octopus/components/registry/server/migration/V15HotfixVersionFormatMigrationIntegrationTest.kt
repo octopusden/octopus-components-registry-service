@@ -22,12 +22,13 @@ import java.sql.DriverManager
 @Timeout(120)
 @Tag("integration")
 class V15HotfixVersionFormatMigrationIntegrationTest {
-    private fun PostgreSQLContainer<*>.flyway(target: String) =
+    /** Migrates to [version], or to the latest migration when [version] is null. */
+    private fun PostgreSQLContainer<*>.flyway(version: String? = null) =
         Flyway
             .configure()
             .dataSource(jdbcUrl, username, password)
             .locations("classpath:db/migration")
-            .target(target)
+            .apply { if (version != null) target(version) }
             .load()
 
     private fun Connection.exec(sql: String) = createStatement().use { it.execute(sql) }
@@ -157,48 +158,6 @@ class V15HotfixVersionFormatMigrationIntegrationTest {
     }
 
     @Test
-    @DisplayName("SYS-116: after a rollback, the next start moves the format the previous binary wrote onto BASE")
-    fun `SYS-116 the next start moves a format written during a rollback onto BASE`() {
-        PostgreSQLContainer("postgres:16-alpine").use { postgres ->
-            postgres.start()
-            postgres.flyway("14").migrate()
-            DriverManager.getConnection(postgres.jdbcUrl, postgres.username, postgres.password).use { conn ->
-                conn.component("cleared-then-edited", null)
-                conn.base("cleared-then-edited", null)
-                conn.component("edited-over-base", null)
-                conn.base("edited-over-base", "NEW_BINARY")
-                conn.component("blank-over-base", null)
-                conn.base("blank-over-base", "KEPT")
-                conn.component("blank-no-base", null)
-                postgres.flyway("15").migrate()
-
-                // While rolled back, the previous binary writes only the component column; its PATCH writes "" verbatim.
-                conn.exec(
-                    "UPDATE components SET jira_hotfix_version_format = 'OLD_BINARY' " +
-                        "WHERE component_key IN ('cleared-then-edited', 'edited-over-base')",
-                )
-                conn.exec(
-                    "UPDATE components SET jira_hotfix_version_format = '' " +
-                        "WHERE component_key IN ('blank-over-base', 'blank-no-base')",
-                )
-
-                // Back on the new binary: no pending migration, but Flyway still runs its callbacks.
-                postgres.flyway("15").migrate()
-
-                assertEquals(
-                    mapOf(
-                        "cleared-then-edited" to ("OLD_BINARY" to null),
-                        "edited-over-base" to ("OLD_BINARY" to null),
-                        "blank-over-base" to ("KEPT" to null),
-                        "blank-no-base" to (null to null),
-                    ),
-                    conn.state(),
-                )
-            }
-        }
-    }
-
-    @Test
     @DisplayName("SYS-116: V15 fails and names a component with a hotfix version format but no BASE row")
     fun `SYS-116 V15 fails on a component with a hotfix version format but no BASE row`() {
         PostgreSQLContainer("postgres:16-alpine").use { postgres ->
@@ -216,6 +175,34 @@ class V15HotfixVersionFormatMigrationIntegrationTest {
     }
 
     @Test
+    @DisplayName("SYS-116: after V16 the component hotfix version format column is gone and the BASE column stays")
+    fun `SYS-116 V16 drops the component hotfix version format column and keeps the BASE column`() {
+        PostgreSQLContainer("postgres:16-alpine").use { postgres ->
+            postgres.start()
+            postgres.flyway().migrate()
+            DriverManager.getConnection(postgres.jdbcUrl, postgres.username, postgres.password).use { conn ->
+                assertEquals(0, conn.columnCount("components", "jira_hotfix_version_format"), "components column is dropped")
+                assertEquals(1, conn.columnCount("component_configurations", "jira_hotfix_version_format"), "BASE column stays")
+            }
+        }
+    }
+
+    private fun Connection.columnCount(
+        table: String,
+        column: String,
+    ): Int =
+        createStatement().use { st ->
+            st
+                .executeQuery(
+                    "SELECT count(*) FROM information_schema.columns " +
+                        "WHERE table_schema = current_schema() AND table_name = '$table' AND column_name = '$column'",
+                ).use { rs ->
+                    rs.next()
+                    rs.getInt(1)
+                }
+        }
+
+    @Test
     @DisplayName("SYS-116: V15 treats a blank component hotfix version format as no value")
     fun `SYS-116 V15 keeps the BASE format over a blank component format`() {
         PostgreSQLContainer("postgres:16-alpine").use { postgres ->
@@ -226,7 +213,7 @@ class V15HotfixVersionFormatMigrationIntegrationTest {
                 conn.base("empty-over-base", "real-format")
                 conn.component("spaces-over-base", "   ")
                 conn.base("spaces-over-base", "real-format")
-                // A blank C without a BASE row is not an orphan: the migrate succeeds, and afterMigrate (same run) clears it.
+                // A blank C without a BASE row is not an orphan: the migrate succeeds and V15 leaves C in place.
                 conn.component("blank-no-base", "  ")
 
                 postgres.flyway("15").migrate()
@@ -235,7 +222,7 @@ class V15HotfixVersionFormatMigrationIntegrationTest {
                     mapOf(
                         "empty-over-base" to ("real-format" to null),
                         "spaces-over-base" to ("real-format" to null),
-                        "blank-no-base" to (null to null),
+                        "blank-no-base" to (null to "  "),
                     ),
                     conn.state(),
                 )
