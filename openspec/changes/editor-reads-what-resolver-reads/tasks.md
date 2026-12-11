@@ -29,7 +29,7 @@
 - [x] 2.1 Before: capture the v3 range-keyed response, `detailed-version` for a hotfix version inside each range, and FULL as-code for the two components with confirmed workaround overrides.
 - [x] 2.2 Remove the two overrides through the combined version-checked v4 PATCH. Done in production before this cleanup; both overrides were already absent, and `detailed-version` inside the former ranges returns the BASE format.
 - [x] 2.3 After: repeat 2.1. The only expected differences are the removed overrides and any merged ranges they bounded; `hotfixVersion` is unchanged.
-- [ ] 2.4 Review the other hotfix overrides that look like workarounds with their owners; record the outcome in #586.
+- [x] 2.4 Review the other hotfix overrides that look like workarounds with their owners; record the outcome in #586. (Recorded in #586: none of the remaining overrides equals BASE; one open-ended override is left to its owner.)
 - [ ] 2.5 Add the read-only "override equals BASE" report (attribute-specific, null-aware) to the runbook; attach its first anonymised output to #586. (Report added; the output is not attached yet.)
 
 ## 3. Drop the column (a later release)
