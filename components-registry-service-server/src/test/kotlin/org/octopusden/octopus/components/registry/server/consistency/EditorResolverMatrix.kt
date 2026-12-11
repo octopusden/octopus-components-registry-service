@@ -1,15 +1,17 @@
 package org.octopusden.octopus.components.registry.server.consistency
 
-import org.octopusden.octopus.components.registry.server.dto.v4.BaseConfigurationRequest
 import org.octopusden.octopus.components.registry.server.dto.v4.BuildAspectRequest
 import org.octopusden.octopus.components.registry.server.dto.v4.ComponentCreateRequest
 import org.octopusden.octopus.components.registry.server.dto.v4.ComponentUpdateRequest
 import org.octopusden.octopus.components.registry.server.dto.v4.EscrowAspectRequest
 import org.octopusden.octopus.components.registry.server.dto.v4.FieldOverrideCreateRequest
 import org.octopusden.octopus.components.registry.server.dto.v4.FieldOverrideUpdateRequest
-import org.octopusden.octopus.components.registry.server.dto.v4.FieldOverrideUpsertRequest
 import org.octopusden.octopus.components.registry.server.dto.v4.JiraAspectRequest
-import org.octopusden.octopus.components.registry.server.dto.v4.MarkerChildrenPayload
+import java.io.File
+import java.lang.reflect.Modifier
+import java.lang.reflect.ParameterizedType
+import java.lang.reflect.Type
+import java.lang.reflect.WildcardType
 
 /**
  * Scalar `aspect.field` paths of `component_configurations`. Must equal `SCALAR_ATTRIBUTE_PATHS`; the
@@ -63,103 +65,44 @@ val MARKER_CONFIG_PATHS: Set<String> =
 /** Every writable configuration path in scope. */
 val CONFIG_PATHS: Set<String> = SCALAR_CONFIG_PATHS + MARKER_CONFIG_PATHS
 
-/**
- * Request fields that are not configuration paths, classified with the reason. The completeness
- * check fails on a field of the write types that is in none of [CONFIG_PATHS], [FIELD_ALIASES],
- * [MARKER_CHILD_PATHS], [ASPECT_REQUEST_TYPES], this map, or [EXCLUDED_FIELDS].
+private const val DTO_PACKAGE = "org.octopusden.octopus.components.registry.server.dto.v4"
+private const val CREATE = "ComponentCreateRequest"
+private const val UPDATE = "ComponentUpdateRequest"
+
+/*
+ * Classification keys are `Type.field` (the simple name of the declaring DTO), so a field added to any
+ * type is classified only by an entry for that type.
  */
-val NON_CONFIGURATION_FIELDS: Map<String, String> =
-    mapOf(
-        "version" to "optimistic-lock token",
-        "group" to "migration-owned component group; not edited through v4",
-        "clearGroup" to "command",
-        "clearParent" to "command",
-        "jiraTaskKey" to "audit metadata",
-        "changeComment" to "audit metadata",
-        "profile" to "create-only origin input (SYS-112/SYS-114)",
-        "name" to "component row",
-        "displayName" to "component row",
-        "componentOwner" to "component row",
-        "productType" to "component row",
-        "systems" to "component row",
-        "clientCode" to "component row",
-        "solution" to "component row",
-        "parentComponentName" to "component row",
-        "canBeParent" to "component row",
-        "archived" to "component row",
-        "testComponent" to "component row",
-        "releaseManager" to "component row",
-        "securityChampion" to "component row",
-        "copyright" to "component row",
-        "releasesInDefaultBranch" to "component row",
-        "labels" to "component row",
-        "jiraDisplayName" to "component row",
-        "vcsExternalRegistry" to "component row",
-        "skipCommitCheck" to "component row",
-        "distributionExplicit" to "component row",
-        "distributionExternal" to "component row",
-        "docs" to "component collection",
-        "artifactIds" to "component collection",
-        "securityGroups" to "component collection",
-        "teamcityProjects" to "component collection",
-        "baseConfiguration" to "container of configuration paths (classified below)",
-        "fieldOverrides" to "container of override rows (classified below)",
-        "versionRange" to "envelope field of an override or BASE row",
-        "value" to "envelope field of an override row",
-        "markerChildren" to "envelope field of a marker override",
-        "id" to "envelope field of an upserted override",
-        "overriddenAttribute" to "maps to a configuration path (see CONFIG_PATHS)",
-        "build" to "container of build.* paths",
-        "escrow" to "container of escrow.* paths",
-        "jira" to "container of jira.* paths",
-    )
 
-/**
- * Writable inputs the guard does not classify as configuration:
- * - `autoRelease` is v4-only (SYS-104), has no v1-v3 reader;
- * - the supported-versions PUT is out of scope for this change (its own write path).
- */
-val EXCLUDED_FIELDS: Map<String, String> =
-    mapOf(
-        "autoRelease" to "v4-only field (SYS-104); no v1-v3 reader",
-        "supportedVersions" to "supported-versions PUT, out of scope for the write-to-read guard",
-    )
-
-/** Fields of a write request type, by reflection. Synthetic and static members are skipped. */
-fun writeFieldNames(type: Class<*>): Set<String> =
-    type.declaredFields
-        .filter {
-            !it.isSynthetic &&
-                !java.lang.reflect.Modifier
-                    .isStatic(it.modifiers)
-        }.map { it.name }
-        .toSet()
-
-/** Every v4 write request type whose fields the completeness check must classify. */
-val WRITE_REQUEST_TYPES: List<Class<*>> =
+private val COMPONENT_ROW_FIELDS =
     listOf(
-        ComponentCreateRequest::class.java,
-        ComponentUpdateRequest::class.java,
-        BaseConfigurationRequest::class.java,
-        MarkerChildrenPayload::class.java,
-        FieldOverrideCreateRequest::class.java,
-        FieldOverrideUpsertRequest::class.java,
-        FieldOverrideUpdateRequest::class.java,
+        "name",
+        "displayName",
+        "componentOwner",
+        "productType",
+        "systems",
+        "clientCode",
+        "solution",
+        "parentComponentName",
+        "canBeParent",
+        "archived",
+        "testComponent",
+        "releaseManager",
+        "securityChampion",
+        "copyright",
+        "releasesInDefaultBranch",
+        "labels",
+        "jiraDisplayName",
+        "vcsExternalRegistry",
+        "skipCommitCheck",
+        "distributionExplicit",
+        "distributionExternal",
     )
 
-/** Aspect request types whose fields are `aspect.field` paths (`build.*`, `escrow.*`, `jira.*`). */
-val ASPECT_REQUEST_TYPES: Map<String, Class<*>> =
-    mapOf(
-        "build" to BuildAspectRequest::class.java,
-        "escrow" to EscrowAspectRequest::class.java,
-        "jira" to JiraAspectRequest::class.java,
-    )
+private val COMPONENT_COLLECTION_FIELDS = listOf("docs", "artifactIds", "securityGroups", "teamcityProjects")
 
-/** Top-level request field that writes a path under another name. */
-val FIELD_ALIASES: Map<String, String> = mapOf("jiraHotfixVersionFormat" to "jira.hotfixVersionFormat")
-
-/** Marker children carried by a marker override, keyed by the payload field. */
-val MARKER_CHILD_PATHS: Map<String, String> =
+/** Marker payload fields, on the marker payload and on the BASE request, keyed to their marker family. */
+private val MARKER_CHILD_FIELDS =
     mapOf(
         "vcsEntries" to "vcs.settings",
         "buildWorkingDirectory" to "vcs.settings",
@@ -171,3 +114,170 @@ val MARKER_CHILD_PATHS: Map<String, String> =
         "requiredTools" to "build.requiredTools",
         "buildToolBeans" to "build.buildTools",
     )
+
+/**
+ * Request fields that are not configuration paths, with the reason. Every reachable field is classified in
+ * exactly one of this map, [EXCLUDED_FIELDS], [FIELD_ALIASES] or [MARKER_CHILD_PATHS] (aspect request fields
+ * are classified by their `aspect.field` path instead, see [ASPECT_REQUEST_TYPES]).
+ */
+val NON_CONFIGURATION_FIELDS: Map<String, String> =
+    buildMap {
+        for (type in listOf(CREATE, UPDATE)) {
+            COMPONENT_ROW_FIELDS.forEach { put("$type.$it", "component row") }
+            COMPONENT_COLLECTION_FIELDS.forEach { put("$type.$it", "component collection") }
+            put("$type.group", "migration-owned component group; accepted and ignored on write")
+            put("$type.jiraTaskKey", "audit metadata")
+            put("$type.changeComment", "audit metadata")
+            put("$type.baseConfiguration", "container of BASE configuration paths (BaseConfigurationRequest)")
+        }
+        put("ComponentCreateRequest.profile", "create-only origin input (SYS-112/SYS-114)")
+        put("ComponentUpdateRequest.version", "optimistic-lock token")
+        put("ComponentUpdateRequest.clearGroup", "command; ignored on write")
+        put("ComponentUpdateRequest.clearParent", "command")
+        put("ComponentUpdateRequest.fieldOverrides", "container of override rows (FieldOverrideUpsertRequest)")
+        put("ComponentGroupRequest.groupKey", "migration-owned component group; ignored on write")
+        put("ComponentGroupRequest.isFake", "migration-owned component group; ignored on write")
+        for (field in listOf("docComponentKey", "majorVersion")) put("DocLinkRequest.$field", "component collection")
+        for (field in listOf("versionRange", "groupPattern", "mode", "artifactTokens")) {
+            put("ArtifactIdRequest.$field", "component collection")
+        }
+        for (field in listOf("groupType", "groupName")) put("SecurityGroupRequest.$field", "component collection")
+        put("TeamcityProjectRequest.projectId", "component collection")
+        put("BaseConfigurationRequest.versionRange", "envelope field of the BASE row")
+        for (aspect in listOf("build", "escrow", "jira")) {
+            put("BaseConfigurationRequest.$aspect", "container of $aspect.* paths (classified by the aspect request type)")
+        }
+        for (type in listOf("FieldOverrideCreateRequest", "FieldOverrideUpsertRequest", "FieldOverrideUpdateRequest")) {
+            put("$type.versionRange", "envelope field of an override row")
+            put("$type.value", "envelope field of an override row (typed by its aspect.field path)")
+            put("$type.markerChildren", "container of marker children (MARKER_CHILD_PATHS)")
+        }
+        put("FieldOverrideCreateRequest.overriddenAttribute", "selects the override's configuration path")
+        put("FieldOverrideUpsertRequest.overriddenAttribute", "selects the override's configuration path")
+        put("FieldOverrideUpsertRequest.id", "envelope field: the existing row to update, absent to create")
+    }
+
+/**
+ * Writable inputs the guard does not classify as configuration:
+ * - `autoRelease` is v4-only (SYS-104), has no v1-v3 reader.
+ */
+val EXCLUDED_FIELDS: Map<String, String> =
+    mapOf(
+        "ComponentCreateRequest.autoRelease" to "v4-only field (SYS-104); no v1-v3 reader",
+        "ComponentUpdateRequest.autoRelease" to "v4-only field (SYS-104); no v1-v3 reader",
+    )
+
+/** v4 request bodies outside the guard's walk, with the reason each one is not a configuration write. */
+val EXCLUDED_WRITE_TYPES: Map<String, String> =
+    mapOf(
+        "SupportedVersionsRequest" to
+            "PUT /supported-versions: writes the component's supported version ranges, not a configuration row",
+        "TemplateComponentRequest" to
+            "template create: parameters and overrides are resolved into a create request, whose fields are " +
+            "walked; the template's accepted override paths are not checked here",
+        "TeamcityCheckoutLayoutSyncRequest" to
+            "starts the TeamCity checkout-layout sync over existing component ids (ADR-023); writes TeamCity, " +
+            "not component configuration rows",
+    )
+
+/** Top-level request field that writes a configuration path under another name. */
+val FIELD_ALIASES: Map<String, String> =
+    mapOf(
+        "ComponentCreateRequest.jiraHotfixVersionFormat" to "jira.hotfixVersionFormat",
+        "ComponentUpdateRequest.jiraHotfixVersionFormat" to "jira.hotfixVersionFormat",
+    )
+
+/** Marker payload fields and their child fields, each keyed to the marker family it writes. */
+val MARKER_CHILD_PATHS: Map<String, String> =
+    buildMap {
+        for (type in listOf("MarkerChildrenPayload", "BaseConfigurationRequest")) {
+            MARKER_CHILD_FIELDS.forEach { (field, path) -> put("$type.$field", path) }
+        }
+        putAll(
+            childFields(
+                "VcsEntryRequest",
+                "vcs.settings",
+                "name",
+                "vcsPath",
+                "branch",
+                "tag",
+                "hotfixBranch",
+                "repositoryType",
+                "sourcePath",
+                "checkoutDirectory",
+            ),
+        )
+        putAll(childFields("MavenArtifactRequest", "distribution.maven", "groupPattern", "artifactPattern", "extension", "classifier"))
+        putAll(childFields("FileUrlArtifactRequest", "distribution.fileUrl", "url", "artifactId", "classifier"))
+        putAll(childFields("DockerImageRequest", "distribution.docker", "imageName", "flavor"))
+        putAll(childFields("PackageRequest", "distribution.packages", "packageType", "packageName"))
+        putAll(childFields("GenericArtifactRequest", "distribution.generic", "path"))
+        putAll(
+            childFields(
+                "BuildToolBeanRequest",
+                "build.buildTools",
+                "beanType",
+                "toolType",
+                "settingsProperty",
+                "versionPattern",
+                "edition",
+            ),
+        )
+    }
+
+private fun childFields(
+    type: String,
+    path: String,
+    vararg fields: String,
+): Map<String, String> = fields.associate { "$type.$it" to path }
+
+/** Top-level request bodies whose fields the guard walks. Nested DTOs are reached from them by reflection. */
+val WRITE_REQUEST_TYPES: List<Class<*>> =
+    listOf(
+        ComponentCreateRequest::class.java,
+        ComponentUpdateRequest::class.java,
+        FieldOverrideCreateRequest::class.java,
+        FieldOverrideUpdateRequest::class.java,
+    )
+
+/** Aspect request types whose fields are `aspect.field` paths (`build.*`, `escrow.*`, `jira.*`). */
+val ASPECT_REQUEST_TYPES: Map<String, Class<*>> =
+    mapOf(
+        "build" to BuildAspectRequest::class.java,
+        "escrow" to EscrowAspectRequest::class.java,
+        "jira" to JiraAspectRequest::class.java,
+    )
+
+/** Every DTO class reachable from [WRITE_REQUEST_TYPES] through declared field types, generics unwrapped. */
+val REACHABLE_WRITE_TYPES: Set<Class<*>> =
+    linkedSetOf<Class<*>>().also { seen ->
+        fun visit(type: Class<*>) {
+            if (!type.name.startsWith(DTO_PACKAGE) || type.isEnum || !seen.add(type)) return
+            type.declaredFields.filter(::isDataField).forEach { field -> typeClasses(field.genericType).forEach(::visit) }
+        }
+        WRITE_REQUEST_TYPES.forEach(::visit)
+    }
+
+/** `Type.field` for each data field of [type]. */
+fun fieldKeys(type: Class<*>): List<String> = type.declaredFields.filter(::isDataField).map { "${type.simpleName}.${it.name}" }
+
+private fun isDataField(field: java.lang.reflect.Field): Boolean = !field.isSynthetic && !Modifier.isStatic(field.modifiers)
+
+private fun typeClasses(type: Type): List<Class<*>> =
+    when (type) {
+        is Class<*> -> listOf(type)
+        is ParameterizedType -> typeClasses(type.rawType) + type.actualTypeArguments.flatMap(::typeClasses)
+        is WildcardType -> type.upperBounds.flatMap(::typeClasses)
+        else -> emptyList()
+    }
+
+/** The TD directory of this repository, found by walking up from the compiled test classes (not the working directory). */
+fun techDebtDirectory(): File? {
+    val start = File(
+        EditorResolverKnownGaps::class.java.protectionDomain.codeSource.location
+            .toURI(),
+    )
+    return generateSequence(start) { it.parentFile }
+        .map { File(it, "docs/registry/tech-debt") }
+        .firstOrNull { it.isDirectory }
+}
