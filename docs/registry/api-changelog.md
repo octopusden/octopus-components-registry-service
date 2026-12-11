@@ -18,6 +18,10 @@ refresh it with `./gradlew :components-registry-service-server:generateOpenApiDo
 
 ## Unreleased
 
+- **`403` of `POST /admin/service-events` and `POST /component-templates/{id}/components` now declares
+  its body.** The spec documents the `ErrorResponse` the service already returned: `errorMessage`, plus
+  `errorCode` where set (the ingest 403 sends `forbidden`, the component-templates 403 sends none).
+  No request or response shape changes.
 - **`crs-list` template parameters take `options` and `max-selection` (SYS-115).** `GET /rest/api/4/component-templates/{id}`
   returns such a parameter's `options` as `values`, in configured order, and its `maxSelection`. A dry run or
   create rejects a value outside the options (P6) or more than `max-selection` values (P9). A `labels` option

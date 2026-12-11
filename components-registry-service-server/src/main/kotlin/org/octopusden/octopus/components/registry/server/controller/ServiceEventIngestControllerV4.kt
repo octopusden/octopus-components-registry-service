@@ -1,5 +1,7 @@
 package org.octopusden.octopus.components.registry.server.controller
 
+import io.swagger.v3.oas.annotations.media.Content
+import io.swagger.v3.oas.annotations.media.Schema
 import io.swagger.v3.oas.annotations.responses.ApiResponse
 import io.swagger.v3.oas.annotations.responses.ApiResponses
 import org.octopusden.octopus.components.registry.core.dto.ErrorResponse
@@ -50,7 +52,11 @@ class ServiceEventIngestControllerV4(
     @ApiResponses(
         ApiResponse(responseCode = "202", description = "Event accepted and recorded"),
         ApiResponse(responseCode = "400", description = "Unknown eventType/status/source, or a non-terminal / non-portal event"),
-        ApiResponse(responseCode = "403", description = "Invalid or missing X-Service-Event-Token"),
+        ApiResponse(
+            responseCode = "403",
+            description = "Invalid or missing X-Service-Event-Token",
+            content = [Content(schema = Schema(implementation = ErrorResponse::class))],
+        ),
     )
     fun ingest(
         @RequestHeader(name = HEADER_TOKEN, required = false) token: String?,
