@@ -7,7 +7,8 @@ extends:
 # Existing violations only, each a wire-format or URL change. Debt: octopusden/octopus-components-registry-service#588.
 # Delete an override when its item is fixed.
 overrides:
-  # 1.7: 4xx/5xx body is {error, message, componentProfiles}.
+  # 1.7: 4xx/5xx body is {error, message, componentProfiles}. These two are per schema: they also
+  # switch the rule off for any later response that reuses the schema.
   - files:
       - "components-registry-service-server/src/main/resources/openapi/v4.json#/components/schemas/ReloadConfigFailureResponse/properties"
     rules:
