@@ -1,5 +1,18 @@
 package org.octopusden.octopus.components.registry.server.consistency
 
+/** Read surfaces that must return what v4 wrote. The known-gaps file keys divergences by these. */
+enum class Reader {
+    V2_DETAILED_COMPONENT,
+    V2_DETAILED_VERSION,
+    V2_VCS_SETTINGS,
+    V2_JIRA_COMPONENT,
+    V3_PROJECTION,
+    AS_CODE_FULL,
+    AS_CODE_RESOLVED,
+    V4_DETAIL,
+    PREVIEW,
+}
+
 /** One listed divergence: `scenario × reader`, explained by a `TD-NNN` entry. */
 data class KnownGap(
     val scenario: String,

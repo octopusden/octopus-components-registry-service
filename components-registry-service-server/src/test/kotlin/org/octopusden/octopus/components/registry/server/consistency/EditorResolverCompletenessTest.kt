@@ -8,11 +8,11 @@ import org.octopusden.octopus.components.registry.server.mapper.SCALAR_ATTRIBUTE
 import java.io.File
 
 /**
- * SYS-117 — completeness of the write→read matrix.
+ * SYS-117 — completeness of the classification of writable paths.
  *
  * Reflection over the v4 write request types, the aspect request types and [SCALAR_ATTRIBUTE_PATHS]
- * must find every writable field classified in [EditorResolverMatrix]. A new field that the matrix
- * does not classify fails here, before any reader is checked.
+ * must find every writable field classified in [EditorResolverMatrix]. A new field that the
+ * classification does not cover fails here, before any reader is checked.
  */
 class EditorResolverCompletenessTest {
     @Test
@@ -44,12 +44,11 @@ class EditorResolverCompletenessTest {
 
     @Test
     @DisplayName("SYS-117: SCALAR_ATTRIBUTE_PATHS and the matrix's scalar paths are the same set")
-    fun `SYS-117 scalar attribute paths and matrix scalar paths are the same set`() {
-        val matrixScalars = CONFIG_PATHS.keys.filter { it in SCALAR_ATTRIBUTE_PATHS }.toSet()
+    fun `SYS-117 scalar attribute paths and classified scalar paths are the same set`() {
         assertTrue(
-            SCALAR_ATTRIBUTE_PATHS == matrixScalars,
-            "unclassified scalars: ${SCALAR_ATTRIBUTE_PATHS - matrixScalars}; " +
-                "scalars without a matrix row: ${matrixScalars - SCALAR_ATTRIBUTE_PATHS}",
+            SCALAR_ATTRIBUTE_PATHS == SCALAR_CONFIG_PATHS,
+            "unclassified scalars: ${SCALAR_ATTRIBUTE_PATHS - SCALAR_CONFIG_PATHS}; " +
+                "classified scalars that are not written: ${SCALAR_CONFIG_PATHS - SCALAR_ATTRIBUTE_PATHS}",
         )
     }
 
@@ -82,6 +81,6 @@ class EditorResolverCompletenessTest {
             (NON_CONFIGURATION_FIELDS.keys intersect FIELD_ALIASES.keys).isEmpty(),
             "a field is both an alias and non-configuration",
         )
-        assertTrue(matrixCellCount() > 0, "the matrix has no applicable cells")
+        assertTrue(CONFIG_PATHS.isNotEmpty(), "no configuration paths classified")
     }
 }

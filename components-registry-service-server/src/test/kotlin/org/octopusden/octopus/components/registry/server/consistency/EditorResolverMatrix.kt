@@ -1,108 +1,72 @@
 package org.octopusden.octopus.components.registry.server.consistency
 
 import org.octopusden.octopus.components.registry.server.dto.v4.BaseConfigurationRequest
+import org.octopusden.octopus.components.registry.server.dto.v4.BuildAspectRequest
 import org.octopusden.octopus.components.registry.server.dto.v4.ComponentCreateRequest
 import org.octopusden.octopus.components.registry.server.dto.v4.ComponentUpdateRequest
+import org.octopusden.octopus.components.registry.server.dto.v4.EscrowAspectRequest
 import org.octopusden.octopus.components.registry.server.dto.v4.FieldOverrideCreateRequest
 import org.octopusden.octopus.components.registry.server.dto.v4.FieldOverrideUpdateRequest
 import org.octopusden.octopus.components.registry.server.dto.v4.FieldOverrideUpsertRequest
+import org.octopusden.octopus.components.registry.server.dto.v4.JiraAspectRequest
 import org.octopusden.octopus.components.registry.server.dto.v4.MarkerChildrenPayload
-import org.octopusden.octopus.components.registry.server.mapper.SCALAR_ATTRIBUTE_PATHS
-
-/** Write operations a configuration path is written through. */
-enum class WriteOp { CREATE, UPDATE, RANGE_CREATE, RANGE_UPDATE, RANGE_DELETE }
-
-/** Read surfaces that must return what v4 wrote. */
-enum class Reader {
-    V2_DETAILED_COMPONENT,
-    V2_DETAILED_VERSION,
-    V2_VCS_SETTINGS,
-    V2_JIRA_COMPONENT,
-    V3_PROJECTION,
-    AS_CODE_FULL,
-    AS_CODE_RESOLVED,
-    V4_DETAIL,
-    PREVIEW,
-}
 
 /**
- * One writable configuration path with the readers that apply to it and the expected transform
- * from the written value to what those readers return (`verbatim` when none).
+ * Scalar `aspect.field` paths of `component_configurations`. Must equal `SCALAR_ATTRIBUTE_PATHS`; the
+ * completeness test fails on a scalar that is not classified here.
  */
-data class ConfigPath(
-    val path: String,
-    val readers: Set<Reader>,
-    val transform: String = "verbatim",
-)
-
-private val AS_CODE = setOf(Reader.AS_CODE_FULL, Reader.AS_CODE_RESOLVED, Reader.V4_DETAIL)
-private val BUILD_READERS = AS_CODE + setOf(Reader.V2_DETAILED_COMPONENT, Reader.V3_PROJECTION)
-private val ESCROW_READERS = AS_CODE + Reader.V2_DETAILED_COMPONENT
-private val JIRA_READERS = AS_CODE + setOf(Reader.V2_JIRA_COMPONENT, Reader.V2_DETAILED_VERSION, Reader.V3_PROJECTION)
-private val JIRA_FORMAT_READERS = JIRA_READERS + Reader.PREVIEW
-private val MARKER_READERS = setOf(Reader.V2_DETAILED_COMPONENT, Reader.AS_CODE_FULL, Reader.AS_CODE_RESOLVED, Reader.V4_DETAIL)
-
-/**
- * Classification of every scalar `aspect.field` path of `component_configurations`
- * ([SCALAR_ATTRIBUTE_PATHS]). Reader sets are the surfaces the path is expected to reach; a cell not
- * listed here is "not applicable", not "untested".
- */
-private val SCALAR_CONFIG_PATHS: List<ConfigPath> =
-    listOf(
-        ConfigPath("build.buildSystem", BUILD_READERS, "enum name"),
-        ConfigPath("build.javaVersion", BUILD_READERS),
-        ConfigPath("build.mavenVersion", BUILD_READERS),
-        ConfigPath("build.gradleVersion", BUILD_READERS),
-        ConfigPath("build.buildFilePath", BUILD_READERS),
-        ConfigPath("build.deprecated", BUILD_READERS, "boolean"),
-        ConfigPath("build.requiredProject", BUILD_READERS, "boolean"),
-        ConfigPath("build.projectVersion", BUILD_READERS),
-        ConfigPath("build.systemProperties", BUILD_READERS),
-        ConfigPath("build.buildTasks", BUILD_READERS),
-        ConfigPath("escrow.providedDependencies", ESCROW_READERS),
-        ConfigPath("escrow.reusable", ESCROW_READERS, "boolean"),
-        ConfigPath("escrow.generation", ESCROW_READERS, "enum name"),
-        ConfigPath("escrow.diskSpace", ESCROW_READERS),
-        ConfigPath("escrow.additionalSources", ESCROW_READERS),
-        ConfigPath("escrow.gradleIncludeConfigurations", ESCROW_READERS),
-        ConfigPath("escrow.gradleExcludeConfigurations", ESCROW_READERS),
-        ConfigPath("escrow.gradleIncludeTestConfigurations", ESCROW_READERS, "boolean"),
-        ConfigPath("escrow.buildTask", ESCROW_READERS),
-        ConfigPath("jira.projectKey", JIRA_READERS),
-        ConfigPath("jira.technical", JIRA_READERS, "boolean"),
-        ConfigPath("jira.minorVersionFormat", JIRA_FORMAT_READERS),
-        ConfigPath("jira.releaseVersionFormat", JIRA_FORMAT_READERS),
-        ConfigPath("jira.buildVersionFormat", JIRA_FORMAT_READERS),
-        ConfigPath("jira.lineVersionFormat", JIRA_FORMAT_READERS),
-        ConfigPath("jira.versionPrefix", JIRA_READERS),
-        ConfigPath("jira.versionFormat", JIRA_FORMAT_READERS),
-        ConfigPath("jira.hotfixVersionFormat", JIRA_FORMAT_READERS, "null or blank -> \"\" in v1-v3; BASE blank clears"),
+val SCALAR_CONFIG_PATHS: Set<String> =
+    setOf(
+        "build.buildSystem",
+        "build.javaVersion",
+        "build.mavenVersion",
+        "build.gradleVersion",
+        "build.buildFilePath",
+        "build.deprecated",
+        "build.requiredProject",
+        "build.projectVersion",
+        "build.systemProperties",
+        "build.buildTasks",
+        "escrow.providedDependencies",
+        "escrow.reusable",
+        "escrow.generation",
+        "escrow.diskSpace",
+        "escrow.additionalSources",
+        "escrow.gradleIncludeConfigurations",
+        "escrow.gradleExcludeConfigurations",
+        "escrow.gradleIncludeTestConfigurations",
+        "escrow.buildTask",
+        "jira.projectKey",
+        "jira.technical",
+        "jira.minorVersionFormat",
+        "jira.releaseVersionFormat",
+        "jira.buildVersionFormat",
+        "jira.lineVersionFormat",
+        "jira.versionPrefix",
+        "jira.versionFormat",
+        "jira.hotfixVersionFormat",
     )
 
-/** Marker families (`vcs.settings`, `distribution.*`, `build.requiredTools`, `build.buildTools`). */
-private val MARKER_CONFIG_PATHS: List<ConfigPath> =
-    listOf(
-        ConfigPath("vcs.settings", MARKER_READERS + Reader.V2_VCS_SETTINGS + Reader.V3_PROJECTION),
-        ConfigPath("distribution.maven", MARKER_READERS),
-        ConfigPath("distribution.fileUrl", MARKER_READERS),
-        ConfigPath("distribution.docker", MARKER_READERS),
-        ConfigPath("distribution.packages", MARKER_READERS),
-        ConfigPath("distribution.generic", MARKER_READERS),
-        ConfigPath("build.requiredTools", setOf(Reader.AS_CODE_FULL, Reader.AS_CODE_RESOLVED, Reader.V4_DETAIL)),
-        ConfigPath("build.buildTools", setOf(Reader.AS_CODE_FULL, Reader.AS_CODE_RESOLVED, Reader.V4_DETAIL)),
+/** Marker families: vcs settings, distribution kinds, and the build tool lists. */
+val MARKER_CONFIG_PATHS: Set<String> =
+    setOf(
+        "vcs.settings",
+        "distribution.maven",
+        "distribution.fileUrl",
+        "distribution.docker",
+        "distribution.packages",
+        "distribution.generic",
+        "build.requiredTools",
+        "build.buildTools",
     )
 
-/** Every writable configuration path in scope, keyed by `aspect.field`. */
-val CONFIG_PATHS: Map<String, ConfigPath> = (SCALAR_CONFIG_PATHS + MARKER_CONFIG_PATHS).associateBy { it.path }
-
-/** Operations a path is written through: scalars and markers are writable on BASE and on ranges. */
-fun opsFor(path: String): Set<WriteOp> =
-    if (path in SCALAR_ATTRIBUTE_PATHS || path in MARKER_CONFIG_PATHS.map { it.path }) WriteOp.entries.toSet() else emptySet()
+/** Every writable configuration path in scope. */
+val CONFIG_PATHS: Set<String> = SCALAR_CONFIG_PATHS + MARKER_CONFIG_PATHS
 
 /**
  * Request fields that are not configuration paths, classified with the reason. The completeness
- * check fails on a field of the write types that is in neither [CONFIG_PATHS] (via an alias or a
- * container), nor here, nor in [EXCLUDED].
+ * check fails on a field of the write types that is in none of [CONFIG_PATHS], [FIELD_ALIASES],
+ * [MARKER_CHILD_PATHS], [ASPECT_REQUEST_TYPES], this map, or [EXCLUDED_FIELDS].
  */
 val NON_CONFIGURATION_FIELDS: Map<String, String> =
     mapOf(
@@ -151,7 +115,7 @@ val NON_CONFIGURATION_FIELDS: Map<String, String> =
     )
 
 /**
- * Writable inputs the matrix does not drive:
+ * Writable inputs the guard does not classify as configuration:
  * - `autoRelease` is v4-only (SYS-104), has no v1-v3 reader;
  * - the supported-versions PUT is out of scope for this change (its own write path).
  */
@@ -186,9 +150,9 @@ val WRITE_REQUEST_TYPES: List<Class<*>> =
 /** Aspect request types whose fields are `aspect.field` paths (`build.*`, `escrow.*`, `jira.*`). */
 val ASPECT_REQUEST_TYPES: Map<String, Class<*>> =
     mapOf(
-        "build" to org.octopusden.octopus.components.registry.server.dto.v4.BuildAspectRequest::class.java,
-        "escrow" to org.octopusden.octopus.components.registry.server.dto.v4.EscrowAspectRequest::class.java,
-        "jira" to org.octopusden.octopus.components.registry.server.dto.v4.JiraAspectRequest::class.java,
+        "build" to BuildAspectRequest::class.java,
+        "escrow" to EscrowAspectRequest::class.java,
+        "jira" to JiraAspectRequest::class.java,
     )
 
 /** Top-level request field that writes a path under another name. */
@@ -207,6 +171,3 @@ val MARKER_CHILD_PATHS: Map<String, String> =
         "requiredTools" to "build.requiredTools",
         "buildToolBeans" to "build.buildTools",
     )
-
-/** Number of matrix cells: path x operation x applicable reader. */
-fun matrixCellCount(): Int = CONFIG_PATHS.values.sumOf { opsFor(it.path).size * it.readers.size }
