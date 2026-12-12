@@ -67,18 +67,13 @@ Ignored tests (the baseline set — any change here is a signal):
 | `[1.0]` | `cli.auth.KeycloakIntegrationTest.deviceFlowLoginAgainstRealKeycloak` | gated on Keycloak device flow |
 | `[1.0]` | `server.service.impl.RealDslUniquenessAcceptanceTest` (§6.0 uniqueness pre-pass) | needs the real production DSL |
 | `[2.1]` | `server.migration.FtDbProfileWriteTest` — SYS-027 POST + PATCH round-trips (2) | H2 `jsonb` column under `ft-db` |
-| `[2.1]` | `server.migration.GitVsDbValidationTest` — VAL-010 bulk canary | full-corpus validation, on demand |
 
-Compat / validation configs do **not** run on `main` — they are PR-triggered. Last runs (chain
+Validation configs do **not** run on `main` — they are PR-triggered. Last runs (chain
 `3.0.9-4413`, 2026-07-27, dependabot branches), recorded here as the reference scale of the gate:
 
 | Config | Result | Assertions | Ignored | Duration |
 |---|---|---|---|---|
-| `[2.2] Compat — Local Stand (baseline + candidate JARs)` | SUCCESS | 21812 | 1 | 30m12s |
-| `[2.3] Compat — Local Stand (git-mode, no DB migration)` | SUCCESS | 21812 | 2 | 25m32s |
 | `[2.0] Validate Git-based Components Registry` | SUCCESS | n/a (`validateConfig`) | — | 2m01s |
-| `[1.5] Compat — HTTP (two pre-deployed URLs)` | last run 2026-05-25 on `v3` (`2.0.84-108`) | — | — | — |
-| `[1.6] Compat — Trace Replay (prod traffic)` | last run 2026-05-25 on `v3` (`2.0.84-86`) | — | — | — |
 
 ### 2. GitHub Actions — `main` @ 1ecab7a2
 
@@ -176,7 +171,6 @@ Test counts from the same artifact, by module (source sets `test` = 1069, `dbTes
 | Module | detekt | ktlint |
 |---|---|---|
 | `components-registry-service-server` | 111 | 19 |
-| `components-registry-compat-test` | 38 | 5 |
 | `components-registry-cli` | 18 | 3 |
 | `components-registry-service-client` | 8 | — |
 | `components-registry-dsl` | 7 | 1 |
@@ -202,7 +196,7 @@ Test counts from the same artifact, by module (source sets `test` = 1069, `dbTes
 | Mutation testing | not present anywhere |
 | BRANCH coverage gate | no rule (measured value 67.3%) |
 | Gherkin / BDD executable specs | not present (0 `.feature` files) |
-| Consumer-driven contracts (Pact / Spring Cloud Contract) | not present; only client compilation + the compat gate |
+| Consumer-driven contracts (Pact / Spring Cloud Contract) | not present; only client compilation |
 | OpenAPI breaking-change diff vs `main` | not present. Spec **drift** *is* gated — `OpenApiV4SpecTest` asserts byte-equality against the committed `v4.json` |
 | `src/main` change requires a `src/test` change | no gate |
 
@@ -229,7 +223,7 @@ the helper would exit 2. The base URL is internal and deliberately not committed
 repository — substitute it from the team's CI bookmark.
 
 Build-configuration IDs are `<TC_PROJECT_ID>_<CONFIG>`, where `<CONFIG>` is `10CompileUtAuto`,
-`12IntegrationDbTestsAuto`, `17CompatLocalStandManual`, … as declared in `.teamcity/settings.kts`, and
+`12IntegrationDbTestsAuto`, `20ValidateComponentsRegistryProductionDataAuto`, … as declared in `.teamcity/settings.kts`, and
 `<TC_PROJECT_ID>` is the project id from that same file.
 
 Last `main` builds of a configuration:

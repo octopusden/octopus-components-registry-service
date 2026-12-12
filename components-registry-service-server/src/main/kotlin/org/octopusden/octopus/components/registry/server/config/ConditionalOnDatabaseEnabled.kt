@@ -7,7 +7,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
  * the default (db) mode and dropped from the context when the `no-db` profile
  * sets `components-registry.database.enabled=false` (see application-no-db.yml).
  *
- * `matchIfMissing = true` is the contract that keeps db-mode (id17) untouched:
+ * `matchIfMissing = true` is the contract that keeps the db mode untouched:
  * with the flag unset, every annotated bean loads exactly as before.
  *
  * Put this on any bean that transitively requires a [javax.sql.DataSource] —

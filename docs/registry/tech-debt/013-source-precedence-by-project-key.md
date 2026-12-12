@@ -133,4 +133,3 @@ consistent with the rest of the routing resolver.
 - `ComponentRoutingResolver.kt` — `resolverForProject` + `resolverFor` +
   `getJiraComponentByProjectAndVersion`.
 - `ComponentRoutingResolverStaleAndNotFoundTest.kt` — `issue256_*` tests.
-- `components-registry-compat-test/src/test/resources/known-deltas-db.json`.

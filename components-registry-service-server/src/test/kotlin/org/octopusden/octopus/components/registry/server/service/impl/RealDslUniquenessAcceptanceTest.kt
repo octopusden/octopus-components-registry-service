@@ -36,7 +36,7 @@ import java.util.EnumMap
  * migration uniqueness pre-pass must report ZERO violations on data that passes
  * the daily legacy validation ([2.0] Validate Production Data) — anything it
  * flags there is, by definition, a false positive of OUR semantics, and it
- * bricks the candidate boot in the [1.7]/[1.8] compat stands (observed
+ * bricks the candidate boot (observed
  * 2026-06-12 on build 3926: 4 phantom GAV collisions from legacy CSV-group /
  * wildcard-artifact matching + 1 phantom jira claim from raw-row bucketing).
  *

@@ -141,7 +141,6 @@ docs/registry/
 ├── non-functional-spec.md     ← Non-Functional Specification
 ├── technical-design.md        ← Technical Design Document
 ├── schema-spec.md             ← Canonical v2 schema reference (Model A')
-├── api-compat-deltas.md       ← v1/v2/v3 endpoint compat surface + kill-list
 ├── requirements-common.md     ← SYS-NNN registry (system / API behaviour)
 ├── requirements-migration.md  ← MIG-NNN registry (Git → DB contracts)
 ├── requirements-resolver.md   ← RES-NNN registry (DB vs Git resolver parity)
