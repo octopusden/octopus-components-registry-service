@@ -211,9 +211,78 @@ format onto the BASE configuration row and adds the `afterMigrate` callback.
                  WHERE b.component_id = c.id AND b.row_type = 'BASE');
    ```
 
-**Rollback** to the previous image stays possible: the column is kept, and the next start of this
-release moves any value the previous binary wrote onto BASE. A later release drops the column and
-the callback.
+**Rollback:** until V16 has run, a binary before 3.3.1 can still run against this schema: the column is
+kept, and the callback of this release moves any value it wrote onto BASE at the next start. After V16
+see [V16](#v16-drop-the-component-hotfix-version-format-column).
+
+## V16: drop the component hotfix version format column
+
+`V16__drop_component_hotfix_version_format.sql` drops `components.jira_hotfix_version_format`, which V15
+left unmapped. The value lives on the BASE configuration row
+(`component_configurations.jira_hotfix_version_format`), which this migration does not touch. The release
+also removes the V15 `afterMigrate` callback.
+
+- **Before deploy:** confirm that no component holds a value in the column, with or without a BASE row
+  (expect `0`). This release has no callback, so such a value would be lost.
+
+  ```sql
+  SELECT count(*) FROM components
+  WHERE NULLIF(btrim(jira_hotfix_version_format, E' \t\r\n'), '') IS NOT NULL;
+  ```
+- **Deploy:** follow the stop-the-old-pod-first procedure in [V15, step 2](#v15-hotfix-version-format-on-base-sys-116).
+- **Rollback after V16:** no released image starts on this schema as is. A binary before 3.3.1 reads the
+  dropped column, and 3.3.1–3.3.2 run the `afterMigrate` callback on every start, which reads and updates
+  it. Re-create the column before starting such an image (V16 stays recorded as applied):
+
+  ```sql
+  ALTER TABLE components ADD COLUMN jira_hotfix_version_format VARCHAR(255);
+  ```
+
+  Before rolling forward again, run the pre-deploy query above; a non-zero count means a value written
+  during the rollback is still in the column (3.3.1–3.3.2 move it onto BASE only at their next start), so
+  start a 3.3.1–3.3.2 image once (also after a rollback to a binary before 3.3.1). Then drop the column by
+  hand; Flyway does not run V16 a second time.
+
+## Report: range overrides equal to BASE
+
+Read-only. Lists SCALAR_OVERRIDE rows whose value equals the component's BASE value for the same
+attribute; a null override on a null BASE counts as equal. Such a row changes nothing today, but it
+pins the range against the next BASE edit. Equality identifies candidates, not intent: a row may be a
+deliberate pin, so confirm with the component owner before deleting it through v4.
+
+```sql
+WITH attr(path, col) AS (VALUES
+  ('build.buildSystem', 'build_system'), ('build.javaVersion', 'java_version'),
+  ('build.mavenVersion', 'maven_version'), ('build.gradleVersion', 'gradle_version'),
+  ('build.buildFilePath', 'build_file_path'), ('build.deprecated', 'deprecated'),
+  ('build.requiredProject', 'required_project'), ('build.projectVersion', 'project_version'),
+  ('build.systemProperties', 'system_properties'), ('build.buildTasks', 'build_tasks'),
+  ('escrow.providedDependencies', 'escrow_provided_dependencies'), ('escrow.reusable', 'escrow_reusable'),
+  ('escrow.generation', 'escrow_generation'), ('escrow.diskSpace', 'escrow_disk_space'),
+  ('escrow.additionalSources', 'escrow_additional_sources'),
+  ('escrow.gradleIncludeConfigurations', 'escrow_gradle_include_configurations'),
+  ('escrow.gradleExcludeConfigurations', 'escrow_gradle_exclude_configurations'),
+  ('escrow.gradleIncludeTestConfigurations', 'escrow_gradle_include_test_configurations'),
+  ('escrow.buildTask', 'escrow_build_task'), ('jira.projectKey', 'jira_project_key'),
+  ('jira.technical', 'jira_technical'), ('jira.minorVersionFormat', 'jira_minor_version_format'),
+  ('jira.releaseVersionFormat', 'jira_release_version_format'),
+  ('jira.buildVersionFormat', 'jira_build_version_format'),
+  ('jira.lineVersionFormat', 'jira_line_version_format'), ('jira.versionPrefix', 'jira_version_prefix'),
+  ('jira.versionFormat', 'jira_version_format'), ('jira.hotfixVersionFormat', 'jira_hotfix_version_format'))
+SELECT c.component_key, o.version_range, o.overridden_attribute,
+       to_jsonb(o) -> a.col AS override_value
+FROM component_configurations o
+JOIN attr a ON a.path = o.overridden_attribute
+JOIN components c ON c.id = o.component_id
+JOIN component_configurations b ON b.component_id = o.component_id AND b.row_type = 'BASE'
+WHERE o.row_type = 'SCALAR_OVERRIDE'
+  AND (to_jsonb(o) -> a.col) IS NOT DISTINCT FROM (to_jsonb(b) -> a.col)
+ORDER BY c.component_key, o.overridden_attribute, o.version_range;
+```
+
+An attribute added to `SCALAR_ATTRIBUTE_PATHS` (`ConfigurationRowAccessors.kt`) needs a row in `attr`. A
+misspelled column name gives no error: it reads NULL on both sides, so every override of that attribute
+shows as equal to BASE.
 
 ## Source references
 

@@ -174,7 +174,6 @@ Identity + fields that never vary per version range.
 | `copyright` | TEXT | nullable | |
 | `releases_in_default_branch` | BOOLEAN | nullable | |
 | `jira_display_name` | VARCHAR(255) | nullable | jira.displayName — never varies per version per audit |
-| `jira_hotfix_version_format` | VARCHAR(255) | nullable | jira.componentVersionFormat.hotfixVersionFormat — UI read-only (inherited from Defaults) |
 | `vcs_external_registry` | TEXT | nullable | vcsSettings.externalRegistry — per-component (audit assertion enforced at migration) |
 | `distribution_explicit` | BOOLEAN | nullable | |
 | `distribution_external` | BOOLEAN | nullable | |
@@ -418,7 +417,7 @@ All v1-v3 endpoints implemented as adapters over the new schema. Mapper rules:
 | `sourcePath` / `checkoutDirectory` (v2 VCS roots) | `vcs_settings_entries.source_path` / `checkout_directory`; omitted when NULL; null in Git (DSL) mode |
 | `buildWorkingDirectory` (v2 VCS settings) | `component_configurations.build_working_directory` of the row supplying the version's VCS entries (base or `vcs.settings` marker); omitted when NULL; null in Git (DSL) mode |
 | `teamcityProjectUrl` | Computed at mapper: `<teamcity-base>/project/<project_id>` |
-| `hotfixVersionFormat` (jira) | `components.jira_hotfix_version_format`; UI read-only |
+| `hotfixVersionFormat` (jira) | `component_configurations.jira_hotfix_version_format` of the BASE row; a range SCALAR_OVERRIDE wins inside its range (null → `""` in v1–v3) |
 | `escrow.buildTask` (legacy) | `component_configurations.build_tasks` (consolidated) |
 | `doc: {component, majorVersion}` (singular) | `component_doc_links` filtered: for requested version X.Y.Z, pick row WHERE `major_version = 'X.Y'`; else fall back to row WHERE `major_version IS NULL`; else null |
 | `docs[]` (v4 plural) | `component_doc_links` full list |

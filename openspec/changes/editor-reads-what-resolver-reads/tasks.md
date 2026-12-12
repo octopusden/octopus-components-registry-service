@@ -21,20 +21,20 @@
 - [x] 1.5 Compat gate (`scripts/local-stands/verify.sh`) plus endpoint/status comparison with the Git-routed and DB-shadow fixtures: the diff is limited to the listed components and the compat boundary. Attach an anonymised summary.
 - [x] 1.6 `api-changelog.md`: the v1–v3 change, the top-level `jiraHotfixVersionFormat` as the BASE value, and blank-clear semantics. `openapi/v4.json` stays byte-identical.
 - [x] 1.7 Deployment note: drain and stop the old process before the new one starts Flyway; verify Flyway is enabled in the effective profile; admit traffic only after migration and Hibernate validation. Post-deploy query: `C` is null wherever a BASE row exists.
-- [ ] 1.8 Portal PR, after the server release: erasing the BASE hotfix format sends `""`; an untouched hotfix field is not sent; payload unit tests.
+- [x] 1.8 Portal PR, after the server release: erasing the BASE hotfix format sends `""`; an untouched hotfix field is not sent; payload unit tests. (Portal #276.)
 - [x] 1.9 Requirement status ✅ with the test method.
 
 ## 2. Cleanup after the release is live
 
-- [ ] 2.1 Before: capture the v3 range-keyed response, `detailed-version` for a hotfix version inside each range, and FULL as-code for the two components with confirmed workaround overrides.
-- [ ] 2.2 Remove the two overrides through the combined version-checked v4 PATCH.
-- [ ] 2.3 After: repeat 2.1. The only expected differences are the removed overrides and any merged ranges they bounded; `hotfixVersion` is unchanged.
-- [ ] 2.4 Review the other hotfix overrides that look like workarounds with their owners; record the outcome in #586.
-- [ ] 2.5 Add the read-only "override equals BASE" report (attribute-specific, null-aware) to the runbook; attach its first anonymised output to #586.
+- [x] 2.1 Before: capture the v3 range-keyed response, `detailed-version` for a hotfix version inside each range, and FULL as-code for the two components with confirmed workaround overrides.
+- [x] 2.2 Remove the two overrides through the combined version-checked v4 PATCH. Done in production before this cleanup; both overrides were already absent, and `detailed-version` inside the former ranges returns the BASE format.
+- [x] 2.3 After: repeat 2.1. The only expected differences are the removed overrides and any merged ranges they bounded; `hotfixVersion` is unchanged.
+- [x] 2.4 Review the other hotfix overrides that look like workarounds with their owners; record the outcome in #586. (Recorded in #586: none of the remaining overrides equals BASE; one open-ended override is left to its owner.)
+- [ ] 2.5 Add the read-only "override equals BASE" report (attribute-specific, null-aware) to the runbook; attach its first anonymised output to #586. (Report added; the output is not attached yet.)
 
 ## 3. Drop the column (a later release)
 
-- [ ] 3.1 Once rollback to the pre-change binary is no longer an option: `V16__drop_component_hotfix_version_format.sql`, a plain `DROP COLUMN`, and remove the `afterMigrate` callback.
+- [x] 3.1 Once rollback to the pre-change binary is no longer an option: `V16__drop_component_hotfix_version_format.sql`, a plain `DROP COLUMN`, and remove the `afterMigrate` callback.
 
 ## 4. Write→read consistency guard
 
