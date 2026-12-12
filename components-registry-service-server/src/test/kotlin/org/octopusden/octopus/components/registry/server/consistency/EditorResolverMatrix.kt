@@ -178,6 +178,12 @@ val EXCLUDED_WRITE_TYPES: Map<String, String> =
         "TeamcityCheckoutLayoutSyncRequest" to
             "starts the TeamCity checkout-layout sync over existing component ids (ADR-023); writes TeamCity, " +
             "not component configuration rows",
+        "FeedbackCreateRequest" to "POST /feedback: user-submitted report, not a configuration row",
+        "FeedbackStatusUpdateRequest" to "PUT /admin/feedback/{id}/status: moves a feedback report's status",
+        "ServiceEventIngestRequest" to "POST /admin/service-events: token-authenticated event ingest, not a configuration row",
+        "VersionPreviewRequest" to "POST /versions/preview: computes a version preview, persists nothing",
+        "String" to "POST /components/meta/employees/status: body is a list of usernames for a read-only lookup",
+        "Map" to "PUT /admin/config/field-config and /component-defaults: 410 Gone stubs, body is ignored",
     )
 
 /** Top-level request field that writes a configuration path under another name. */
