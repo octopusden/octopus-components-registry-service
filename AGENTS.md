@@ -69,7 +69,6 @@ Quality reports index: `build/reports/quality/index.html`
 | `components-registry-service-light-client` | Lightweight Feign client (Java 8, legacy Jackson) for consumers on older Gradle-plugin toolchains |
 | `components-registry-service-client` | Feign HTTP client |
 | `components-registry-service-server` | Spring Boot REST API (main application) |
-| `components-registry-compat-test` | API v1/v2/v3 wire-compatibility tests: baseline (prod/`main`) vs candidate (v3). On-demand only — gated on `compat.*.url`; contributes nothing to `build`/`check` |
 | `test-common` | Shared test utilities |
 | `components-registry-cli` | `crsctl` — read-only command-line client for the v4 API (Kotlin/JVM fat jar) |
 
@@ -166,12 +165,6 @@ IntelliJ run configurations in `.run/`:
 - `ComponentRegistryService (dev-vcs-remote)` — remote Git
 
 Required env vars: `LDAP_USERNAME`, `LDAP_PASSWORD`, `COMPONENTS_REGISTRY_VCS_ROOT`
-
-## Compatibility Verification (after every read-path / schema change)
-
-Any change that can alter v1/v2/v3 wire output MUST be validated against a baseline before it's declared complete. **Entry point:** `scripts/local-stands/verify.sh`.
-
-**When touching the read-path / schema / v1-v2-v3 compat surface, read [`docs/registry/compat-gate.md`](docs/registry/compat-gate.md)** — it covers the `verify.sh` flags (`--restart` / `--reset-db` / `--allow-partial-migration`), exit codes, the polluted-run diff signature, the confidential `COMPAT_*` env contract, git-mode (no-db) stands, and how to read `build/reports/compat/summary.md`. For everyday work you don't need it.
 
 ## Design Documentation
 

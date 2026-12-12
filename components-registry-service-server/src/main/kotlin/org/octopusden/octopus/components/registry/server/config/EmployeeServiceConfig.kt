@@ -80,7 +80,7 @@ class EmployeeServiceUrlConfiguredCondition : Condition {
         } catch (e: IllegalArgumentException) {
             // SYS-052: the configured URL contains a placeholder that does not
             // resolve in this environment (e.g. an api-gateway hostname absent
-            // on the local compat stands). That is a half-configured env — per
+            // on a local developer machine). That is a half-configured env — per
             // the contract above it must NOT register the client bean, and it
             // must not fail context refresh either: degrade to fail-open.
             log.warn(

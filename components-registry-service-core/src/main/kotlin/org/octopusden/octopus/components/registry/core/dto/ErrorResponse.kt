@@ -16,8 +16,8 @@ import com.fasterxml.jackson.annotation.JsonProperty
 @JsonIgnoreProperties(ignoreUnknown = true)
 data class ErrorResponse(
     @JsonProperty("errorMessage") val errorMessage: String,
-    // NON_NULL is wire-compat-bearing: v1-v3 ERROR bodies are byte-diffed against the baseline, and
-    // an emitted `"errorCode": null` diverges on every error case. Null = omit the field.
+    // NON_NULL keeps the v1-v3 error body shape: an emitted `"errorCode": null` would add a field
+    // to every error response. Null = omit the field.
     @JsonInclude(JsonInclude.Include.NON_NULL)
     @JsonProperty("errorCode") val errorCode: String? = null,
 )

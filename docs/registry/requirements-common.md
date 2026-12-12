@@ -49,7 +49,7 @@
 | SYS-044 | releaseManager / securityChampion are ordered multi-value (`string[]`) in v4 with keep-first dedupe; legacy v1/v2/v3 keep the comma-joined `String`; componentOwner stays single-value and is removed from the global component-defaults surface                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | High | unit + integration-test | ✅ Tested |
 | SYS-045 | GET /components?distributionExplicit= / ?distributionExternal= activate the two scalar distribution boolean filters (mirror `solution`; `=false` excludes NULL rows)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Medium | integration-test | ✅ Tested |
 | SYS-046 | clientCode / jiraProjectKey / parentComponentName / groupKey become multi-value exact-IN filters (CSV / repeatable); 4 companion in-use meta endpoints (/meta/client-codes, /meta/jira-project-keys, /meta/parent-component-names, /meta/group-keys)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | High | integration-test | ✅ Tested |
-| SYS-047 | git-only no-DB boot mode: the `no-db` profile excludes the JDBC/JPA/Flyway auto-configs and gates every DB-coupled bean off (`@ConditionalOnDatabaseEnabled`), so the service boots with no database and serves v1/v2/v3 from the Git resolver — the compat git-mode stand (id18) needs no Postgres                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | High | unit / context-load test | ✅ Tested |
+| SYS-047 | git-only no-DB boot mode: the `no-db` profile excludes the JDBC/JPA/Flyway auto-configs and gates every DB-coupled bean off (`@ConditionalOnDatabaseEnabled`), so the service boots with no database and serves v1/v2/v3 from the Git resolver — git mode needs no Postgres                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | High | unit / context-load test | ✅ Tested |
 | SYS-048 | A no-op write (component or field-override save whose old/new snapshots carry no field-level diff) writes no audit row; CREATE/DELETE keep theirs                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | High | unit-test | ✅ Tested |
 | SYS-049 | Git-history backfill records a component's first appearance with action `MIGRATED` (not `CREATE`); both audit read endpoints hide `MIGRATED` by default and opt back in via `includeMigrated=true`. `/audit/recent` additionally honours an explicit `action=MIGRATED` filter (the entity-history endpoint takes only `includeMigrated`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | High | unit + integration-test | ✅ Tested |
 | SYS-050 | Field-override (version-range) create/update/delete each publish a Component `UPDATE` audit event with an attribute-keyed diff                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | High | integration-test | ✅ Tested |
@@ -1589,7 +1589,7 @@ Mirrors SYS-040 (labels) / SYS-042 (system): a filter change plus a companion in
 **Status:** ✅ Tested
 
 **Motivation:**
-The `[1.8]` git-mode compat stand (id18) runs the candidate with
+The git-mode candidate runs with
 `auto-migrate=false` + `default-source=git`, serving every v1/v2/v3 request from
 the Git resolver. Before this change the candidate still booted a full JPA +
 Flyway + Hikari stack against Postgres purely because the active profile supplied a
@@ -1610,7 +1610,7 @@ Postgres for nothing (follow-up from #308 / #309, issue #310).
   import / component-management / audit / field-config / git-history / migration /
   TeamCity-sync services, the TeamCity scheduler, the migration executor, the audit +
   field-config listeners, and the v4 CRUD / admin / audit / config controllers. With
-  the flag unset, db-mode (id17) is unchanged.
+  the flag unset, db-mode is unchanged.
 - The pure-Git `ComponentRegistryResolverImpl` already implements the full
   `ComponentRegistryResolver` interface; when the `@Primary` routing resolver drops
   out it becomes the **sole** resolver, so every v1/v2/v3 consumer binds to it — the
@@ -1620,9 +1620,6 @@ Postgres for nothing (follow-up from #308 / #309, issue #310).
   dependencies: status `dbComponentCount` is null-safe (0), and `updateCache` keeps
   its per-pod refresh lock in **both** modes but skips the DB-only migration-status
   / 410-retirement gate when no `ImportService` is wired.
-- Local stand: `teamcity-run.sh` / `candidate.sh` run git-mode with the `no-db`
-  profile and do NOT start Postgres (id18 drops the `POSTGRES_IMAGE` pull); db-mode
-  (id17) is untouched.
 
 **Acceptance criteria:**
 1. With the `no-db` profile active the context starts with **no `DataSource` bean**
@@ -3131,11 +3128,7 @@ adding or removing a component leaves them identical.
   `ComponentsRegistryServiceImpl`, alongside the three DB-layer dependencies already
   handled that way — so in no-db mode the whole token is `null` rather than a
   half-populated string (see SYS-047).
-- The compat-test's local `ServiceStatusSnapshot` projection is annotated
-  `@JsonIgnoreProperties(ignoreUnknown = true)` so an additive `/service/status` field
-  does not break the precondition probe against an older baseline. `/service/status`
-  stays outside the compat surface (`docs/registry/api-compat-deltas.md`), and this is a
-  v2 operational endpoint, so the v4 `api-changelog.md` does not apply.
+- `/service/status` is a v2 operational endpoint, so the v4 `api-changelog.md` does not apply.
 
 **Acceptance criteria:**
 1. With the database layer wired, `GET /rest/api/2/components-registry/service/status`

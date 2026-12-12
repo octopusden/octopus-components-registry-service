@@ -12,8 +12,7 @@ import org.octopusden.octopus.components.registry.core.dto.ErrorResponse
 /**
  * Wire-compat guard for the `errorCode` field (CRS #358): a NULL code must be
  * OMITTED from the serialized body, not emitted as `"errorCode": null` — the
- * [1.7]/[1.8] compat oracles byte-diff v1–v3 ERROR bodies against the 2.0.87
- * baseline, and an always-present null key produced 2 691 KEY_MISSING_BASELINE
+ * v1–v3 ERROR bodies must match the 2.0.87 baseline, and an always-present null key produced 2 691 KEY_MISSING_BASELINE
  * divergences (build 2.0.88-3928, every error-returning case in the smoke set).
  * Responses that DO carry a code (v4 conflict handlers) keep emitting it.
  */
