@@ -86,13 +86,13 @@ The scenarios apply to components whose effective source is the database, at sup
 - **GIVEN** a component whose effective source is Git
 - **THEN** its v1–v3 output for named reads does not change
 
-### Requirement: Every v4-writable configuration path is classified and reflected by its readers
+### Requirement: Every v4-writable configuration path is classified, and the named scenarios are read back
 
-Every configuration path writable through the v4 component and override write paths SHALL appear in the write→read matrix with its applicable readers and expected transforms. For each cell, a value written through v4 SHALL be returned by the reader, read over HTTP after a fresh persistence context, or the cell SHALL be listed as a known gap with a TD reference.
+Every configuration path writable through the v4 component and override write paths SHALL be classified in the consistency guard, and every unclassified field of the v4 write request types SHALL fail the build. The named write→read scenarios SHALL write through v4 and read each reader they check over HTTP after a fresh persistence context. A failing scenario/step × reader cell SHALL be listed as a known gap with a TD reference.
 
 #### Scenario: An unclassified writable path fails the build
 
-- **WHEN** a property is added to a v4 write request type or to the configuration row accessors and the matrix does not classify it
+- **WHEN** a property is added to a v4 write request type or to the configuration row accessors and the classification does not cover it
 - **THEN** the consistency test fails
 
 #### Scenario: A fixed known gap must be removed

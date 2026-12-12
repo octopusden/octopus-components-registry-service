@@ -9,7 +9,7 @@
   - [x] 1.3.4 Migration test on a seeded V13 database: one fixture per decision-table row, including a blank `B`, a blank `C`, a conflict with a v4 audit event, an unexplained conflict without one, and one recorded only by the git-history import, asserting the "After" column and the log.
   - [x] 1.3.5 Rollback-and-return test at the migration seam: after V15 and a blank clear through v4, set `C` directly as the old binary would (PATCH, create, import), restart Flyway, and assert the callback moved `C` to `B`, nulled `C`, and that v1–v3 return the old binary's value.
   - [x] 1.3.6 No BASE row with a non-null `C` fails both V15 and the callback, naming the component; with a null `C` it is skipped and counted.
-  - [ ] 1.3.7 A Git-routed component does not change for named reads.
+  - [x] 1.3.7 A Git-routed component does not change for named reads. (`git-routed control does not change for named reads` in `EditorResolverConsistencyTest`, SYS-117)
 - [x] 1.4 `fix:` commit:
   - [x] 1.4.1 `V15__hotfix_version_format_on_base.sql` per the decision table, then null the column wherever a BASE row exists; the column stays, unmapped.
   - [x] 1.4.1a `afterMigrate` callback: move a non-null `C` to `B` and null it; fail on no BASE row with a non-null `C`.
@@ -38,8 +38,8 @@
 
 ## 4. Write→read consistency guard
 
-- [ ] 4.1 Requirement `SYS-113`: every v4-writable configuration path in scope is classified in the matrix and every applicable reader agrees, with known gaps TD-referenced.
-- [ ] 4.2 The matrix (design Decision 3) and the reflection completeness check, with explicit classifications and the supported-versions exclusion.
-- [ ] 4.3 The named scenarios, read over HTTP after a fresh persistence context.
-- [ ] 4.4 `editor-resolver-known-gaps.txt` keyed by scenario × reader, one `TD-NNN` file per entry, seeded from the #586 audit.
-- [ ] 4.5 The test fails on an unlisted failure and on a listed entry that passes.
+- [x] 4.1 Requirement `SYS-117` (renumbered from `SYS-113`: that id is already used in `requirements-common.md` for the origin field). Every v4-writable configuration path in scope is classified in the matrix and every reader the scenarios check agrees, with known gaps TD-referenced.
+- [x] 4.2 Classification of writable paths with explicit reasons, and the reflection completeness check, including the excluded write bodies (supported-versions PUT, template create, TeamCity checkout-layout sync). Descoped: the cell-by-cell driver over `path × operation × reader` is not part of this change (design Decision 3).
+- [x] 4.3 The named scenarios, read over HTTP after a fresh persistence context. Descoped: the Java/Maven RMS cells, tracked in TD-032; the Portal payload scenario is out of scope.
+- [x] 4.4 `editor-resolver-known-gaps.txt` keyed by scenario/step × reader, with its loader and one `TD-NNN` file per entry. No entries: no scenario diverged. The #586 audit findings are tracked in #586, not here, since no scenario reproduces them.
+- [x] 4.5 The test fails on an unlisted failure and on a listed entry that passes. Both paths were exercised by a deliberately broken run (a bogus known-gap entry, then a diverging expectation), each reverted. The #585 scenario `imported-base-edit` is a failing guard: with the v4 BASE write skipped, `imported-base-edit/edit × V4_DETAIL` fails as an unlisted divergence. The other scenarios pass on the current code and have not been shown to fail for their bug.
