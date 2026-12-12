@@ -240,7 +240,8 @@ also removes the V15 `afterMigrate` callback.
 
   Before rolling forward again, run the pre-deploy query above; a non-zero count means a value written
   during the rollback is still in the column (3.3.1–3.3.2 move it onto BASE only at their next start), so
-  restart the old image once. Then drop the column by hand; Flyway does not run V16 a second time.
+  start a 3.3.1–3.3.2 image once (also after a rollback to a binary before 3.3.1). Then drop the column by
+  hand; Flyway does not run V16 a second time.
 
 ## Report: range overrides equal to BASE
 
