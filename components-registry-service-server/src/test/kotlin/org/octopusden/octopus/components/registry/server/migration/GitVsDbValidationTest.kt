@@ -99,15 +99,39 @@ class GitVsDbValidationTest {
     /**
      * ADR-021: the effective Jira display name resolves `jiraDisplayName ?: displayName` on the DB
      * path only — the Groovy loader is deliberately left alone, so deploying without migration keeps the
-     * pre-v3 output. So these two fields diverge between Git and DB BY DESIGN. They are excluded from the parity compare here and
-     * pinned positively by [`VAL-011`] instead; every other field on the same payload keeps being
-     * compared.
+     * pre-v3 output. So these fields are compared by rule, not for equality: a Jira display name set in
+     * Git must come back unchanged from DB; where Git has none, DB serves the component's own display
+     * name (the legacy `$.name`, identical on both sources), and `detailedComponentVersion.component`
+     * falls back further to the component key.
      */
-    private val adr021DivergentPaths =
-        listOf("component.displayName", "jiraComponentVersion.component.displayName", "detailedComponentVersion.component")
+    private val adr021DisplayNamePaths =
+        listOf(
+            "component.displayName",
+            "jiraComponentVersion.component.displayName",
+            "detailedComponentVersion.component",
+        )
 
-    // Base row = newest range on the DB path, first range on Git (requirements-migration.md, 2026-07 amendment).
-    private val newestRangeBaseComponents = setOf("risk-assessment", "terminal-driver", "tokenization-service")
+    // Base row = newest range on the DB path, first range on Git (requirements-migration.md, 2026-07 amendment),
+    // so the unversioned /components/{name} differs in the fields that differ between those ranges.
+    private val newestRangeBaseDivergentPaths =
+        mapOf(
+            "risk-assessment" to listOf("distribution.docker"),
+            "terminal-driver" to listOf("escrow.generation"),
+            "tokenization-service" to listOf("distribution.GAV"),
+        )
+
+    /** The ADR-021 rules for component [name]. */
+    private fun adr021DisplayNameRules(name: String): List<Customization> {
+        val displayName = jsonAt(mvc.perform(get("/rest/api/2/components/$name").accept(APPLICATION_JSON)), "name")
+        return adr021DisplayNamePaths.map { path ->
+            val fallback = if (path == "detailedComponentVersion.component") displayName ?: name else displayName
+            // JSONAssert passes (actual, expected): here (db, git).
+            Customization(path) { db, git ->
+                val gitValue = (git as? String)?.takeIf { it.isNotEmpty() && it != name }
+                (db as? String) == (gitValue ?: fallback)
+            }
+        }
+    }
 
     private fun versionFor(name: String): String = versionMap.getOrDefault(name, "1.0.0")
 
@@ -194,7 +218,7 @@ class GitVsDbValidationTest {
     private fun compareEndpoint(
         componentName: String,
         path: String,
-        ignoredJsonPaths: List<String> = emptyList(),
+        customizations: List<Customization> = emptyList(),
     ): String? {
         // Git response
         sourceRegistry.setComponentSource(componentName, "git")
@@ -217,18 +241,11 @@ class GitVsDbValidationTest {
         val dbJson = dbResponse.contentAsString
 
         return try {
-            if (ignoredJsonPaths.isEmpty()) {
-                JSONAssert.assertEquals(gitJson, dbJson, JSONCompareMode.LENIENT)
-            } else {
-                JSONAssert.assertEquals(
-                    gitJson,
-                    dbJson,
-                    CustomComparator(
-                        JSONCompareMode.LENIENT,
-                        *ignoredJsonPaths.map { Customization(it) { _, _ -> true } }.toTypedArray(),
-                    ),
-                )
-            }
+            JSONAssert.assertEquals(
+                gitJson,
+                dbJson,
+                CustomComparator(JSONCompareMode.LENIENT, *customizations.toTypedArray()),
+            )
             null
         } catch (e: AssertionError) {
             e.message
@@ -242,10 +259,10 @@ class GitVsDbValidationTest {
     private fun safeCompareEndpoint(
         componentName: String,
         path: String,
-        ignoredJsonPaths: List<String> = emptyList(),
+        customizations: List<Customization> = emptyList(),
     ): String? =
         try {
-            compareEndpoint(componentName, path, ignoredJsonPaths)
+            compareEndpoint(componentName, path, customizations)
         } catch (e: Exception) {
             "Exception: ${e.javaClass.simpleName}: ${e.message?.take(200)}"
         } finally {
@@ -301,7 +318,7 @@ class GitVsDbValidationTest {
         val failures = mutableListOf<String>()
         for (name in sampleComponents) {
             val ver = versionFor(name)
-            val diff = safeCompareEndpoint(name, "/rest/api/2/components/$name/versions/$ver", adr021DivergentPaths)
+            val diff = safeCompareEndpoint(name, "/rest/api/2/components/$name/versions/$ver", adr021DisplayNameRules(name))
             if (diff != null) failures.add("[$name@$ver] $diff")
         }
         if (failures.isNotEmpty()) {
@@ -398,7 +415,7 @@ class GitVsDbValidationTest {
                 safeCompareEndpoint(
                     name,
                     "/rest/api/2/components/$name/versions/$ver/jira-component",
-                    adr021DivergentPaths,
+                    adr021DisplayNameRules(name),
                 )
             if (diff != null) failures.add("[$name@$ver] $diff")
         }
@@ -475,8 +492,8 @@ class GitVsDbValidationTest {
     // -------------------------------------------------------------------------
 
     /**
-     * The three paths in [adr021DivergentPaths] are excluded from the VAL-002/VAL-004 parity
-     * compare, so something has to prove the divergence is the intended one and not silence.
+     * The paths in [adr021DisplayNamePaths] are compared by rule in VAL-002/VAL-004/VAL-010;
+     * this pins the fallback case end to end on components that set no Jira display name.
      *
      * Asserts the actual contract: Git still serves `null` (the opt-in `jira.displayName` is
      * unset for these components), the DB path serves the component's own display name, and
@@ -530,14 +547,20 @@ class GitVsDbValidationTest {
     @Test
     @DisplayName("VAL-010: Bulk validation — all components, all endpoints, full divergence report")
     fun `VAL-010 bulk canary`() {
+        assertTrue(
+            allComponentNames.containsAll(newestRangeBaseDivergentPaths.keys),
+            "Fixture no longer has ${newestRangeBaseDivergentPaths.keys - allComponentNames.toSet()}",
+        )
         val divergences = mutableListOf<Divergence>()
 
         for (name in allComponentNames) {
+            val displayNameRules = adr021DisplayNameRules(name)
+            val newestRangeIgnores =
+                newestRangeBaseDivergentPaths[name].orEmpty().map { Customization(it) { _, _ -> true } }
+
             // Endpoint 1: component by name (no version needed)
-            if (name !in newestRangeBaseComponents) {
-                safeCompareEndpoint(name, "/rest/api/2/components/$name")?.let {
-                    divergences.add(Divergence(name, "GET /components/$name", it))
-                }
+            safeCompareEndpoint(name, "/rest/api/2/components/$name", newestRangeIgnores)?.let {
+                divergences.add(Divergence(name, "GET /components/$name", it))
             }
 
             // Endpoint 2: maven-artifacts (no version needed)
@@ -552,7 +575,7 @@ class GitVsDbValidationTest {
             val versionBase = "/rest/api/2/components/$name/versions/$ver"
 
             // Endpoint 3: detailed component by version
-            safeCompareEndpoint(name, versionBase, adr021DivergentPaths)?.let {
+            safeCompareEndpoint(name, versionBase, displayNameRules)?.let {
                 divergences.add(Divergence(name, "GET .../versions/$ver", it))
             }
 
@@ -562,7 +585,7 @@ class GitVsDbValidationTest {
             }
 
             // Endpoint 5: jira-component
-            safeCompareEndpoint(name, "$versionBase/jira-component", listOf("component.displayName"))?.let {
+            safeCompareEndpoint(name, "$versionBase/jira-component", displayNameRules)?.let {
                 divergences.add(Divergence(name, "GET .../versions/$ver/jira-component", it))
             }
 
