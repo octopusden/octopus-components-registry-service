@@ -107,6 +107,10 @@ octopusQuality {
         // `qualityCoverage` stays the entry point, so the shared workflow's default command holds.
         enabled = false
     }
+    familyVersions {
+        align = true
+        failOnViolation = true
+    }
 }
 
 def adocProperties = [:]
