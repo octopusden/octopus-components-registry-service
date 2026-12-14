@@ -140,6 +140,15 @@ class VcsSettingsVersionCutTest {
                     hotfixBranch = null,
                     majorVersionFormat = "\$major.0",
                 ),
+                componentEntity(
+                    ROUNDING_COMPONENT,
+                    "ROUNDING",
+                    hotfixVersionFormat = null,
+                    hotfixBranch = null,
+                    majorVersionFormat = "\$major.\$minor.\$service.\$fix",
+                    releaseVersionFormat = "\$major.\$minor.\$service.\$fix",
+                    lineVersionFormat = "\$major.\$minor.\$serviceCBranch",
+                ),
             )
         components.forEach { `when`(componentRepository.findByComponentKey(it.componentKey)).thenReturn(it) }
         `when`(componentRepository.findAll()).thenReturn(components.toMutableList())
@@ -158,6 +167,8 @@ class VcsSettingsVersionCutTest {
         hotfixVersionFormat: String?,
         hotfixBranch: String?,
         majorVersionFormat: String = "\$major",
+        releaseVersionFormat: String = "\$major.\$minor.\$service",
+        lineVersionFormat: String = "\$major",
     ): ComponentEntity {
         val component = ComponentEntity(id = UUID.randomUUID(), componentKey = key)
         val base =
@@ -172,8 +183,8 @@ class VcsSettingsVersionCutTest {
                 deprecated = false,
             )
         base.jiraMinorVersionFormat = majorVersionFormat
-        base.jiraLineVersionFormat = "\$major"
-        base.jiraReleaseVersionFormat = "\$major.\$minor.\$service"
+        base.jiraLineVersionFormat = lineVersionFormat
+        base.jiraReleaseVersionFormat = releaseVersionFormat
         base.jiraHotfixVersionFormat = hotfixVersionFormat
         base.vcsEntries.add(
             VcsSettingsEntryEntity(
@@ -193,6 +204,7 @@ class VcsSettingsVersionCutTest {
         private const val COMPONENT = "parentComponent"
         private const val HOTFIX_COMPONENT = "hotfixComponent"
         private const val LITERAL_COMPONENT = "literalComponent"
+        private const val ROUNDING_COMPONENT = "roundingComponent"
         private const val ALL_VERSIONS = "(,0),[0,)"
 
         // component, requested version -> expected tag. parentComponent: the first three are
@@ -202,7 +214,9 @@ class VcsSettingsVersionCutTest {
         // hotfix branch set): a hotfix version as is, a release version by the build format, and a
         // cut version kept with hotfix enabled too. literalComponent (major format $major.0): a
         // version cut to the major format keeps its parts although the literal fills the dropped
-        // position, while zero-only and major versions are padded as before.
+        // position, while zero-only and major versions are padded as before. roundingComponent (line
+        // format $major.$minor.$serviceCBranch, the only one "2.2.3" matches): the rounded service
+        // part is still used, so nothing is cut and the build format applies as before.
         private const val CASES = """parentComponent, 2.2,     parentComponent-2.2
             parentComponent, 5.3,     parentComponent-5.3
             parentComponent, 6.15,    parentComponent-6.15
@@ -217,6 +231,7 @@ class VcsSettingsVersionCutTest {
             literalComponent, 6.15,   literalComponent-6.15
             literalComponent, 2.2.1,  literalComponent-2.2.1
             literalComponent, 2.0,    literalComponent-2.0.0
-            literalComponent, 2,      literalComponent-2.0.0"""
+            literalComponent, 2,      literalComponent-2.0.0
+            roundingComponent, 2.2.3, roundingComponent-2.2.0.0"""
     }
 }

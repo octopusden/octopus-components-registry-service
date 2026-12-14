@@ -65,3 +65,19 @@ literalComponent {
         majorVersionFormat = '$major.0'
     }
 }
+
+// A three-part version that only the line format matches, and the line format rounds the service
+// part to tens ($serviceCBranch): "2.2.3" becomes "2.2.00". The format still uses the service
+// part, so nothing is cut and the tag keeps the build format as before.
+roundingComponent {
+    componentOwner = "user1"
+    vcsUrl = "ssh://git@example/rounding"
+    groupId = "org.octopusden.octopus.rounding"
+
+    jira {
+        projectKey = "ROUNDING"
+        majorVersionFormat = '$major.$minor.$service.$fix'
+        releaseVersionFormat = '$major.$minor.$service.$fix'
+        lineVersionFormat = '$major.$minor.$serviceCBranch'
+    }
+}
