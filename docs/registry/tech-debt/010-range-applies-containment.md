@@ -163,8 +163,6 @@ Per `project_crs_schema_v2_migration_policy`: schema-v2 is not in prod yet. The 
 
 The conservative-false behaviour means consumers see *fewer* overrides than the DSL intended, not *wrong* overrides. End-users get the unmodified base value where they expected an overridden value — visible only on the specific enumeration endpoints and only for components whose DSL has strict-containment override stacks. None of those components are in the smoke set today.
 
-Trace-replay against the candidate stand surfaces this if it bites; if no diff appears in compat-test, no production caller is affected.
-
 ## Related
 
 - `EntityMappers.kt` — `rangeApplies` (the former FIXME callsite); the `// see TD-010` KDoc is now the

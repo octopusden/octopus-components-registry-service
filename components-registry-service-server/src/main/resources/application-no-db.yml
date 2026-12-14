@@ -1,8 +1,7 @@
 # SYS-047: no-DB boot mode. Activate this profile (alongside the usual
 # dev / dev-vcs-local / local set) to run the service with NO database at all:
 # every v1/v2/v3 request is served by the Git resolver — the same code path as
-# the pre-v3 (2.0.87) baseline. Used by the git-mode compat local stand (id18),
-# which no longer needs Postgres.
+# the pre-v3 (2.0.87) baseline. Needs no Postgres.
 #
 # This profile is the single switch. It does two things:
 #  1. Excludes the JDBC/JPA/Flyway auto-configurations so Spring never opens a
@@ -12,12 +11,12 @@
 #  2. Sets components-registry.database.enabled=false, which makes every
 #     DB-coupled bean (@ConditionalOnDatabaseEnabled) drop out of the context.
 #
-# db-mode (id17) never activates this profile and never sets the flag, so it is
+# The default (db) mode never activates this profile and never sets the flag, so it is
 # completely unchanged (every gated bean is matchIfMissing=true).
 #
 # Note: this profile does NOT disable Spring Cloud Config itself — that is a
 # bootstrap-context concern. Activate `no-db` alongside a profile that turns Cloud
-# Config off at bootstrap (the `dev` suite does, same as db-mode id17); tests use
+# Config off at bootstrap (the `dev` suite does, same as the db mode); tests use
 # `bootstrap-no-db.yml`. Running `no-db` with neither would hit the Config Server
 # bootstrap retry loop.
 spring:

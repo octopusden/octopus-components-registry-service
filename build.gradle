@@ -29,7 +29,6 @@ plugins {
 // Deliberately NOT listed:
 //   components-registry-service-server, components-registry-cli — deployables (docker image on
 //     ghcr / built locally per the CLI README);
-//   components-registry-compat-test — internal harness;
 //   test-common — this repository's own test data. Its only non-empty artifact is the
 //     test-fixtures jar, which the client, light-client and server tests use as
 //     `testFixtures(project(':test-common'))`, so it needs no publication;
@@ -86,11 +85,11 @@ octopusQuality {
     }
     // NOTE: in octopus-quality 2.5.2 `excludeProjects` maps ONLY to coverage exclusion
     // (coverageExcludedProjects) — it does NOT exclude these modules from qualityStatic, which
-    // runs checkstyle/pmd/codenarc/detekt/ktlint over ALL subprojects. These four are excluded
-    // from the aggregate coverage gate (CLI/automation/compat-test/test-common are tooling/test
+    // runs checkstyle/pmd/codenarc/detekt/ktlint over ALL subprojects. These three are excluded
+    // from the aggregate coverage gate (CLI/automation/test-common are tooling/test
     // modules where unit coverage is not meaningful). Their static analysis (incl. detekt/ktlint)
     // still runs and is gated via each module's baseline.
-    excludeProjects('components-registry-automation', 'components-registry-compat-test', 'test-common', 'components-registry-cli')
+    excludeProjects('components-registry-automation', 'test-common', 'components-registry-cli')
     // `errorProne` runs ErrorProne on every module whose Java sources reach javac; only its
     // on-by-default ERROR checks are active, and `failOnViolation` governs whether they fail
     // the compile.
@@ -557,7 +556,7 @@ gradle.projectsEvaluated {
         // components-registry-cli is a standalone CLI tool (like -automation): much of its code is
         // Clikt wiring / main() / gated interactive auth paths that unit coverage can't meaningfully
         // reach. Excluded from the aggregate coverage gate, consistent with octopusQuality.excludeProjects.
-        !(it.name in ['components-registry-automation', 'components-registry-compat-test', 'test-common', 'components-registry-cli'])
+        !(it.name in ['components-registry-automation', 'test-common', 'components-registry-cli'])
     }
     def testTargets = coverageProjects.findAll { it.tasks.findByName('test') != null }
 
