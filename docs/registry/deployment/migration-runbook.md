@@ -222,8 +222,10 @@ left unmapped. The value lives on the BASE configuration row
 (`component_configurations.jira_hotfix_version_format`), which this migration does not touch. The release
 also removes the V15 `afterMigrate` callback.
 
-- **Before deploy:** confirm that no component holds a value in the column, with or without a BASE row
-  (expect `0`). This release has no callback, so such a value would be lost.
+- **Before deploy (optional):** V16 checks this itself: if any component still holds a non-blank value
+  in the column, with or without a BASE row, the migration fails, names the components and drops
+  nothing (this release has no callback to move such a value). To find out before the deploy instead of
+  at startup, run (expect `0`):
 
   ```sql
   SELECT count(*) FROM components
@@ -238,7 +240,7 @@ also removes the V15 `afterMigrate` callback.
   ALTER TABLE components ADD COLUMN jira_hotfix_version_format VARCHAR(255);
   ```
 
-  Before rolling forward again, run the pre-deploy query above; a non-zero count means a value written
+  Before rolling forward again, run the pre-deploy query above (V16 is already recorded as applied, so its check does not run again); a non-zero count means a value written
   during the rollback is still in the column (3.3.1–3.3.2 move it onto BASE only at their next start), so
   start a 3.3.1–3.3.2 image once (also after a rollback to a binary before 3.3.1). Then drop the column by
   hand; Flyway does not run V16 a second time.

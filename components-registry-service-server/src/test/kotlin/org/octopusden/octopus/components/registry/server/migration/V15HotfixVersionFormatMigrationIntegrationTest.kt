@@ -187,6 +187,34 @@ class V15HotfixVersionFormatMigrationIntegrationTest {
         }
     }
 
+    @Test
+    @DisplayName("SYS-116: V16 fails while a component column still holds a hotfix version format, and drops nothing")
+    fun `SYS-116 V16 fails while the component column still holds a hotfix version format`() {
+        PostgreSQLContainer("postgres:16-alpine").use { postgres ->
+            postgres.start()
+            postgres.flyway("15").migrate()
+            DriverManager.getConnection(postgres.jdbcUrl, postgres.username, postgres.password).use { conn ->
+                // A value written by a binary before 3.3.1 after V15: non-blank, with a BASE row.
+                conn.component("guarded-base", "LEFT")
+                conn.base("guarded-base", "B")
+                // Whitespace only: no value, must not block V16.
+                conn.component("whitespace-only", "  ")
+
+                val error = assertThrows<FlywayException> { postgres.flyway().migrate() }
+
+                assertTrue(error.message!!.contains("V16:"), "names the migration: ${error.message}")
+                assertTrue(error.message!!.contains("guarded-base"), "names the component: ${error.message}")
+                assertTrue(!error.message!!.contains("whitespace-only"), "does not name a blank component: ${error.message}")
+                assertEquals(1, conn.columnCount("components", "jira_hotfix_version_format"), "component column is kept")
+                assertEquals(
+                    mapOf("guarded-base" to ("B" to "LEFT"), "whitespace-only" to (null to "  ")),
+                    conn.state(),
+                    "nothing is lost",
+                )
+            }
+        }
+    }
+
     private fun Connection.columnCount(
         table: String,
         column: String,
