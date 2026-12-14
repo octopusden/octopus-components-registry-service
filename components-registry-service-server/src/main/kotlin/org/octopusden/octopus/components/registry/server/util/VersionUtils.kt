@@ -69,14 +69,17 @@ fun vcsSettingsVersion(
 ): String {
     val component = jiraComponentVersion.component
     val normalizedVersion = jiraComponentVersion.version
-    if (!jiraComponentVersionFormatter.matchesBuildVersionFormat(component, requestedVersion, false)) {
-        val normalizationFormat =
-            jiraComponentVersionFormatter.getNormalizationFormat(component, requestedVersion, false, hotfixEnabled)
-        if (normalizationFormat != null &&
-            dropsNonZeroPart(numericVersionFactory, requestedVersion, normalizationFormat)
-        ) {
-            return requestedVersion
-        }
+    if (!jiraComponentVersionFormatter.matchesBuildVersionFormat(component, requestedVersion, false) &&
+        (
+            dropsTrailingNonZeroPart(numericVersionFactory, requestedVersion, normalizedVersion) ||
+                formatLeavesOutNonZeroPart(
+                    numericVersionFactory,
+                    requestedVersion,
+                    jiraComponentVersionFormatter.getNormalizationFormat(component, requestedVersion, false, hotfixEnabled),
+                )
+        )
+    ) {
+        return requestedVersion
     }
     val versionFormat = component.componentVersionFormat
     val buildVersion = versionFormat.buildVersionFormat.formatVersion(numericVersionFactory, normalizedVersion)
@@ -90,25 +93,50 @@ fun vcsSettingsVersion(
 }
 
 /**
- * Whether [format] leaves out a non-zero part of [requestedVersion]. A part is kept when changing
- * it changes the formatted version; a part the format has no variable for, or fills with a
- * literal, does not. The change is large ([PART_PROBE_STEP]) so that computed variables that
- * round a part (`$serviceCBranch` rounds to tens) still see it.
+ * Whether the normalized version has fewer parts than the requested one and a part it lost is
+ * not zero: "2.2" normalized to "2". This also covers formats that skip a part and so shift the
+ * rest ("2.0.3" with `$major.$service` normalizes to "2.3").
  */
-private fun dropsNonZeroPart(
+private fun dropsTrailingNonZeroPart(
     numericVersionFactory: NumericVersionFactory,
     requestedVersion: String,
-    format: String,
+    normalizedVersion: String,
 ): Boolean {
     val requested = numericVersionFactory.create(requestedVersion)
+    val normalized = numericVersionFactory.create(normalizedVersion)
+    return (normalized.itemsCount until requested.itemsCount).any { requested.getItem(it) != 0 }
+}
+
+/**
+ * Whether [format] leaves out a non-zero part of [requestedVersion]. A part is kept when the
+ * format carries its value: setting the part to [PART_PROBE_LOW] and to [PART_PROBE_HIGH] gives
+ * two different formatted versions. A part the format has no variable for, fills with a literal,
+ * or only tests (`$minorC` adds one to the minor when the service is 99) gives the same result
+ * for both and is left out.
+ *
+ * The probes are fixed values, far apart and away from the special 99, so the result does not
+ * depend on the part's own value (no overflow near [Int.MAX_VALUE]) and a variable that rounds a
+ * part (`$serviceCBranch` rounds to tens) still tells them apart.
+ */
+private fun formatLeavesOutNonZeroPart(
+    numericVersionFactory: NumericVersionFactory,
+    requestedVersion: String,
+    format: String?,
+): Boolean {
+    if (format == null) {
+        return false
+    }
+    val requested = numericVersionFactory.create(requestedVersion)
     val parts = IntArray(requested.itemsCount) { requested.getItem(it) }
-    val formatted = requested.formatVersion(format)
+
+    fun formattedWith(
+        index: Int,
+        value: Int,
+    ) = numericVersionFactory.create(*parts.copyOf().also { it[index] = value }).formatVersion(format)
     return parts.indices.any { index ->
-        parts[index] != 0 &&
-            numericVersionFactory
-                .create(*parts.copyOf().also { it[index] += PART_PROBE_STEP })
-                .formatVersion(format) == formatted
+        parts[index] != 0 && formattedWith(index, PART_PROBE_LOW) == formattedWith(index, PART_PROBE_HIGH)
     }
 }
 
-private const val PART_PROBE_STEP = 100
+private const val PART_PROBE_LOW = 1000
+private const val PART_PROBE_HIGH = 2000
