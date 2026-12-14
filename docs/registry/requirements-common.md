@@ -108,6 +108,7 @@
 | SYS-113 | The v4 component detail returns `origin`: `{type: PROFILE, id, version: null}`, `{type: COMPONENT_TEMPLATE, id, version}`, or `null` when there is none; v1, v2 and v3 responses do not change                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | High | integration-test | ✅ Tested |
 | SYS-114 | No request sets or changes the origin: an `origin` in a create or update body is ignored, and an update keeps the stored origin                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | High | integration-test | ✅ Tested |
 | SYS-115 | Component templates: a `crs-list` parameter may set `options` (the values of its list it allows) and, for `labels` only, `max-selection`. Options of `build-systems` and `escrow-generation` are checked on load; a blank or repeated option, a default outside the options and a default over `max-selection` fail the template. `labels` options are checked by every dry run, a missing one being a template problem. A dry run or create rejects a value outside the options (P6) and more than `max-selection` values (P9). Describe returns the options as `values`, in configured order, and `maxSelection` | High | unit + integration-test | ✅ Tested |
+| SYS-117 | Write→read consistency of the v4 editor: a value written through v4 is returned by the readers the named scenarios check (v2 Jira component, v2 detailed version, as-code FULL and resolved, v4 detail), read over HTTP after a fresh persistence context. Every writable configuration path is classified, and the write request types are checked by reflection for unclassified fields. The named scenarios are read over HTTP; divergences are listed in `editor-resolver-known-gaps.txt` with a TD entry | High | unit + integration-test | ✅ Tested |
 
 ---
 
@@ -4245,3 +4246,56 @@ against a format the editor no longer showed.
 `` `SYS-116 V15 moves the component hotfix version format to BASE by the decision table` ``,
 `` `SYS-116 V15 fails on a component with a hotfix version format but no BASE row` ``,
 `` `SYS-116 the next start moves a format written during a rollback onto BASE` `` (4).
+
+### SYS-117: A value written through the v4 editor is what the readers return
+
+**Priority:** High
+**Test layer:** unit + integration-test
+**Status:** ✅ Tested
+
+**Motivation:**
+The v4 editor writes configuration rows that v1–v3, the as-code view and the v4 detail read back
+through different code paths. A value that one path stores and another path does not read, or
+reads as something else, shows the editor a value that builds do not use. SYS-116 was one such
+divergence; a guard is needed so that the next one fails a test instead of reaching builds.
+
+**Description:**
+- Every writable configuration path (`aspect.field` of `component_configurations`, and the marker
+  families) is classified. Non-configuration inputs and the v4-only `autoRelease` field are classified
+  with their reasons; the other v4 request bodies (supported-versions PUT, template create, TeamCity
+  checkout-layout sync) are excluded with theirs.
+- Reflection over the v4 component, configuration and override write request types, their nested
+  DTOs, the aspect request types and `SCALAR_ATTRIBUTE_PATHS` fails on any field the classification
+  does not cover. The other v4 request bodies outside that walk are excluded with their reasons.
+- The named scenarios write through the v4 HTTP API and read each reader they check over HTTP,
+  each call in its own transaction. A failing `scenario/step × reader` cell must be listed in
+  `editor-resolver-known-gaps.txt` with a TD entry; a listed cell that passes fails the test.
+- Out of scope for this requirement: a cell-by-cell driver over `path × operation × reader`,
+  Java/Maven build-parameter cells over RMS fixtures, and the Portal payload behaviour (covered in
+  the Portal repository). The driver and the RMS cells are tracked in TD-032.
+
+**Acceptance criteria:**
+1. A field added to a v4 write request type, or a scalar added to `SCALAR_ATTRIBUTE_PATHS`, without
+   a matrix classification fails the build.
+2. An imported component with a non-null BASE hotfix version format, edited through v4, returns the
+   new format on the v2 Jira component, the v2 detailed version and the as-code view.
+3. A null-clear override imported with the component survives an unrelated v4 edit, is read as
+   cleared inside its range, and is removed by a v4 delete.
+4. Versions inside, on the boundary of, outside and in a gap between hotfix override ranges resolve
+   the override or the BASE value as the range dictates.
+5. A Git-routed component's named reads do not change when DB components are written.
+6. A known gap without a matching `TD-NNN` file fails the test.
+
+**Test method:** `EditorResolverCompletenessTest` —
+`` `SYS-117 every field of a v4 write request type is classified` ``,
+`` `SYS-117 every aspect request field is a classified configuration path` ``,
+`` `SYS-117 scalar attribute paths and classified scalar paths are the same set` ``,
+`` `SYS-117 marker child fields map to classified marker paths` ``,
+`` `SYS-117 classifications do not overlap` ``,
+`` `SYS-117 every known gap references an existing TD entry` ``;
+`EditorResolverConsistencyTest` —
+`` `SYS-117 imported BASE then v4 edit reads back` ``,
+`` `SYS-117 BASE set, blank clear and null no-op read back` ``,
+`` `SYS-117 imported null-clear override survives an unrelated edit and is deleted` ``,
+`` `SYS-117 override ranges resolve inside, on the boundary, outside and in a gap` ``,
+`` `SYS-117 git-routed control does not change for named reads` ``.
