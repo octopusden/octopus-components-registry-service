@@ -181,7 +181,7 @@ Git repository is preserved read-only until all components are validated in DB +
 
 The dual-read model above assumes a database is present: every read passes through
 `ComponentRoutingResolver`, which consults the `component_source` table. For the
-**git-mode compat stand** (id18) and any "deploy v3 but do not migrate" scenario the
+"deploy v3 but do not migrate" scenario the
 DB is never read — yet the service still booted a full JPA + Flyway + Hikari stack
 just to satisfy the routing wiring.
 
@@ -200,12 +200,10 @@ unchanged. v4 CRUD / admin / audit and all migration machinery are DB-only and a
 absent in no-db mode — acceptable because the sole purpose of this mode is serving
 v1/v2/v3 from Git.
 
-**Coverage note:** because `ComponentRoutingResolver` is now absent in no-db, the
-git-mode compat stand (id18) exercises `ComponentRegistryResolverImpl` directly — it
-no longer covers `ComponentRoutingResolver`'s git branch and aggregate-merge code
-(which, with an empty `component_source`, reduced to git-only anyway). That routing
-code stays covered by db-mode (id17). This is a deliberate, accepted coverage shift,
-not a regression of the no-op invariant.
+**Coverage note:** no-db boot is pinned by `NoDbModeContextTest`; git-mode v1/v2/v3
+responses by the fixture-based `ComponentsRegistryServiceControllerTest`; Git-vs-DB parity
+of migrated components by `GitVsDbValidationTest`. The byte-identity check against the
+2.0.87 baseline (compat stands id17/id18) was retired with the compat suite (#606).
 
 See requirement **SYS-047** and `NoDbModeContextTest`.
 

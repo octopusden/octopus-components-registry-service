@@ -2,7 +2,7 @@
 
 ## Status
 
-Open · nice-to-have (defense-in-depth atop compat-test) · cluster-D follow-up
+Open · nice-to-have (defense-in-depth) · cluster-D follow-up
 
 ## Context
 
@@ -11,7 +11,7 @@ schema extension plus the `attachBuildToolBeans` import-side helper. The 8
 production database-bean carriers (Oracle / kProduct / dProduct / dDbProduct /
 cProduct components — sanitised here as a group) now have their structured
 build-tool beans correctly persisted on the BASE row, and `GET .../build-tools`
-matches baseline. Validated end-to-end via `verify.sh --reset-db` against the
+matches baseline. Validated end-to-end against the
 full 475-component compat smoke (zero `VALUE_DIFF` on `/build-tools` / `.versions/{v}`)
 and via the prod-vs-QA compat run.
 
@@ -123,10 +123,9 @@ parameterised methods in the same class.
 
 ## Risk classification
 
-Nice-to-have. Cluster-D behaviour is already exercised by compat-test on every
-manual run. Without TD-005 the worst case is "a future refactor silently
-removes attach for the KTS-only shape, regression caught at the next compat
-cycle instead of at unit-test time." Acceptable to defer; tracked so it isn't
+Nice-to-have. Without TD-005 the worst case is "a future refactor silently
+removes attach for the KTS-only shape, regression caught at the next manual
+comparison instead of at unit-test time." Acceptable to defer; tracked so it isn't
 forgotten.
 
 ## See also

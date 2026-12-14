@@ -49,7 +49,7 @@
 | SYS-044 | releaseManager / securityChampion are ordered multi-value (`string[]`) in v4 with keep-first dedupe; legacy v1/v2/v3 keep the comma-joined `String`; componentOwner stays single-value and is removed from the global component-defaults surface                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | High | unit + integration-test | ✅ Tested |
 | SYS-045 | GET /components?distributionExplicit= / ?distributionExternal= activate the two scalar distribution boolean filters (mirror `solution`; `=false` excludes NULL rows)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Medium | integration-test | ✅ Tested |
 | SYS-046 | clientCode / jiraProjectKey / parentComponentName / groupKey become multi-value exact-IN filters (CSV / repeatable); 4 companion in-use meta endpoints (/meta/client-codes, /meta/jira-project-keys, /meta/parent-component-names, /meta/group-keys)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | High | integration-test | ✅ Tested |
-| SYS-047 | git-only no-DB boot mode: the `no-db` profile excludes the JDBC/JPA/Flyway auto-configs and gates every DB-coupled bean off (`@ConditionalOnDatabaseEnabled`), so the service boots with no database and serves v1/v2/v3 from the Git resolver — the compat git-mode stand (id18) needs no Postgres                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | High | unit / context-load test | ✅ Tested |
+| SYS-047 | git-only no-DB boot mode: the `no-db` profile excludes the JDBC/JPA/Flyway auto-configs and gates every DB-coupled bean off (`@ConditionalOnDatabaseEnabled`), so the service boots with no database and serves v1/v2/v3 from the Git resolver — git mode needs no Postgres                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | High | unit / context-load test | ✅ Tested |
 | SYS-048 | A no-op write (component or field-override save whose old/new snapshots carry no field-level diff) writes no audit row; CREATE/DELETE keep theirs                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | High | unit-test | ✅ Tested |
 | SYS-049 | Git-history backfill records a component's first appearance with action `MIGRATED` (not `CREATE`); both audit read endpoints hide `MIGRATED` by default and opt back in via `includeMigrated=true`. `/audit/recent` additionally honours an explicit `action=MIGRATED` filter (the entity-history endpoint takes only `includeMigrated`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | High | unit + integration-test | ✅ Tested |
 | SYS-050 | Field-override (version-range) create/update/delete each publish a Component `UPDATE` audit event with an attribute-keyed diff                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | High | integration-test | ✅ Tested |
@@ -108,6 +108,7 @@
 | SYS-113 | The v4 component detail returns `origin`: `{type: PROFILE, id, version: null}`, `{type: COMPONENT_TEMPLATE, id, version}`, or `null` when there is none; v1, v2 and v3 responses do not change                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | High | integration-test | ✅ Tested |
 | SYS-114 | No request sets or changes the origin: an `origin` in a create or update body is ignored, and an update keeps the stored origin                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | High | integration-test | ✅ Tested |
 | SYS-115 | Component templates: a `crs-list` parameter may set `options` (the values of its list it allows) and, for `labels` only, `max-selection`. Options of `build-systems` and `escrow-generation` are checked on load; a blank or repeated option, a default outside the options and a default over `max-selection` fail the template. `labels` options are checked by every dry run, a missing one being a template problem. A dry run or create rejects a value outside the options (P6) and more than `max-selection` values (P9). Describe returns the options as `values`, in configured order, and `maxSelection` | High | unit + integration-test | ✅ Tested |
+| SYS-117 | Write→read consistency of the v4 editor: a value written through v4 is returned by the readers the named scenarios check (v2 Jira component, v2 detailed version, as-code FULL and resolved, v4 detail), read over HTTP after a fresh persistence context. Every writable configuration path is classified, and the write request types are checked by reflection for unclassified fields. The named scenarios are read over HTTP; divergences are listed in `editor-resolver-known-gaps.txt` with a TD entry | High | unit + integration-test | ✅ Tested |
 
 ---
 
@@ -1589,7 +1590,7 @@ Mirrors SYS-040 (labels) / SYS-042 (system): a filter change plus a companion in
 **Status:** ✅ Tested
 
 **Motivation:**
-The `[1.8]` git-mode compat stand (id18) runs the candidate with
+The git-mode candidate runs with
 `auto-migrate=false` + `default-source=git`, serving every v1/v2/v3 request from
 the Git resolver. Before this change the candidate still booted a full JPA +
 Flyway + Hikari stack against Postgres purely because the active profile supplied a
@@ -1610,7 +1611,7 @@ Postgres for nothing (follow-up from #308 / #309, issue #310).
   import / component-management / audit / field-config / git-history / migration /
   TeamCity-sync services, the TeamCity scheduler, the migration executor, the audit +
   field-config listeners, and the v4 CRUD / admin / audit / config controllers. With
-  the flag unset, db-mode (id17) is unchanged.
+  the flag unset, db-mode is unchanged.
 - The pure-Git `ComponentRegistryResolverImpl` already implements the full
   `ComponentRegistryResolver` interface; when the `@Primary` routing resolver drops
   out it becomes the **sole** resolver, so every v1/v2/v3 consumer binds to it — the
@@ -1620,9 +1621,6 @@ Postgres for nothing (follow-up from #308 / #309, issue #310).
   dependencies: status `dbComponentCount` is null-safe (0), and `updateCache` keeps
   its per-pod refresh lock in **both** modes but skips the DB-only migration-status
   / 410-retirement gate when no `ImportService` is wired.
-- Local stand: `teamcity-run.sh` / `candidate.sh` run git-mode with the `no-db`
-  profile and do NOT start Postgres (id18 drops the `POSTGRES_IMAGE` pull); db-mode
-  (id17) is untouched.
 
 **Acceptance criteria:**
 1. With the `no-db` profile active the context starts with **no `DataSource` bean**
@@ -3131,11 +3129,7 @@ adding or removing a component leaves them identical.
   `ComponentsRegistryServiceImpl`, alongside the three DB-layer dependencies already
   handled that way — so in no-db mode the whole token is `null` rather than a
   half-populated string (see SYS-047).
-- The compat-test's local `ServiceStatusSnapshot` projection is annotated
-  `@JsonIgnoreProperties(ignoreUnknown = true)` so an additive `/service/status` field
-  does not break the precondition probe against an older baseline. `/service/status`
-  stays outside the compat surface (`docs/registry/api-compat-deltas.md`), and this is a
-  v2 operational endpoint, so the v4 `api-changelog.md` does not apply.
+- `/service/status` is a v2 operational endpoint, so the v4 `api-changelog.md` does not apply.
 
 **Acceptance criteria:**
 1. With the database layer wired, `GET /rest/api/2/components-registry/service/status`
@@ -4249,3 +4243,56 @@ against a format the editor no longer showed.
 `` `SYS-116 V15 keeps the BASE format over a blank component format` `` (4),
 `` `SYS-116 V16 drops the component hotfix version format column and keeps the BASE column` `` (5),
 `` `SYS-116 V16 fails while the component column still holds a hotfix version format` `` (5).
+
+### SYS-117: A value written through the v4 editor is what the readers return
+
+**Priority:** High
+**Test layer:** unit + integration-test
+**Status:** ✅ Tested
+
+**Motivation:**
+The v4 editor writes configuration rows that v1–v3, the as-code view and the v4 detail read back
+through different code paths. A value that one path stores and another path does not read, or
+reads as something else, shows the editor a value that builds do not use. SYS-116 was one such
+divergence; a guard is needed so that the next one fails a test instead of reaching builds.
+
+**Description:**
+- Every writable configuration path (`aspect.field` of `component_configurations`, and the marker
+  families) is classified. Non-configuration inputs and the v4-only `autoRelease` field are classified
+  with their reasons; the other v4 request bodies (supported-versions PUT, template create, TeamCity
+  checkout-layout sync) are excluded with theirs.
+- Reflection over the v4 component, configuration and override write request types, their nested
+  DTOs, the aspect request types and `SCALAR_ATTRIBUTE_PATHS` fails on any field the classification
+  does not cover. The other v4 request bodies outside that walk are excluded with their reasons.
+- The named scenarios write through the v4 HTTP API and read each reader they check over HTTP,
+  each call in its own transaction. A failing `scenario/step × reader` cell must be listed in
+  `editor-resolver-known-gaps.txt` with a TD entry; a listed cell that passes fails the test.
+- Out of scope for this requirement: a cell-by-cell driver over `path × operation × reader`,
+  Java/Maven build-parameter cells over RMS fixtures, and the Portal payload behaviour (covered in
+  the Portal repository). The driver and the RMS cells are tracked in TD-032.
+
+**Acceptance criteria:**
+1. A field added to a v4 write request type, or a scalar added to `SCALAR_ATTRIBUTE_PATHS`, without
+   a matrix classification fails the build.
+2. An imported component with a non-null BASE hotfix version format, edited through v4, returns the
+   new format on the v2 Jira component, the v2 detailed version and the as-code view.
+3. A null-clear override imported with the component survives an unrelated v4 edit, is read as
+   cleared inside its range, and is removed by a v4 delete.
+4. Versions inside, on the boundary of, outside and in a gap between hotfix override ranges resolve
+   the override or the BASE value as the range dictates.
+5. A Git-routed component's named reads do not change when DB components are written.
+6. A known gap without a matching `TD-NNN` file fails the test.
+
+**Test method:** `EditorResolverCompletenessTest` —
+`` `SYS-117 every field of a v4 write request type is classified` ``,
+`` `SYS-117 every aspect request field is a classified configuration path` ``,
+`` `SYS-117 scalar attribute paths and classified scalar paths are the same set` ``,
+`` `SYS-117 marker child fields map to classified marker paths` ``,
+`` `SYS-117 classifications do not overlap` ``,
+`` `SYS-117 every known gap references an existing TD entry` ``;
+`EditorResolverConsistencyTest` —
+`` `SYS-117 imported BASE then v4 edit reads back` ``,
+`` `SYS-117 BASE set, blank clear and null no-op read back` ``,
+`` `SYS-117 imported null-clear override survives an unrelated edit and is deleted` ``,
+`` `SYS-117 override ranges resolve inside, on the boundary, outside and in a gap` ``,
+`` `SYS-117 git-routed control does not change for named reads` ``.
