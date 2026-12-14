@@ -54,10 +54,11 @@ class VcsSettingsResolver(
  * format with no more parts than the version has, so a version shorter than the build format
  * may fall through to the major or line format and lose parts: with release format
  * `$major.$minor.$service` and major format `$major`, "2.2" becomes "2", and the tag would be
- * built from "2.0.0". When that happens — the requested version has fewer parts than the build
- * format and normalization dropped a non-zero part of it — the requested version is used as it
- * is. Otherwise the result is unchanged: padded to the build format ("2" -> "2.0.0") or trimmed
- * to it ("2.2.1.5" -> "2.2.1").
+ * built from "2.0.0". The format may also fill a dropped part with a literal: with major format
+ * `$major.0`, "2.2" becomes "2.0". When that happens — the requested version has fewer parts than
+ * the build format and the format normalization picked drops a non-zero part of it — the
+ * requested version is used as it is. Otherwise the result is unchanged: padded to the build
+ * format ("2" -> "2.0.0") or trimmed to it ("2.2.1.5" -> "2.2.1").
  */
 fun vcsSettingsVersion(
     requestedVersion: String,
@@ -68,10 +69,14 @@ fun vcsSettingsVersion(
 ): String {
     val component = jiraComponentVersion.component
     val normalizedVersion = jiraComponentVersion.version
-    if (!jiraComponentVersionFormatter.matchesBuildVersionFormat(component, requestedVersion, false) &&
-        dropsNonZeroPart(numericVersionFactory, requestedVersion, normalizedVersion)
-    ) {
-        return requestedVersion
+    if (!jiraComponentVersionFormatter.matchesBuildVersionFormat(component, requestedVersion, false)) {
+        val normalizationFormat =
+            jiraComponentVersionFormatter.getNormalizationFormat(component, requestedVersion, false, hotfixEnabled)
+        if (normalizationFormat != null &&
+            dropsNonZeroPart(numericVersionFactory, requestedVersion, normalizationFormat)
+        ) {
+            return requestedVersion
+        }
     }
     val versionFormat = component.componentVersionFormat
     val buildVersion = versionFormat.buildVersionFormat.formatVersion(numericVersionFactory, normalizedVersion)
@@ -84,12 +89,26 @@ fun vcsSettingsVersion(
     return buildVersion
 }
 
+/**
+ * Whether [format] leaves out a non-zero part of [requestedVersion]. A part is kept when changing
+ * it changes the formatted version; a part the format has no variable for, or fills with a
+ * literal, does not. The change is large ([PART_PROBE_STEP]) so that computed variables that
+ * round a part (`$serviceCBranch` rounds to tens) still see it.
+ */
 private fun dropsNonZeroPart(
     numericVersionFactory: NumericVersionFactory,
     requestedVersion: String,
-    normalizedVersion: String,
+    format: String,
 ): Boolean {
     val requested = numericVersionFactory.create(requestedVersion)
-    val normalized = numericVersionFactory.create(normalizedVersion)
-    return (normalized.itemsCount until requested.itemsCount).any { requested.getItem(it) != 0 }
+    val parts = IntArray(requested.itemsCount) { requested.getItem(it) }
+    val formatted = requested.formatVersion(format)
+    return parts.indices.any { index ->
+        parts[index] != 0 &&
+            numericVersionFactory
+                .create(*parts.copyOf().also { it[index] += PART_PROBE_STEP })
+                .formatVersion(format) == formatted
+    }
 }
+
+private const val PART_PROBE_STEP = 100
