@@ -4225,8 +4225,10 @@ against a format the editor no longer showed.
 2. Inside an override range the override value is still returned.
 3. An empty or whitespace value clears the format; `null` and an omitted field leave it unchanged.
 4. V15 moves the component-level value onto BASE by the decision table of the
-   `editor-reads-what-resolver-reads` design, and the start after a rollback moves a value the
-   previous binary wrote.
+   `editor-reads-what-resolver-reads` design.
+5. V16 drops the component-level column and keeps the BASE column; while a non-blank value is still in
+   the component column (written by a binary before 3.3.1 after a rollback), V16 fails, names the
+   components and drops nothing.
 
 **Test method:** `HotfixVersionFormatEditTest` —
 `` `SYS-116 v4 edit of an imported hotfix version format is what v2 resolves` `` (1),
@@ -4236,9 +4238,11 @@ against a format the editor no longer showed.
 `` `SYS-116 read-only and hidden policies apply to the BASE hotfix version format` `` (3),
 `` `SYS-116 v4 detail shows the BASE hotfix version format after V15` `` (1);
 `V15HotfixVersionFormatMigrationIntegrationTest` —
-`` `SYS-116 V15 moves the component hotfix version format to BASE by the decision table` ``,
-`` `SYS-116 V15 fails on a component with a hotfix version format but no BASE row` ``,
-`` `SYS-116 the next start moves a format written during a rollback onto BASE` `` (4).
+`` `SYS-116 V15 moves the component hotfix version format to BASE by the decision table` `` (4),
+`` `SYS-116 V15 fails on a component with a hotfix version format but no BASE row` `` (4),
+`` `SYS-116 V15 keeps the BASE format over a blank component format` `` (4),
+`` `SYS-116 V16 drops the component hotfix version format column and keeps the BASE column` `` (5),
+`` `SYS-116 V16 fails while the component column still holds a hotfix version format` `` (5).
 
 ### SYS-117: A value written through the v4 editor is what the readers return
 
