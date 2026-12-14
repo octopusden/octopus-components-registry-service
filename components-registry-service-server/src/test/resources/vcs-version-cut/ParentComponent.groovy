@@ -81,3 +81,33 @@ roundingComponent {
         lineVersionFormat = '$major.$minor.$serviceCBranch'
     }
 }
+
+// The major format only tests the service part: $minorC adds one to the minor when the service is
+// 99. "2.2.99" normalizes to "2.03", which carries no service; the tag keeps "2.2.99".
+conditionalComponent {
+    componentOwner = "user1"
+    vcsUrl = "ssh://git@example/conditional"
+    groupId = "org.octopusden.octopus.conditional"
+
+    jira {
+        projectKey = "CONDITIONAL"
+        majorVersionFormat = '$major.$minorC'
+        releaseVersionFormat = '$major.$minor.$service.$fix'
+        lineVersionFormat = '$major.$minorC'
+    }
+}
+
+// The major format skips the minor part ($major.$service): "2.0.3" normalizes to "2.3", which reads
+// back as major.minor; the tag keeps "2.0.3". A part close to Int.MAX_VALUE is handled the same way.
+skippingComponent {
+    componentOwner = "user1"
+    vcsUrl = "ssh://git@example/skipping"
+    groupId = "org.octopusden.octopus.skipping"
+
+    jira {
+        projectKey = "SKIPPING"
+        majorVersionFormat = '$major.$service'
+        releaseVersionFormat = '$major.$minor.$service.$fix'
+        lineVersionFormat = '$major.$service'
+    }
+}

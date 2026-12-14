@@ -149,6 +149,24 @@ class VcsSettingsVersionCutTest {
                     releaseVersionFormat = "\$major.\$minor.\$service.\$fix",
                     lineVersionFormat = "\$major.\$minor.\$serviceCBranch",
                 ),
+                componentEntity(
+                    CONDITIONAL_COMPONENT,
+                    "CONDITIONAL",
+                    hotfixVersionFormat = null,
+                    hotfixBranch = null,
+                    majorVersionFormat = "\$major.\$minorC",
+                    releaseVersionFormat = "\$major.\$minor.\$service.\$fix",
+                    lineVersionFormat = "\$major.\$minorC",
+                ),
+                componentEntity(
+                    SKIPPING_COMPONENT,
+                    "SKIPPING",
+                    hotfixVersionFormat = null,
+                    hotfixBranch = null,
+                    majorVersionFormat = "\$major.\$service",
+                    releaseVersionFormat = "\$major.\$minor.\$service.\$fix",
+                    lineVersionFormat = "\$major.\$service",
+                ),
             )
         components.forEach { `when`(componentRepository.findByComponentKey(it.componentKey)).thenReturn(it) }
         `when`(componentRepository.findAll()).thenReturn(components.toMutableList())
@@ -205,6 +223,8 @@ class VcsSettingsVersionCutTest {
         private const val HOTFIX_COMPONENT = "hotfixComponent"
         private const val LITERAL_COMPONENT = "literalComponent"
         private const val ROUNDING_COMPONENT = "roundingComponent"
+        private const val CONDITIONAL_COMPONENT = "conditionalComponent"
+        private const val SKIPPING_COMPONENT = "skippingComponent"
         private const val ALL_VERSIONS = "(,0),[0,)"
 
         // component, requested version -> expected tag. parentComponent: the first three are
@@ -217,6 +237,9 @@ class VcsSettingsVersionCutTest {
         // position, while zero-only and major versions are padded as before. roundingComponent (line
         // format $major.$minor.$serviceCBranch, the only one "2.2.3" matches): the rounded service
         // part is still used, so nothing is cut and the build format applies as before.
+        // conditionalComponent (major format $major.$minorC, which only tests whether the service is
+        // 99): "2.2.99" is kept, "2.2" takes the build format. skippingComponent (major format
+        // $major.$service, which skips the minor): "2.0.3" and a minor close to Int.MAX_VALUE are kept.
         private const val CASES = """parentComponent, 2.2,     parentComponent-2.2
             parentComponent, 5.3,     parentComponent-5.3
             parentComponent, 6.15,    parentComponent-6.15
@@ -232,6 +255,10 @@ class VcsSettingsVersionCutTest {
             literalComponent, 2.2.1,  literalComponent-2.2.1
             literalComponent, 2.0,    literalComponent-2.0.0
             literalComponent, 2,      literalComponent-2.0.0
-            roundingComponent, 2.2.3, roundingComponent-2.2.0.0"""
+            roundingComponent, 2.2.3, roundingComponent-2.2.0.0
+            conditionalComponent, 2.2.99, conditionalComponent-2.2.99
+            conditionalComponent, 2.2,    conditionalComponent-2.2.0.0
+            skippingComponent, 2.0.3,     skippingComponent-2.0.3
+            skippingComponent, 2.2147483548.3, skippingComponent-2.2147483548.3"""
     }
 }
