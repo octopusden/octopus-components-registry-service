@@ -133,6 +133,13 @@ class VcsSettingsVersionCutTest {
             listOf(
                 componentEntity(COMPONENT, "PARENT", hotfixVersionFormat = null, hotfixBranch = null),
                 componentEntity(HOTFIX_COMPONENT, "HOTFIX", "\$major.\$minor.\$service-\$fix", "hotfix"),
+                componentEntity(
+                    LITERAL_COMPONENT,
+                    "LITERAL",
+                    hotfixVersionFormat = null,
+                    hotfixBranch = null,
+                    majorVersionFormat = "\$major.0",
+                ),
             )
         components.forEach { `when`(componentRepository.findByComponentKey(it.componentKey)).thenReturn(it) }
         `when`(componentRepository.findAll()).thenReturn(components.toMutableList())
@@ -150,6 +157,7 @@ class VcsSettingsVersionCutTest {
         projectKey: String,
         hotfixVersionFormat: String?,
         hotfixBranch: String?,
+        majorVersionFormat: String = "\$major",
     ): ComponentEntity {
         val component = ComponentEntity(id = UUID.randomUUID(), componentKey = key)
         val base =
@@ -163,7 +171,7 @@ class VcsSettingsVersionCutTest {
                 jiraProjectKey = projectKey,
                 deprecated = false,
             )
-        base.jiraMinorVersionFormat = "\$major"
+        base.jiraMinorVersionFormat = majorVersionFormat
         base.jiraLineVersionFormat = "\$major"
         base.jiraReleaseVersionFormat = "\$major.\$minor.\$service"
         base.jiraHotfixVersionFormat = hotfixVersionFormat
@@ -184,6 +192,7 @@ class VcsSettingsVersionCutTest {
     companion object {
         private const val COMPONENT = "parentComponent"
         private const val HOTFIX_COMPONENT = "hotfixComponent"
+        private const val LITERAL_COMPONENT = "literalComponent"
         private const val ALL_VERSIONS = "(,0),[0,)"
 
         // component, requested version -> expected tag. parentComponent: the first three are
@@ -191,7 +200,9 @@ class VcsSettingsVersionCutTest {
         // version as is, a longer version trimmed to the build format, zero-only dropped parts and
         // a major version padded to it. hotfixComponent (hotfix format $major.$minor.$service-$fix,
         // hotfix branch set): a hotfix version as is, a release version by the build format, and a
-        // cut version kept with hotfix enabled too.
+        // cut version kept with hotfix enabled too. literalComponent (major format $major.0): a
+        // version cut to the major format keeps its parts although the literal fills the dropped
+        // position, while zero-only and major versions are padded as before.
         private const val CASES = """parentComponent, 2.2,     parentComponent-2.2
             parentComponent, 5.3,     parentComponent-5.3
             parentComponent, 6.15,    parentComponent-6.15
@@ -201,6 +212,11 @@ class VcsSettingsVersionCutTest {
             parentComponent, 2,       parentComponent-2.0.0
             hotfixComponent, 2.2.1-3, hotfixComponent-2.2.1-3
             hotfixComponent, 2.2.1,   hotfixComponent-2.2.1
-            hotfixComponent, 2.2,     hotfixComponent-2.2"""
+            hotfixComponent, 2.2,     hotfixComponent-2.2
+            literalComponent, 2.2,    literalComponent-2.2
+            literalComponent, 6.15,   literalComponent-6.15
+            literalComponent, 2.2.1,  literalComponent-2.2.1
+            literalComponent, 2.0,    literalComponent-2.0.0
+            literalComponent, 2,      literalComponent-2.0.0"""
     }
 }

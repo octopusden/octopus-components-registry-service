@@ -51,3 +51,17 @@ hotfixComponent {
         hotfixBranch = "hotfix"
     }
 }
+
+// The major format carries a numeric literal ($major.0). Normalization still matches "2.2" only
+// by the major format and gives "2.0": as many parts as the requested version, with its minor
+// replaced by the literal. The VCS tag must still be built from "2.2".
+literalComponent {
+    componentOwner = "user1"
+    vcsUrl = "ssh://git@example/literal"
+    groupId = "org.octopusden.octopus.literal"
+
+    jira {
+        projectKey = "LITERAL"
+        majorVersionFormat = '$major.0'
+    }
+}
