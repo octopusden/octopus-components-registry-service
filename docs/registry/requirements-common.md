@@ -4338,7 +4338,9 @@ Every external component needs them; an internal component opts in.
       even when the opt-in was `true` before;
     - external stays external: `true` or no value is no change, `false` is `400`;
     - internal stays internal: the value given is stored, no value keeps the stored opt-in;
-    - internal to external: `false` is `400`; `true` or no value keeps the stored opt-in.
+    - internal to external: `false` is `400`; `true` or no value keeps the stored opt-in;
+    - a hidden field counts as no value, so the transition still resets; a reset to the default is not a user
+      change, so an `adminOnly` field does not reject it.
 
 **Test method:**
 `GenerateVulnerabilityIssuesV4Test` (`SYS-118 internal default is false`, `SYS-118 external component is always true`,
