@@ -14,6 +14,7 @@ import org.octopusden.octopus.components.registry.server.ComponentRegistryServic
 import org.octopusden.octopus.components.registry.server.entity.RegistryConfigEntity
 import org.octopusden.octopus.components.registry.server.repository.AuditLogRepository
 import org.octopusden.octopus.components.registry.server.repository.RegistryConfigRepository
+import org.octopusden.octopus.components.registry.server.service.impl.ConfigSyncService
 import org.octopusden.octopus.components.registry.server.support.adminJwt
 import org.octopusden.octopus.components.registry.server.support.editorJwt
 import org.springframework.beans.factory.annotation.Autowired
@@ -66,6 +67,9 @@ class AutoMergeFlagV4Test {
     @Autowired
     private lateinit var auditLogRepository: AuditLogRepository
 
+    @Autowired
+    private lateinit var configSyncService: ConfigSyncService
+
     init {
         val testResourcesPath = Paths.get(AutoMergeFlagV4Test::class.java.getResource("/expected-data")!!.toURI()).parent
         System.setProperty("COMPONENTS_REGISTRY_SERVICE_TEST_DATA_DIR", testResourcesPath.toString())
@@ -75,7 +79,13 @@ class AutoMergeFlagV4Test {
 
     private fun seedFieldConfig(autoMerge: Map<String, String>?) {
         val entity = registryConfigRepository.findById("field-config").orElse(RegistryConfigEntity(key = "field-config"))
-        entity.value = if (autoMerge == null) emptyMap() else mapOf("component" to mapOf("autoMerge" to autoMerge))
+        // The field is editable by explicit seed: the shipped default is hidden (application.yml).
+        entity.value =
+            if (autoMerge == null) {
+                mapOf("component" to mapOf("autoMerge" to mapOf("visibility" to "editable")))
+            } else {
+                mapOf("component" to mapOf("autoMerge" to autoMerge))
+            }
         registryConfigRepository.save(entity)
     }
 
@@ -235,5 +245,20 @@ class AutoMergeFlagV4Test {
             rows.content.any { it.newValue?.get("autoMerge") == true },
             "an audit row carries autoMerge=true",
         )
+    }
+
+    @Test
+    @DisplayName("SYS-119: with the shipped defaults the field is hidden: a write is stripped")
+    fun `SYS-119 shipped default hides the write`() {
+        configSyncService.syncToCache()
+        try {
+            val key = name()
+            val detail = create(""""name":"$key","autoMerge":true""")
+            assertFalse(detail["autoMerge"].asBoolean(), "hidden by default: the write is stripped")
+            patchComponent(detail, """"autoMerge":true""").andExpect(status().isOk)
+            assertFalse(getJson("/rest/api/4/components/$key")["autoMerge"].asBoolean(), "an update is stripped too")
+        } finally {
+            seedFieldConfig(null)
+        }
     }
 }
