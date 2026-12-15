@@ -18,6 +18,10 @@ refresh it with `./gradlew :components-registry-service-server:generateOpenApiDo
 
 ## Unreleased
 
+- **`403` of `POST /admin/service-events` and `POST /component-templates/{id}/components` now declares
+  its body.** The spec documents the `ErrorResponse` the service already returned: `errorMessage`, plus
+  `errorCode` where set (the ingest 403 sends `forbidden`, the component-templates 403 sends none).
+  No request or response shape changes.
 - **The as-code view shows every stored parameter (SYS-118).** `GET /components/{id}/as-code` adds
   `testComponent`, `autoRelease`, and in `vcsSettings` the `buildWorkingDirectory` and each root's
   `sourcePath` and `checkoutDirectory`. A single VCS root whose name is not `main` is rendered as a named
