@@ -4320,6 +4320,10 @@ Every external component needs them; an internal component opts in.
   reads it from the DB; a git component reads the external flag of its resolved model.
 - Not part of the Groovy DSL. Changes of the stored opt-in are audited in the component history.
 - The component-level external flag decides; a Git-sourced component's per-version-range `external` does not change the answer.
+- Hidden by default: the shipped field-config sets `component.generateVulnerabilityIssues` to `visibility: hidden`, so a
+  write is stripped before the external rule runs. An environment enables the field in its field-config (visible,
+  editable). Reads are not affected: an external component answers `true` on v1-v4 whatever is written, and v1 always
+  carries the field.
 
 **Acceptance criteria:**
 1. An internal component answers `false` unless its opt-in is set.
@@ -4349,6 +4353,7 @@ Every external component needs them; an internal component opts in.
 `SYS-118 external to internal without a value stores false`, `SYS-118 external to internal with true stores true`,
 `SYS-118 external to internal with false stores false`, `SYS-118 hidden field is stripped`,
 `SYS-118 adminOnly opt-in is enforced`, `SYS-118 v1 read sees an effective change at once`,
+`SYS-118 shipped default hides the write and v1 answers the effective value`,
 `SYS-118 hidden transition resets to false`, `SYS-118 adminOnly transition reset is not enforced`,
 `SYS-118 adminOnly transition true is enforced against the default`,
 `SYS-118 filter on the effective value`, `SYS-118 opt-in change is audited`);
@@ -4378,6 +4383,9 @@ merged by automation, whatever the flag says. The release decision stays with `a
   `ComponentSummaryResponse.autoMerge`, `ComponentDetailResponse.autoMerge`; `GET /components?autoMerge=true|false`
   filters (absent = both).
 - Field-config path `component.autoMerge` (`visibility`, `editable`). A create request without the field stores `false`.
+  Hidden by default: the shipped field-config sets `visibility: hidden`, so a write is stripped; an environment enables
+  the field in its field-config (visible, editable). Reads are not affected by visibility: the value stays in the v4
+  responses and the list filter.
 - Not part of the Groovy DSL and not exposed on v1-v3. Changes are audited in the component history.
 
 **Acceptance criteria:**
@@ -4392,4 +4400,4 @@ merged by automation, whatever the flag says. The release decision stays with `a
 `V18AutoMergeMigrationIntegrationTest` (`SYS-119 V18 adds auto_merge defaulting to false`);
 `AutoMergeFlagV4Test` (`SYS-119 create default false and true`, `SYS-119 update`, `SYS-119 filter`,
 `SYS-119 independent of autoRelease`, `SYS-119 hidden field is stripped`, `SYS-119 adminOnly field is enforced`,
-`SYS-119 change is audited`); `CommandsTest` in `components-registry-cli` (the `--auto-merge` filter).
+`SYS-119 change is audited`, `SYS-119 shipped default hides the write`); `CommandsTest` in `components-registry-cli` (the `--auto-merge` filter).
