@@ -416,9 +416,8 @@ class ComponentManagementServiceImpl(
                 distributionExplicit = stripIfHidden("component.distributionExplicit", request.distributionExplicit),
                 distributionExternal = stripIfHidden("component.distributionExternal", request.distributionExternal),
             )
-        if (!fieldConfigService.isHidden(GVI_FIELD)) {
-            request.generateVulnerabilityIssues?.let { applyGenerateVulnerabilityIssues(entity, it, wasExternal = false) }
-        }
+        val givenGvi = if (fieldConfigService.isHidden(GVI_FIELD)) null else request.generateVulnerabilityIssues
+        applyGenerateVulnerabilityIssues(entity, givenGvi, wasExternal = false)
 
         // Per-component child collections (cascade = ALL on these — flushed with the parent)
         // Ordered multi-value people — the accessor canonicalizes (trim → drop
@@ -835,9 +834,9 @@ class ComponentManagementServiceImpl(
         request.distributionExternal?.let {
             if (!fieldConfigService.isHidden("component.distributionExternal")) entity.distributionExternal = it
         }
-        if (!fieldConfigService.isHidden(GVI_FIELD)) {
-            applyGenerateVulnerabilityIssues(entity, request.generateVulnerabilityIssues, wasExternal = oldExternal == true)
-        }
+        // A hidden field is stripped: the value counts as not given, so a transition still resets to the default.
+        val givenGvi = if (fieldConfigService.isHidden(GVI_FIELD)) null else request.generateVulnerabilityIssues
+        applyGenerateVulnerabilityIssues(entity, givenGvi, wasExternal = oldExternal == true)
         // Multi-value system membership is written through `syncSystems` below,
         // after the parent flush — the @OneToMany `systemJunctions` has no
         // cascade (same convention as labels). `canonicalizedSystems` already
@@ -3632,7 +3631,8 @@ class ComponentManagementServiceImpl(
             return
         }
         val target = if (wasExternal) requested ?: false else requested ?: return
-        enforceFieldEditable(GVI_FIELD, target, entity.generateVulnerabilityIssues)
+        // A reset to the internal default by the transition is not a user change: editability applies to a value given.
+        if (requested != null) enforceFieldEditable(GVI_FIELD, target, entity.generateVulnerabilityIssues)
         entity.generateVulnerabilityIssues = target
     }
 
