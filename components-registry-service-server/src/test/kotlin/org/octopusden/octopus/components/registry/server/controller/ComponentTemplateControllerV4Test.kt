@@ -430,6 +430,24 @@ class ComponentTemplateControllerV4Test {
     }
 
     @Test
+    @DisplayName("SYS-118/SYS-119: a create from an external template answers generateVulnerabilityIssues true, autoMerge false")
+    fun `SYS-118 template create from an external template is on and autoMerge off`() {
+        val code = pluginCode()
+        val created =
+            components(body(code), dryRun = false)
+                .andExpect(status().isCreated)
+                .andReturn()
+                .response.contentAsString
+
+        mvc
+            .perform(get("/rest/api/4/components/${objectMapper.readTree(created)["id"].asText()}").with(adminJwt()))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.distributionExternal").value(true))
+            .andExpect(jsonPath("$.generateVulnerabilityIssues").value(true))
+            .andExpect(jsonPath("$.autoMerge").value(false))
+    }
+
+    @Test
     @DisplayName("SYS-114: an update keeps the origin, whether the body carries a different origin or none")
     fun `SYS-114 update keeps the origin`() {
         val code = pluginCode()
