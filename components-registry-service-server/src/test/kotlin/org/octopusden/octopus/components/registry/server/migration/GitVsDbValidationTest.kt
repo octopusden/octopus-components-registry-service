@@ -86,6 +86,7 @@ class GitVsDbValidationTest {
         mapOf(
             "terminal-driver" to "2.5.0", // [2.0,3.0) MAVEN range
             "compliance-module" to "1.5.0", // [1.5,) — skip deprecated [1.0,1.5)
+            "core-lib" to "2.0.0", // (1.0,) — 1.0.0 is out of range (404 on both sources)
         )
 
     /** Components to skip in version-specific endpoint tests (fake/missing ranges). */
@@ -112,31 +113,33 @@ class GitVsDbValidationTest {
         )
 
     // Base row = newest range on the DB path, first range on Git (requirements-migration.md, 2026-07 amendment),
-    // so the unversioned /components/{name} on DB serves the newest range's value of these fields.
+    // so the unversioned /components/{name} differs in these fields. component -> (path, Git value, DB value).
     private val newestRangeBaseValues =
         mapOf(
-            "risk-assessment" to mapOf("distribution.docker" to "registry/risk-v2"),
-            "terminal-driver" to mapOf("escrow.generation" to "AUTO"),
-            "tokenization-service" to mapOf("distribution.GAV" to "org.octopusden.octopus.token:tokenization-service:tgz"),
+            "risk-assessment" to Triple("distribution.docker", "registry/risk-v1", "registry/risk-v2"),
+            "terminal-driver" to Triple("escrow.generation", "UNSUPPORTED", "AUTO"),
+            "tokenization-service" to
+                Triple(
+                    "distribution.GAV",
+                    "org.octopusden.octopus.token:tokenization-service:zip",
+                    "org.octopusden.octopus.token:tokenization-service:tgz",
+                ),
         )
 
     /**
      * The ADR-021 rules for component [name] at [version]. The explicit Jira display name is read raw from
      * Git's jira-component endpoint (Git does not resolve it, so it is null when unset).
+     * Throws when a lookup does not return 200, so a failed lookup is not taken for an unset name.
      */
     private fun adr021DisplayNameRules(
         name: String,
         version: String,
     ): List<Customization> {
-        val displayName = jsonAt(mvc.perform(get("/rest/api/2/components/$name").accept(APPLICATION_JSON)), "name")
+        val displayName = jsonAt(getOk("/rest/api/2/components/$name"), "name")
         sourceRegistry.setComponentSource(name, "git")
         val explicit =
             try {
-                jsonAt(
-                    mvc.perform(get("/rest/api/2/components/$name/versions/$version/jira-component").accept(APPLICATION_JSON)),
-                    "component",
-                    "displayName",
-                )
+                jsonAt(getOk("/rest/api/2/components/$name/versions/$version/jira-component"), "component", "displayName")
             } finally {
                 sourceRegistry.setComponentSource(name, "db")
             }
@@ -145,6 +148,13 @@ class GitVsDbValidationTest {
             // JSONAssert passes (actual, expected): here (db, git). Only the DB value is checked.
             Customization(path) { db, _ -> (db as? String) == (explicit?.takeIf { it.isNotBlank() } ?: fallback) }
         }
+    }
+
+    private fun getOk(path: String): org.springframework.test.web.servlet.ResultActions {
+        val result = mvc.perform(get(path).accept(APPLICATION_JSON))
+        val status = result.andReturn().response.status
+        check(status == 200) { "GET $path returned $status" }
+        return result
     }
 
     private fun versionFor(name: String): String = versionMap.getOrDefault(name, "1.0.0")
@@ -268,15 +278,15 @@ class GitVsDbValidationTest {
 
     /**
      * Same as [compareEndpoint] but catches exceptions (e.g. 500 errors)
-     * and returns the error message instead of propagating.
+     * and returns the error message instead of propagating. [customizations] is evaluated inside the `try`.
      */
     private fun safeCompareEndpoint(
         componentName: String,
         path: String,
-        customizations: List<Customization> = emptyList(),
+        customizations: () -> List<Customization> = { emptyList() },
     ): String? =
         try {
-            compareEndpoint(componentName, path, customizations)
+            compareEndpoint(componentName, path, customizations())
         } catch (e: Exception) {
             "Exception: ${e.javaClass.simpleName}: ${e.message?.take(200)}"
         } finally {
@@ -332,7 +342,7 @@ class GitVsDbValidationTest {
         val failures = mutableListOf<String>()
         for (name in sampleComponents) {
             val ver = versionFor(name)
-            val diff = safeCompareEndpoint(name, "/rest/api/2/components/$name/versions/$ver", adr021DisplayNameRules(name, ver))
+            val diff = safeCompareEndpoint(name, "/rest/api/2/components/$name/versions/$ver") { adr021DisplayNameRules(name, ver) }
             if (diff != null) failures.add("[$name@$ver] $diff")
         }
         if (failures.isNotEmpty()) {
@@ -429,8 +439,7 @@ class GitVsDbValidationTest {
                 safeCompareEndpoint(
                     name,
                     "/rest/api/2/components/$name/versions/$ver/jira-component",
-                    adr021DisplayNameRules(name, ver),
-                )
+                ) { adr021DisplayNameRules(name, ver) }
             if (diff != null) failures.add("[$name@$ver] $diff")
         }
         if (failures.isNotEmpty()) {
@@ -568,12 +577,22 @@ class GitVsDbValidationTest {
         val divergences = mutableListOf<Divergence>()
 
         for (name in allComponentNames) {
+            var newestRangeRuleRan = false
             val newestRangeRules =
-                newestRangeBaseValues[name].orEmpty().map { (path, value) -> Customization(path) { db, _ -> db == value } }
+                listOfNotNull(newestRangeBaseValues[name]).map { (path, gitValue, dbValue) ->
+                    Customization(path) { db, git ->
+                        newestRangeRuleRan = true
+                        git == gitValue && db == dbValue
+                    }
+                }
 
             // Endpoint 1: component by name (no version needed)
-            safeCompareEndpoint(name, "/rest/api/2/components/$name", newestRangeRules)?.let {
+            safeCompareEndpoint(name, "/rest/api/2/components/$name", { newestRangeRules })?.let {
                 divergences.add(Divergence(name, "GET /components/$name", it))
+            }
+            // LENIENT never calls the rule for a field Git does not serve.
+            if (newestRangeRules.isNotEmpty() && !newestRangeRuleRan) {
+                divergences.add(Divergence(name, "GET /components/$name", "Git does not serve ${newestRangeBaseValues[name]?.first}"))
             }
 
             // Endpoint 2: maven-artifacts (no version needed)
@@ -586,7 +605,7 @@ class GitVsDbValidationTest {
 
             val ver = versionFor(name)
             val versionBase = "/rest/api/2/components/$name/versions/$ver"
-            val displayNameRules = adr021DisplayNameRules(name, ver)
+            val displayNameRules = { adr021DisplayNameRules(name, ver) }
 
             // Endpoint 3: detailed component by version
             safeCompareEndpoint(name, versionBase, displayNameRules)?.let {

@@ -1945,7 +1945,8 @@ import org.octopusden.octopus.components.registry.api.enums.EscrowGenerationMode
     jira {
         projectKey = "PROJ_E"
         technical = true
-        displayName = "CI Pipeline"
+        // Equal to the component key on purpose: an explicit name must not be taken for a missing one.
+        displayName = "ci-pipeline"
         component {
             versionPrefix = "ci"
             versionFormat = '$versionPrefix.$baseVersionFormat'
