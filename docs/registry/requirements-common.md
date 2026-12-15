@@ -108,9 +108,9 @@
 | SYS-113 | The v4 component detail returns `origin`: `{type: PROFILE, id, version: null}`, `{type: COMPONENT_TEMPLATE, id, version}`, or `null` when there is none; v1, v2 and v3 responses do not change                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | High | integration-test | ✅ Tested |
 | SYS-114 | No request sets or changes the origin: an `origin` in a create or update body is ignored, and an update keeps the stored origin                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | High | integration-test | ✅ Tested |
 | SYS-115 | Component templates: a `crs-list` parameter may set `options` (the values of its list it allows) and, for `labels` only, `max-selection`. Options of `build-systems` and `escrow-generation` are checked on load; a blank or repeated option, a default outside the options and a default over `max-selection` fail the template. `labels` options are checked by every dry run, a missing one being a template problem. A dry run or create rejects a value outside the options (P6) and more than `max-selection` values (P9). Describe returns the options as `values`, in configured order, and `maxSelection` | High | unit + integration-test | ✅ Tested |
+| SYS-117 | Write→read consistency of the v4 editor: a value written through v4 is returned by the readers the named scenarios check (v2 Jira component, v2 detailed version, as-code FULL and resolved, v4 detail), read over HTTP after a fresh persistence context. Every writable configuration path is classified, and the write request types are checked by reflection for unclassified fields. The named scenarios are read over HTTP; divergences are listed in `editor-resolver-known-gaps.txt` with a TD entry | High | unit + integration-test | ✅ Tested |
 | SYS-118 | Component flag `generateVulnerabilityIssues`: stored internal opt-in (`V17__`), effective value (`external \|\| opt-in`) on v4 and v1-v3; external components always on (explicit false is 400); `?generateVulnerabilityIssues=` filter; audited | Medium | unit + integration-test | ✅ Tested |
 | SYS-119 | Component flag `autoMerge` (default false), v4 only: create/update, summary/detail, `?autoMerge=` filter, field-config visibility/editability; no v1-v3 or DSL; audited | Medium | unit + integration-test | ✅ Tested |
-| SYS-117 | Write→read consistency of the v4 editor: a value written through v4 is returned by the readers the named scenarios check (v2 Jira component, v2 detailed version, as-code FULL and resolved, v4 detail), read over HTTP after a fresh persistence context. Every writable configuration path is classified, and the write request types are checked by reflection for unclassified fields. The named scenarios are read over HTTP; divergences are listed in `editor-resolver-known-gaps.txt` with a TD entry | High | unit + integration-test | ✅ Tested |
 
 ---
 
@@ -4319,6 +4319,7 @@ Every external component needs them; an internal component opts in.
 - v1-v3: `Component.generateVulnerabilityIssues` is always serialized with the effective value. A DB component
   reads it from the DB; a git component reads the external flag of its resolved model.
 - Not part of the Groovy DSL. Changes of the stored opt-in are audited in the component history.
+- The component-level external flag decides; a Git-sourced component's per-version-range `external` does not change the answer.
 
 **Acceptance criteria:**
 1. An internal component answers `false` unless its opt-in is set.
@@ -4332,18 +4333,28 @@ Every external component needs them; an internal component opts in.
 7. A change of the stored opt-in appears in the component history.
 8. v1-v3 answers the effective value for DB and git components, including find-by-artifact results.
 9. Existing components read `false` after `V17__`.
+10. Transitions of an external flag in one v4 request, for the stored opt-in:
+    - external to internal: the request's value is stored; with no value the internal default `false` is stored,
+      even when the opt-in was `true` before;
+    - external stays external: `true` or no value is no change, `false` is `400`;
+    - internal stays internal: the value given is stored, no value keeps the stored opt-in;
+    - internal to external: `false` is `400`; `true` or no value keeps the stored opt-in.
 
 **Test method:**
 `GenerateVulnerabilityIssuesV4Test` (`SYS-118 internal default is false`, `SYS-118 external component is always true`,
 `SYS-118 create rejects false for external`, `SYS-118 update rejects false for external`,
-`SYS-118 internal opt-in round trip`, `SYS-118 turning internal falls back to the stored opt-in`,
+`SYS-118 internal opt-in round trip`, `SYS-118 external keeps the stored opt-in while it lasts`,
+`SYS-118 external to internal without a value stores false`, `SYS-118 external to internal with true stores true`,
+`SYS-118 external to internal with false stores false`, `SYS-118 hidden field is stripped`,
+`SYS-118 adminOnly opt-in is enforced`, `SYS-118 v1 read sees an effective change at once`,
 `SYS-118 filter on the effective value`, `SYS-118 opt-in change is audited`);
 `V17GenerateVulnerabilityIssuesMigrationIntegrationTest` (`SYS-118 V17 adds generate_vulnerability_issues defaulting to false`);
 `GenerateVulnerabilityIssuesFlagsTest` (`SYS-118 no-db mode follows the external flag`,
 `SYS-118 db component reads the effective value from the DB`,
 `SYS-118 find-by-artifact git component reads the resolved model`);
 `CommandsTest` in `components-registry-cli` (`components list maps filter options to spec query params`, the
-`--generate-vulnerability-issues` filter); `OpenApiV4SpecTest` (committed `v4.json` matches the generated spec).
+`--generate-vulnerability-issues` filter); `OpenApiV4SpecTest` (committed `v4.json` matches the generated spec); `ComponentUnknownPropertyTest` in the client module
+(`SYS-118 client reads generateVulnerabilityIssues from a v1 answer`).
 
 ### SYS-119: Automatic merge of no-impact fixes per component
 

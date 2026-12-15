@@ -151,6 +151,12 @@ GET    /rest/api/4/components/as-code/search?q=&regex=&archived=&limit=&maxMatch
             compared with the index's; a mismatch, or an index older than 5 min, rebuilds it.
 ```
 
+- **Auto merge (SYS-119):** `components.auto_merge` is a plain v4 flag like `auto_release`, with no derivation and no
+  TeamCity part; the field-config path `component.autoMerge` governs it. v4 only: no v1-v3 field, no DSL.
+- **Generate vulnerability issues (SYS-118):** `components.generate_vulnerability_issues` is the internal opt-in;
+  every v4 reader answers `distribution_external OR opt-in` (§6.9 covers v1-v3). The external transition rules
+  for create and update are in the SYS-118 requirement.
+
 #### Field Version Overrides
 ```
 POST   /rest/api/4/components/{id}/field-overrides
@@ -385,8 +391,6 @@ The fallback path is exercised by code paths that don't carry a request context.
 - **Null-version discard:** if any candidate for a component declares a `PROJECT_VERSION`, the null-version ("line-less") candidates are dropped; nulls are kept only when every candidate is null (the single default line). This is useful for the case where there is main parent TC project with no `PROJECT_VERSION` that aggregates multiple projects with different line.
 - **Per-line tie-break:** when a line has >1 candidate, keep those owning a **non-paused** CDRelease build (`teamcity.sync.cd-release-template-id`, default `CDRelease`), then the lexicographically smallest project id; a line where no candidate has a release build is left unresolved and counted `skipped_ambiguous`.
 - **Fetch size:** one batched request for every project with `COMPONENT_NAME`. Build-type parameters are limited to names containing `VERSION` (`PROJECT_VERSION` and what it references), and trigger properties to their count. Unfiltered, the response is about 180 MB and exhausted the pod heap; filtered, about 70 MB.
-- **Auto merge (SYS-119):** `components.auto_merge` is a plain v4 flag like `auto_release`, with no derivation and no resync part; the field-config path `component.autoMerge` governs it.
-- **Generate vulnerability issues (SYS-118):** `components.generate_vulnerability_issues` is the internal opt-in; every reader answers `distribution_external OR opt-in`. The v1-v3 value comes from the DB flag set for DB components and from the resolved model's external flag for git components, read per response.
 - **Auto release (SYS-104):** after the re-link transaction, one short transaction per component sets `autoRelease = true` when no line was left unresolved and every kept line has a non-paused CDRelease build with an enabled finish-build trigger (`buildDependencyTrigger`) and no `UPDATE` or `RENAME` audit row ever changed the flag (one `EXISTS` query over `audit_log`); one audit row each, counted as `auto_release_enabled`, names logged. Never sets `false`, never writes to TeamCity. The weekly cron skips this step unless `teamcity.sync.auto-release-on-cron=true`.
 - **URL guard:** a winner without a usable `http(s)` `webUrl` is dropped. Counters are per **component**, not per line: dropping one line's winner does not by itself count `skipped_no_match`. The component still counts `updated`/`unchanged` if another line has a usable winner, `skipped_ambiguous` if another line was left unresolved, and `skipped_no_match` only when no line yields a usable winner and none was ambiguous.
 
@@ -513,6 +517,11 @@ after commit of a v4 write that flips the flag or renames a flagged component, o
 flags one); Git-sourced and no-db → the `test-component` label of the resolved DSL model. A single
 DTO costs one source lookup (as routing already does) and a set membership; a list costs one bulk
 source read. Staleness bound across pods: 30 s after a change made on another pod.
+
+The same advice and source split carry `generateVulnerabilityIssues` (SYS-118). For a DB-sourced component the
+value is the effective one, `distribution_external OR opt-in`, from a second cached key set with the same TTL and
+eviction points (`findGenerateVulnerabilityIssueKeys`). A git-sourced DTO takes the external flag of its
+distribution; a find-by-artifact result, which carries no distribution, takes it from the resolved model.
 
 ### 6.10 TeamCity checkout layout Diff/Sync (ONB-002)
 Two jobs that reconcile a component's VCS checkout layout (ADR-022: Checkout Directory, Source Path,
