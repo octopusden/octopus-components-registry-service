@@ -1154,7 +1154,6 @@
           }
         },
         "required" : [
-          "autoReleaseNoImpact",
           "baseConfiguration",
           "name"
         ],

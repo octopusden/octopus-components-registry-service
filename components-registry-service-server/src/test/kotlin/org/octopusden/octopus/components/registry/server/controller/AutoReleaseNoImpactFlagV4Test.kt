@@ -137,6 +137,15 @@ class AutoReleaseNoImpactFlagV4Test {
         getJson("/rest/api/4/components?size=100&$query")["content"].map { it["name"].asText() }
 
     @Test
+    @DisplayName("SYS-121: a create that omits the flag is accepted (201) and answers false")
+    fun `SYS-121 create without the field is accepted`() {
+        seedFieldConfig(null)
+        val key = name()
+        postCreate(""""name":"$key"""").andExpect(status().isCreated)
+        assertFalse(getJson("/rest/api/4/components/$key")["autoReleaseNoImpact"].asBoolean())
+    }
+
+    @Test
     @DisplayName("SYS-121: create defaults autoReleaseNoImpact to false; true is stored and read back in detail and summary")
     fun `SYS-121 create default false and true`() {
         seedFieldConfig(null)

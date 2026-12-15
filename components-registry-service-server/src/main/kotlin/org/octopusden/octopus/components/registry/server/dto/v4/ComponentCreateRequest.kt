@@ -59,6 +59,7 @@ data class ComponentCreateRequest(
     // Automation may merge a dependency-fix PR whose analysis finds no impact once every check passes.
     @field:Schema(requiredMode = Schema.RequiredMode.NOT_REQUIRED)
     val autoMerge: Boolean = false,
+    @field:Schema(requiredMode = Schema.RequiredMode.NOT_REQUIRED)
     val autoReleaseNoImpact: Boolean = false,
     // SYS-120: internal opt-in. Null = absent (false). An external component is always on: an explicit
     // false is rejected (400) and true is accepted without changing the stored opt-in.
