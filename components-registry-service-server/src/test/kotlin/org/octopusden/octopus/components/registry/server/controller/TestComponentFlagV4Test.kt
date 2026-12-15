@@ -158,11 +158,11 @@ class TestComponentFlagV4Test {
         assertTrue(v3.getValue(test)["component"]["testComponent"].asBoolean())
         assertFalse(v3.getValue(real)["component"]["testComponent"].asBoolean())
 
-        // The as-code view stays parseable by the legacy DSL, which has no such key.
+        // SYS-118: the as-code view shows every stored parameter.
         mvc
             .perform(get("/rest/api/4/components/$test/as-code").with(adminJwt()))
             .andExpect(status().isOk)
-            .andExpect { assertFalse(it.response.contentAsString.contains("testComponent")) }
+            .andExpect { assertTrue(it.response.contentAsString.contains("testComponent = true")) }
     }
 
     @Test
