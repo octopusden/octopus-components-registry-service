@@ -415,6 +415,7 @@ class ComponentManagementServiceImpl(
                 distributionExplicit = stripIfHidden("component.distributionExplicit", request.distributionExplicit),
                 distributionExternal = stripIfHidden("component.distributionExternal", request.distributionExternal),
             )
+        request.generateVulnerabilityIssues?.let { applyGenerateVulnerabilityIssues(entity, it) }
 
         // Per-component child collections (cascade = ALL on these — flushed with the parent)
         // Ordered multi-value people — the accessor canonicalizes (trim → drop
@@ -829,6 +830,7 @@ class ComponentManagementServiceImpl(
         request.distributionExternal?.let {
             if (!fieldConfigService.isHidden("component.distributionExternal")) entity.distributionExternal = it
         }
+        request.generateVulnerabilityIssues?.let { applyGenerateVulnerabilityIssues(entity, it) }
         // Multi-value system membership is written through `syncSystems` below,
         // after the parent flush — the @OneToMany `systemJunctions` has no
         // cascade (same convention as labels). `canonicalizedSystems` already
@@ -3599,6 +3601,22 @@ class ComponentManagementServiceImpl(
     }
 
     /**
+     * SYS-118: the stored opt-in of a write. An external component is always on, so an explicit false is
+     * rejected (400, prefixed with the field) and a true leaves the stored opt-in as it was. An internal
+     * component takes the value.
+     */
+    private fun applyGenerateVulnerabilityIssues(
+        entity: ComponentEntity,
+        requested: Boolean,
+    ) {
+        if (entity.distributionExternal == true) {
+            require(requested) { "generateVulnerabilityIssues: always on for external components" }
+            return
+        }
+        entity.generateVulnerabilityIssues = requested
+    }
+
+    /**
      * A test component's key must match a configured name pattern
      * (`components-registry.test-components.name-patterns`, SYS-099) — 400, prefixed with [field].
      * Unflagged components are not checked.
@@ -4525,6 +4543,18 @@ class ComponentManagementServiceImpl(
         filter.testComponent?.let { testComponent ->
             spec = spec.and(Specification { root, _, cb -> cb.equal(root.get<Boolean>("testComponent"), testComponent) })
         }
+        // SYS-118: on the effective value. distributionExternal is nullable, so it is coalesced to false first.
+        filter.generateVulnerabilityIssues?.let { on ->
+            spec =
+                spec.and(
+                    Specification { root, _, cb ->
+                        val external = cb.isTrue(cb.coalesce(root.get<Boolean>("distributionExternal"), false))
+                        val optIn = cb.isTrue(root.get<Boolean>("generateVulnerabilityIssues"))
+                        val effective = cb.or(external, optIn)
+                        if (on) effective else cb.not(effective)
+                    },
+                )
+        }
         // OR across selected owners — a component matches when its scalar
         // componentOwner column equals any of the listed values. No JOIN
         // (componentOwner is a column on ComponentEntity itself, not a
@@ -4812,6 +4842,7 @@ class ComponentManagementServiceImpl(
             "archived" to entity.archived,
             "testComponent" to entity.testComponent,
             "autoRelease" to entity.autoRelease,
+            "generateVulnerabilityIssues" to entity.generateVulnerabilityIssues,
             "solution" to entity.solution,
             "parentComponentName" to entity.parentComponent?.componentKey,
             "canBeParent" to entity.canBeParent,

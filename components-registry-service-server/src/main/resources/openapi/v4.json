@@ -1061,6 +1061,9 @@
             },
             "type" : "array"
           },
+          "generateVulnerabilityIssues" : {
+            "type" : "boolean"
+          },
           "group" : {
             "$ref" : "#/components/schemas/ComponentGroupRequest"
           },
@@ -1204,6 +1207,9 @@
             },
             "type" : "array"
           },
+          "generateVulnerabilityIssues" : {
+            "type" : "boolean"
+          },
           "group" : {
             "$ref" : "#/components/schemas/ComponentGroupResponse"
           },
@@ -1307,6 +1313,7 @@
           "canBeParent",
           "configurations",
           "docs",
+          "generateVulnerabilityIssues",
           "id",
           "labels",
           "name",
@@ -1552,6 +1559,9 @@
           "displayName" : {
             "type" : "string"
           },
+          "generateVulnerabilityIssues" : {
+            "type" : "boolean"
+          },
           "id" : {
             "format" : "uuid",
             "type" : "string"
@@ -1614,6 +1624,7 @@
           "archived",
           "autoRelease",
           "canBeParent",
+          "generateVulnerabilityIssues",
           "id",
           "labels",
           "name",
@@ -1847,6 +1858,9 @@
               "$ref" : "#/components/schemas/FieldOverrideUpsertRequest"
             },
             "type" : "array"
+          },
+          "generateVulnerabilityIssues" : {
+            "type" : "boolean"
           },
           "group" : {
             "$ref" : "#/components/schemas/ComponentGroupRequest"
@@ -10806,6 +10820,14 @@
           {
             "in" : "query",
             "name" : "autoRelease",
+            "required" : false,
+            "schema" : {
+              "type" : "boolean"
+            }
+          },
+          {
+            "in" : "query",
+            "name" : "generateVulnerabilityIssues",
             "required" : false,
             "schema" : {
               "type" : "boolean"

@@ -31,6 +31,9 @@ abstract class Component(
     var distribution: DistributionDTO? = null
     var archived: Boolean = false
     var testComponent: Boolean = false
+
+    /** SYS-118: effective value — an external component is always on, an internal one its stored opt-in. */
+    var generateVulnerabilityIssues: Boolean = false
     var doc: DocDTO? = null
     var escrow: EscrowDTO? = null
     var copyright: String? = null
@@ -56,6 +59,7 @@ abstract class Component(
         if (distribution != other.distribution) return false
         if (archived != other.archived) return false
         if (testComponent != other.testComponent) return false
+        if (generateVulnerabilityIssues != other.generateVulnerabilityIssues) return false
         if (doc != other.doc) return false
         if (escrow != other.escrow) return false
         if (copyright != other.copyright) return false
@@ -78,6 +82,7 @@ abstract class Component(
         distribution,
         archived,
         testComponent,
+        generateVulnerabilityIssues,
         doc,
         escrow,
         copyright,
@@ -88,6 +93,7 @@ abstract class Component(
     override fun toString(): String = "Component(id='$id', name=$name, componentOwner='$componentOwner', system=$system, " +
         "clientCode=$clientCode, releasesInDefaultBranch=$releasesInDefaultBranch, solution=$solution, " +
         "parentComponent=$parentComponent, securityChampion=$securityChampion, releaseManager=$releaseManager, " +
-        "distribution=$distribution, archived=$archived, testComponent=$testComponent, doc=$doc, escrow=$escrow, copyright='$copyright' " +
+        "distribution=$distribution, archived=$archived, testComponent=$testComponent, " +
+        "generateVulnerabilityIssues=$generateVulnerabilityIssues, doc=$doc, escrow=$escrow, copyright='$copyright' " +
         "labels=$labels)"
 }

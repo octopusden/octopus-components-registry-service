@@ -18,6 +18,11 @@ refresh it with `./gradlew :components-registry-service-server:generateOpenApiDo
 
 ## Unreleased
 
+- **`generateVulnerabilityIssues` component flag (SYS-118).** v4 create and update take the field; the
+  summary and detail answer the effective value, which is `true` for every external component.
+  `GET /components?generateVulnerabilityIssues=` filters on the effective value. An explicit `false` for an
+  external component is a `400`; a `true` is accepted and leaves the stored internal opt-in unchanged. v1-v3
+  `Component` gains `generateVulnerabilityIssues` (always present, effective value); the field is not in the DSL.
 - **`crs-list` template parameters take `options` and `max-selection` (SYS-115).** `GET /rest/api/4/component-templates/{id}`
   returns such a parameter's `options` as `values`, in configured order, and its `maxSelection`. A dry run or
   create rejects a value outside the options (P6) or more than `max-selection` values (P9). A `labels` option

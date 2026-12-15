@@ -135,6 +135,7 @@ Filters (repeatable ones may be passed multiple times):
 | `--involves-role <role>` | yes | Narrow `--involves`: `owner`, `releaseManager`, `securityChampion`. |
 | `--test-component <true\|false>` | | Without it, test components are listed. |
 | `--auto-release <true\|false>` | | Exact match on the `autoRelease` flag. |
+| `--generate-vulnerability-issues <true\|false>` | | Exact match on the effective flag: external components always match `true`. |
 | `--can-be-parent <true\|false>` | | |
 | `--distribution-explicit <true\|false>` | | |
 | `--distribution-external <true\|false>` | | |

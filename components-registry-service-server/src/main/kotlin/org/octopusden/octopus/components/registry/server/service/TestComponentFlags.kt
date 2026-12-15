@@ -37,15 +37,30 @@ class TestComponentFlags(
     fun mark(components: Collection<Component>) {
         if (components.isEmpty()) return
         val sourceOf = sourceLookup(components)
+        val anyDb = components.any { sourceOf(it.id) == DB_SOURCE }
+        val flagged = if (anyDb) flaggedKeys() else emptySet()
+        // SYS-118: read per response, not cached. ponytail: cache it like flaggedKeys if the external set grows.
+        val generating = if (anyDb) componentRepository?.findGenerateVulnerabilityIssueKeys()?.toSet() ?: emptySet() else emptySet()
         components.forEach { component ->
-            component.testComponent =
-                if (sourceOf(component.id) == DB_SOURCE) {
-                    component.id in flaggedKeys()
-                } else {
-                    TEST_COMPONENT_LABEL in labelsOf(component)
-                }
+            if (sourceOf(component.id) == DB_SOURCE) {
+                component.testComponent = component.id in flagged
+                component.generateVulnerabilityIssues = component.id in generating
+            } else {
+                component.testComponent = TEST_COMPONENT_LABEL in labelsOf(component)
+                component.generateVulnerabilityIssues = isExternal(component)
+            }
         }
     }
+
+    /** SYS-118: a git-sourced DTO carries its distribution; a find-by-artifact result is looked up in the resolved model. */
+    private fun isExternal(component: Component): Boolean =
+        if (component is VersionedComponent) {
+            componentRegistryResolver
+                .getComponentById(component.id)
+                ?.let { (it.componentLevelConfiguration ?: it.moduleConfigurations.firstOrNull())?.distribution?.external() } == true
+        } else {
+            component.distribution?.external == true
+        }
 
     /** Drops the cached key set once the current transaction commits (immediately when there is none). */
     fun evictAfterCommit() {
