@@ -3,6 +3,7 @@ package org.octopusden.octopus.components.registry.server.service
 import com.github.benmanes.caffeine.cache.Cache
 import com.github.benmanes.caffeine.cache.Caffeine
 import org.octopusden.octopus.components.registry.core.dto.Component
+import org.octopusden.octopus.components.registry.core.dto.DetailedComponent
 import org.octopusden.octopus.components.registry.core.dto.VersionedComponent
 import org.octopusden.octopus.components.registry.server.config.ComponentsRegistryProperties
 import org.octopusden.octopus.components.registry.server.repository.ComponentRepository
@@ -55,15 +56,21 @@ class TestComponentFlags(
         }
     }
 
-    /** SYS-120: a git-sourced DTO carries its distribution; a find-by-artifact result is looked up in the resolved model. */
+    /**
+     * SYS-120: the component-level external flag. A DTO whose distribution is version-specific (a detailed version)
+     * or missing (a v3 component, a find-by-artifact result) asks the resolved model; a component-level DTO carries it.
+     */
     private fun isExternal(component: Component): Boolean =
-        if (component is VersionedComponent) {
-            componentRegistryResolver
-                .getComponentById(component.id)
-                ?.let { (it.componentLevelConfiguration ?: it.moduleConfigurations.firstOrNull())?.distribution?.external() } == true
+        if (component is VersionedComponent || component is DetailedComponent || component.distribution == null) {
+            componentLevelExternal(component.id)
         } else {
             component.distribution?.external == true
         }
+
+    private fun componentLevelExternal(componentId: String): Boolean =
+        componentRegistryResolver
+            .getComponentById(componentId)
+            ?.let { (it.componentLevelConfiguration ?: it.moduleConfigurations.firstOrNull())?.distribution?.external() } == true
 
     /** Drops the cached key sets once the current transaction commits (immediately when there is none). */
     fun evictAfterCommit() {

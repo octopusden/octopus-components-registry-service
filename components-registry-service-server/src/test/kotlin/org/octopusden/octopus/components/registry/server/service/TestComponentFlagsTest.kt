@@ -11,6 +11,7 @@ import org.mockito.Mockito.times
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
 import org.octopusden.octopus.components.registry.core.dto.ComponentV2
+import org.octopusden.octopus.components.registry.core.dto.DistributionDTO
 import org.octopusden.octopus.components.registry.core.dto.VersionedComponent
 import org.octopusden.octopus.components.registry.server.config.ComponentsRegistryProperties
 import org.octopusden.octopus.components.registry.server.repository.ComponentRepository
@@ -67,7 +68,8 @@ class TestComponentFlagsTest {
     @Test
     @DisplayName("SYS-099: a v1 list of unlabelled git components makes no per-component resolver lookups")
     fun `SYS-099 unlabelled list components are not looked up one by one`() {
-        val components = (1..LIST_SIZE).map { component("plain-$it") }
+        // A v1 list DTO always carries its component-level distribution (SYS-120 reads it without a lookup).
+        val components = (1..LIST_SIZE).map { component("plain-$it").apply { distribution = DistributionDTO(false, false) } }
         `when`(sourceRegistry.getDbComponentNames()).thenReturn(emptySet())
         `when`(sourceRegistry.getGitComponentNames()).thenReturn(components.map { it.id }.toSet())
 
