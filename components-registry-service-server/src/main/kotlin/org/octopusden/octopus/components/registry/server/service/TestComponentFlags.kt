@@ -3,10 +3,10 @@ package org.octopusden.octopus.components.registry.server.service
 import com.github.benmanes.caffeine.cache.Cache
 import com.github.benmanes.caffeine.cache.Caffeine
 import org.octopusden.octopus.components.registry.core.dto.Component
-import org.octopusden.octopus.components.registry.core.dto.DetailedComponent
 import org.octopusden.octopus.components.registry.core.dto.VersionedComponent
 import org.octopusden.octopus.components.registry.server.config.ComponentsRegistryProperties
 import org.octopusden.octopus.components.registry.server.repository.ComponentRepository
+import org.octopusden.octopus.components.registry.server.service.impl.ComponentRegistryResolverImpl
 import org.octopusden.octopus.escrow.configuration.model.EscrowModule
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.stereotype.Service
@@ -30,6 +30,8 @@ class TestComponentFlags(
     componentRepositoryProvider: ObjectProvider<ComponentRepository>,
     sourceRegistryProvider: ObjectProvider<ComponentSourceRegistry>,
     private val componentRegistryResolver: ComponentRegistryResolver,
+    /** The Git resolver alone: a Git-only lookup must not load the DB components the routed aggregate also loads. */
+    private val gitResolver: ComponentRegistryResolverImpl,
     private val properties: ComponentsRegistryProperties,
 ) {
     private val componentRepository: ComponentRepository? by lazy { componentRepositoryProvider.getIfAvailable() }
@@ -47,30 +49,20 @@ class TestComponentFlags(
         val fromDb = components.any { sources[it.id] == DB_SOURCE }
         val flagged = if (fromDb) flaggedKeys() else emptySet()
         val generating = if (fromDb) generatingKeys() else emptySet()
-        val lookups = components.filter { sources[it.id] != DB_SOURCE && needsComponentLevel(it) }.map { it.id }
-        val levelExternal = componentLevelExternal(lookups)
+        val gitIds = components.filter { sources[it.id] != DB_SOURCE }.map { it.id }
+        val levelExternal = componentLevelExternal(gitIds)
         components.forEach { component ->
             if (sources[component.id] == DB_SOURCE) {
                 component.testComponent = component.id in flagged
                 component.generateVulnerabilityIssues = component.id in generating
             } else {
                 component.testComponent = TEST_COMPONENT_LABEL in labelsOf(component)
-                component.generateVulnerabilityIssues =
-                    if (needsComponentLevel(component)) {
-                        levelExternal[component.id] == true
-                    } else {
-                        component.distribution?.external == true
-                    }
+                // Every Git DTO takes the component-level flag: a version's distribution (a detailed version's range, or
+                // the first range of the Git model) is not the component's.
+                component.generateVulnerabilityIssues = levelExternal[component.id] == true
             }
         }
     }
-
-    /**
-     * A DTO whose distribution is version-specific (a detailed version) or missing (a v3 component, a find-by-artifact
-     * result) does not carry the component-level flag; a component-level DTO does.
-     */
-    private fun needsComponentLevel(component: Component): Boolean =
-        component is VersionedComponent || component is DetailedComponent || component.distribution == null
 
     /**
      * SYS-120: the component-level external flag of each id. One id is one lookup; a list is one pass over the
@@ -79,15 +71,27 @@ class TestComponentFlags(
     private fun componentLevelExternal(ids: List<String>): Map<String, Boolean> =
         when {
             ids.isEmpty() -> emptyMap()
-            ids.size == 1 -> mapOf(ids.single() to externalOf(componentRegistryResolver.getComponentById(ids.single())))
+            ids.size == 1 -> mapOf(ids.single() to externalOf(gitResolver.getComponentById(ids.single())))
             else -> {
-                val byName = componentRegistryResolver.getComponents().associate { it.moduleName to externalOf(it) }
+                val byName = gitResolver.getComponents().associate { it.moduleName to externalOf(it) }
                 ids.associateWith { byName[it] == true }
             }
         }
 
-    private fun externalOf(module: EscrowModule?): Boolean =
-        module?.let { (it.componentLevelConfiguration ?: it.moduleConfigurations.firstOrNull())?.distribution?.external() } == true
+    /**
+     * The component-level external flag of a Git module. The Git loader keeps no component-level configuration
+     * (`componentLevelConfiguration` is null), and a version range may override `distribution`. The open-ended range
+     * ("[x,)") inherits the component-level distribution, so it carries the component's flag. Without an open-ended
+     * range, the first range is the only one the model offers.
+     */
+    private fun externalOf(module: EscrowModule?): Boolean {
+        val ranges = module?.moduleConfigurations.orEmpty()
+        val config =
+            module?.componentLevelConfiguration
+                ?: ranges.lastOrNull { OPEN_ENDED_RANGE.containsMatchIn(it.versionRangeString.orEmpty()) }
+                ?: ranges.firstOrNull()
+        return config?.distribution?.external() == true
+    }
 
     /** Drops the cached key sets once the current transaction commits (immediately when there is none). */
     fun evictAfterCommit() {
@@ -151,5 +155,6 @@ class TestComponentFlags(
         val TTL: Duration = Duration.ofSeconds(30)
         private const val DB_SOURCE = "db"
         private const val GIT_SOURCE = "git"
+        private val OPEN_ENDED_RANGE = Regex(""",\)\s*$""")
     }
 }

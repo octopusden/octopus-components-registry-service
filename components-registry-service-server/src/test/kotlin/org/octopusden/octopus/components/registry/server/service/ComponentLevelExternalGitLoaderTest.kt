@@ -15,8 +15,8 @@ import org.octopusden.octopus.escrow.configuration.loader.ComponentRegistryInfo
 import org.octopusden.octopus.escrow.configuration.loader.ConfigLoader
 import org.octopusden.octopus.escrow.configuration.loader.EscrowConfigurationLoader
 import org.octopusden.octopus.escrow.configuration.model.EscrowModule
-import org.springframework.beans.factory.ObjectProvider
 import org.octopusden.releng.versions.VersionNames
+import org.springframework.beans.factory.ObjectProvider
 import java.nio.file.Files
 
 /**
@@ -41,8 +41,10 @@ class ComponentLevelExternalGitLoaderTest {
                 versionNames,
                 Files.createTempDirectory("component-level-external-copyrights"),
             )
-        return loader.loadFullConfigurationWithoutValidationForUnknownAttributes(emptyMap<String, String>())
-            .escrowModules.values.toList()
+        return loader
+            .loadFullConfigurationWithoutValidationForUnknownAttributes(emptyMap<String, String>())
+            .escrowModules.values
+            .toList()
     }
 
     /** A no-db flags instance over the real loaded Git modules. */

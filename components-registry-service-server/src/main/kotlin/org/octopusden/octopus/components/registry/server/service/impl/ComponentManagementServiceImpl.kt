@@ -3636,13 +3636,14 @@ class ComponentManagementServiceImpl(
         val external = entity.distributionExternal == true
         // A true on an external component changes nothing. Any other value given is gated by the field's editability
         // first (422/403), so a non-editable field wins over the external rule's 400. Against what is it a change?
-        // On create: against nothing. On a transition to internal: against the default it resets to. Otherwise: the
-        // stored opt-in.
+        // On create: against nothing. On a component that is external after the request: against its effective value
+        // (true). On a transition to internal: against the default it resets to. Otherwise: the stored opt-in.
         if (requested != null && !(external && requested)) {
             val current =
                 when {
                     isCreate -> null
-                    wasExternal && !external -> false
+                    external -> true
+                    wasExternal -> false
                     else -> entity.generateVulnerabilityIssues
                 }
             enforceFieldEditable(GVI_FIELD, requested, current)
