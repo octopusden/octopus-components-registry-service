@@ -430,8 +430,8 @@ class ComponentTemplateControllerV4Test {
     }
 
     @Test
-    @DisplayName("SYS-118/SYS-119: a create from an external template answers generateVulnerabilityIssues true, autoMerge false")
-    fun `SYS-118 template create from an external template is on and autoMerge off`() {
+    @DisplayName("SYS-120/SYS-119: a create from an external template answers generateVulnerabilityIssues true, autoMerge false")
+    fun `SYS-120 template create from an external template is on and autoMerge off`() {
         val code = pluginCode()
         val created =
             components(body(code), dryRun = false)

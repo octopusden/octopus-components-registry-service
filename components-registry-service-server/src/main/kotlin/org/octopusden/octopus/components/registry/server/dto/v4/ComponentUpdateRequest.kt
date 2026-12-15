@@ -42,7 +42,7 @@ data class ComponentUpdateRequest(
     val testComponent: Boolean? = null,
     val autoRelease: Boolean? = null,
     val autoMerge: Boolean? = null,
-    // SYS-118: see ComponentCreateRequest.generateVulnerabilityIssues.
+    // SYS-120: see ComponentCreateRequest.generateVulnerabilityIssues.
     val generateVulnerabilityIssues: Boolean? = null,
     // Ordered multi-value (first = primary). PATCH: null = "don't touch";
     // a provided list (including empty = clear) replaces the whole ordered list.

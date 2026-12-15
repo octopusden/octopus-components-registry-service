@@ -1059,7 +1059,7 @@ class ComponentManagementServiceImpl(
         val reverseCheck = saved.testComponent && (flaggedNow || isRename)
         val forwardCheck = !saved.testComponent && (parentCheck != null || docChecks.isNotEmpty())
         val flaggedKeysChanged = flaggedNow || unflaggedNow || (isRename && saved.testComponent)
-        // SYS-118: the effective-value set moves with the external flag, the opt-in and the key.
+        // SYS-120: the effective-value set moves with the external flag, the opt-in and the key.
         val generatingChanged =
             oldExternal != entity.distributionExternal ||
                 oldGenerateVulnerabilityIssues != entity.generateVulnerabilityIssues ||
@@ -3616,7 +3616,7 @@ class ComponentManagementServiceImpl(
     }
 
     /**
-     * SYS-118: the stored opt-in of a write, after the patch. An external component is always on: an explicit
+     * SYS-120: the stored opt-in of a write, after the patch. An external component is always on: an explicit
      * false is rejected (400, prefixed with the field), and a true or no value leaves the stored opt-in as it
      * was. A component that turns internal in this request takes the request's value, or the internal default
      * (false) when the request carries none: the portal turns its switch off with External, so a true sent then
@@ -4571,7 +4571,7 @@ class ComponentManagementServiceImpl(
         filter.testComponent?.let { testComponent ->
             spec = spec.and(Specification { root, _, cb -> cb.equal(root.get<Boolean>("testComponent"), testComponent) })
         }
-        // SYS-118: on the effective value. distributionExternal is nullable, so it is coalesced to false first.
+        // SYS-120: on the effective value. distributionExternal is nullable, so it is coalesced to false first.
         filter.generateVulnerabilityIssues?.let { on ->
             spec =
                 spec.and(

@@ -23,7 +23,7 @@ class ComponentUnknownPropertyTest {
     }
 
     @Test
-    fun `SYS-118 client reads generateVulnerabilityIssues from a v1 answer`() {
+    fun `SYS-120 client reads generateVulnerabilityIssues from a v1 answer`() {
         val on = """{"id":"c","name":null,"componentOwner":"u","generateVulnerabilityIssues":true}"""
         assertTrue(mapper.readValue(on, ComponentV1::class.java).generateVulnerabilityIssues)
         assertTrue(mapper.readValue(on, ComponentV2::class.java).generateVulnerabilityIssues)

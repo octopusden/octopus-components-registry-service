@@ -46,7 +46,7 @@ components-registry:
       displayName:          { visibility: editable, searchable: Extended }
       solution:             { visibility: editable, searchable: Extended }
       autoRelease:          { visibility: editable, searchable: Extended }
-      # SYS-118/119: hidden by default; an environment enables them in its field-config (visible, editable).
+      # SYS-120/119: hidden by default; an environment enables them in its field-config (visible, editable).
       autoMerge:            { visibility: hidden, searchable: Extended }
       generateVulnerabilityIssues: { visibility: hidden, searchable: Extended }
       componentOwner:       { visibility: editable, searchable: Main }

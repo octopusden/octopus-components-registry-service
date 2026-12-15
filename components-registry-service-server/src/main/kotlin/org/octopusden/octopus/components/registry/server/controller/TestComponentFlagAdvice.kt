@@ -14,7 +14,7 @@ import org.springframework.web.bind.annotation.ControllerAdvice
 import org.springframework.web.servlet.mvc.method.annotation.ResponseBodyAdvice
 
 /**
- * The one place that sets `testComponent` (SYS-099) and `generateVulnerabilityIssues` (SYS-118) on v1/v2/v3
+ * The one place that sets `testComponent` (SYS-099) and `generateVulnerabilityIssues` (SYS-120) on v1/v2/v3
  * responses: every `Component` DTO a
  * v1–v3 component controller returns — bare, in a collection, or wrapped — is marked from one
  * [TestComponentFlags] read, so a new endpoint cannot forget the flag. `TestComponentFlagAdviceTest`

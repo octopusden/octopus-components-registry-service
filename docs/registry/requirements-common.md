@@ -109,7 +109,7 @@
 | SYS-114 | No request sets or changes the origin: an `origin` in a create or update body is ignored, and an update keeps the stored origin                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | High | integration-test | ✅ Tested |
 | SYS-115 | Component templates: a `crs-list` parameter may set `options` (the values of its list it allows) and, for `labels` only, `max-selection`. Options of `build-systems` and `escrow-generation` are checked on load; a blank or repeated option, a default outside the options and a default over `max-selection` fail the template. `labels` options are checked by every dry run, a missing one being a template problem. A dry run or create rejects a value outside the options (P6) and more than `max-selection` values (P9). Describe returns the options as `values`, in configured order, and `maxSelection` | High | unit + integration-test | ✅ Tested |
 | SYS-117 | Write→read consistency of the v4 editor: a value written through v4 is returned by the readers the named scenarios check (v2 Jira component, v2 detailed version, as-code FULL and resolved, v4 detail), read over HTTP after a fresh persistence context. Every writable configuration path is classified, and the write request types are checked by reflection for unclassified fields. The named scenarios are read over HTTP; divergences are listed in `editor-resolver-known-gaps.txt` with a TD entry | High | unit + integration-test | ✅ Tested |
-| SYS-118 | Component flag `generateVulnerabilityIssues`: stored internal opt-in (`V17__`), effective value (`external \|\| opt-in`) on v4 and v1-v3; external components always on (explicit false is 400); `?generateVulnerabilityIssues=` filter; audited | Medium | unit + integration-test | ✅ Tested |
+| SYS-120 | Component flag `generateVulnerabilityIssues`: stored internal opt-in (`V17__`), effective value (`external \|\| opt-in`) on v4 and v1-v3; external components always on (explicit false is 400); `?generateVulnerabilityIssues=` filter; audited | Medium | unit + integration-test | ✅ Tested |
 | SYS-119 | Component flag `autoMerge` (default false), v4 only: create/update, summary/detail, `?autoMerge=` filter, field-config visibility/editability; no v1-v3 or DSL; audited | Medium | unit + integration-test | ✅ Tested |
 | SYS-118 | The as-code view shows every stored parameter of a component, FULL and RESOLVED, on BASE and in range overrides; a column or child collection that is neither rendered nor listed with a reason fails the build | High | unit | ✅ Tested |
 
@@ -4300,7 +4300,7 @@ divergence; a guard is needed so that the next one fails a test instead of reach
 `` `SYS-117 override ranges resolve inside, on the boundary, outside and in a gap` ``,
 `` `SYS-117 git-routed control does not change for named reads` ``.
 
-### SYS-118: Component flag `generateVulnerabilityIssues`
+### SYS-120: Component flag `generateVulnerabilityIssues`
 
 **Priority:** Medium
 **Test layer:** unit + integration-test
@@ -4350,25 +4350,25 @@ Every external component needs them; an internal component opts in.
       change, so an `adminOnly` field does not reject it.
 
 **Test method:**
-`GenerateVulnerabilityIssuesV4Test` (`SYS-118 internal default is false`, `SYS-118 external component is always true`,
-`SYS-118 create rejects false for external`, `SYS-118 update rejects false for external`,
-`SYS-118 internal opt-in round trip`, `SYS-118 external keeps the stored opt-in while it lasts`,
-`SYS-118 external to internal without a value stores false`, `SYS-118 external to internal with true stores true`,
-`SYS-118 external to internal with false stores false`, `SYS-118 hidden field is stripped`,
-`SYS-118 adminOnly opt-in is enforced`, `SYS-118 v1 read sees an effective change at once`,
-`SYS-118 shipped default hides the write and v1 answers the effective value`,
-`SYS-118 hidden transition resets to false`, `SYS-118 adminOnly transition reset is not enforced`,
-`SYS-118 adminOnly transition true is enforced against the default`,
-`SYS-118 filter on the effective value`, `SYS-118 opt-in change is audited`);
-`V17GenerateVulnerabilityIssuesMigrationIntegrationTest` (`SYS-118 V17 adds generate_vulnerability_issues defaulting to false`);
-`GenerateVulnerabilityIssuesFlagsTest` (`SYS-118 no-db mode follows the external flag`,
-`SYS-118 db component reads the effective value from the DB`,
-`SYS-118 find-by-artifact git component reads the resolved model`, `SYS-118 generating keys are cached and evicted`,
-`SYS-118 adminOnly opt-in on create is enforced`);
-`ComponentTemplateControllerV4Test` (`SYS-118 template create from an external template is on and autoMerge off`);
+`GenerateVulnerabilityIssuesV4Test` (`SYS-120 internal default is false`, `SYS-120 external component is always true`,
+`SYS-120 create rejects false for external`, `SYS-120 update rejects false for external`,
+`SYS-120 internal opt-in round trip`, `SYS-120 external keeps the stored opt-in while it lasts`,
+`SYS-120 external to internal without a value stores false`, `SYS-120 external to internal with true stores true`,
+`SYS-120 external to internal with false stores false`, `SYS-120 hidden field is stripped`,
+`SYS-120 adminOnly opt-in is enforced`, `SYS-120 v1 read sees an effective change at once`,
+`SYS-120 shipped default hides the write and v1 answers the effective value`,
+`SYS-120 hidden transition resets to false`, `SYS-120 adminOnly transition reset is not enforced`,
+`SYS-120 adminOnly transition true is enforced against the default`,
+`SYS-120 filter on the effective value`, `SYS-120 opt-in change is audited`);
+`V17GenerateVulnerabilityIssuesMigrationIntegrationTest` (`SYS-120 V17 adds generate_vulnerability_issues defaulting to false`);
+`GenerateVulnerabilityIssuesFlagsTest` (`SYS-120 no-db mode follows the external flag`,
+`SYS-120 db component reads the effective value from the DB`,
+`SYS-120 find-by-artifact git component reads the resolved model`, `SYS-120 generating keys are cached and evicted`,
+`SYS-120 adminOnly opt-in on create is enforced`);
+`ComponentTemplateControllerV4Test` (`SYS-120 template create from an external template is on and autoMerge off`);
 `CommandsTest` in `components-registry-cli` (`components list maps filter options to spec query params`, the
 `--generate-vulnerability-issues` filter); `OpenApiV4SpecTest` (committed `v4.json` matches the generated spec); `ComponentUnknownPropertyTest` in the client module
-(`SYS-118 client reads generateVulnerabilityIssues from a v1 answer`).
+(`SYS-120 client reads generateVulnerabilityIssues from a v1 answer`).
 
 ### SYS-119: Automatic merge of no-impact fixes per component
 
@@ -4407,7 +4407,7 @@ merged by automation, whatever the flag says. The release decision stays with `a
 `AutoMergeFlagV4Test` (`SYS-119 create default false and true`, `SYS-119 update`, `SYS-119 filter`,
 `SYS-119 independent of autoRelease`, `SYS-119 hidden field is stripped`, `SYS-119 adminOnly field is enforced`,
 `SYS-119 change is audited`, `SYS-119 shipped default hides the write`); `ComponentTemplateControllerV4Test` (the template create
-answers `autoMerge` false, `SYS-118 template create from an external template is on and autoMerge off`); `CommandsTest` in `components-registry-cli` (the `--auto-merge` filter).
+answers `autoMerge` false, `SYS-120 template create from an external template is on and autoMerge off`); `CommandsTest` in `components-registry-cli` (the `--auto-merge` filter).
 ### SYS-118: The as-code view shows every stored parameter
 
 **Priority:** High

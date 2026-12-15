@@ -327,7 +327,7 @@ abstract class BaseComponentsRegistryServiceTest {
         expectedComponent.parentComponent = "TESTONE"
         expectedComponent.copyright = "companyName1"
         expectedComponent.labels = setOf("Label2")
-        // SYS-118: versions-api is external, so its effective generateVulnerabilityIssues is on.
+        // SYS-120: versions-api is external, so its effective generateVulnerabilityIssues is on.
         expectedComponent.generateVulnerabilityIssues = true
         Assertions.assertEquals(expectedComponent, actualComponent)
     }

@@ -1414,7 +1414,7 @@ class ImportServiceImpl(
         entity.archived = cfg.archived
         // SYS-099: the legacy label marks a test component (same rule as V11__); the DSL has no flag.
         entity.testComponent = cfg.labels?.contains(TestComponentFlags.TEST_COMPONENT_LABEL) == true
-        // SYS-118: an import can change the external flag, which is part of the effective set.
+        // SYS-120: an import can change the external flag, which is part of the effective set.
         testComponentFlags?.evictAfterCommit()
         entity.solution = cfg.solution
         // CSV → ordered list happens HERE (the single split site). The accessor

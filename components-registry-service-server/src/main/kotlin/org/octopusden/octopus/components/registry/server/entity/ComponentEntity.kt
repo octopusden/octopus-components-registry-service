@@ -122,7 +122,7 @@ class ComponentEntity(
     var testComponent: Boolean = false,
     @Column(name = "auto_release", nullable = false)
     var autoRelease: Boolean = false,
-    // SYS-118: the internal opt-in. Readers use effectiveGenerateVulnerabilityIssues().
+    // SYS-120: the internal opt-in. Readers use effectiveGenerateVulnerabilityIssues().
     @Column(name = "generate_vulnerability_issues", nullable = false)
     var generateVulnerabilityIssues: Boolean = false,
     @Column(name = "auto_merge", nullable = false)
@@ -217,7 +217,7 @@ class ComponentEntity(
     @BatchSize(size = BATCH_FETCH_SIZE)
     var systemJunctions: MutableList<ComponentSystemEntity> = mutableListOf(),
 ) {
-    /** SYS-118: an external component is always on; an internal one answers its stored opt-in. */
+    /** SYS-120: an external component is always on; an internal one answers its stored opt-in. */
     fun effectiveGenerateVulnerabilityIssues(): Boolean = distributionExternal == true || generateVulnerabilityIssues
 
     /** Ordered release-manager usernames (first = primary). */

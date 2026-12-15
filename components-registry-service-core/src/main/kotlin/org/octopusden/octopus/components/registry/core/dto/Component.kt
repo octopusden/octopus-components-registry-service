@@ -32,7 +32,7 @@ abstract class Component(
     var archived: Boolean = false
     var testComponent: Boolean = false
 
-    /** SYS-118: effective value — an external component is always on, an internal one its stored opt-in. */
+    /** SYS-120: effective value — an external component is always on, an internal one its stored opt-in. */
     var generateVulnerabilityIssues: Boolean = false
     var doc: DocDTO? = null
     var escrow: EscrowDTO? = null

@@ -13,13 +13,13 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.time.Duration
 
 /**
- * Sets `testComponent` (SYS-099) and `generateVulnerabilityIssues` (SYS-118, the effective value) on the
+ * Sets `testComponent` (SYS-099) and `generateVulnerabilityIssues` (SYS-120, the effective value) on the
  * v1/v2/v3 `Component` DTOs, following the component's source like the routing resolver does:
  * - DB-sourced: the DB flag — membership in the cached key set of flagged components;
  * - Git-sourced, and every component in `no-db` mode: the legacy `test-component` label of the
  *   resolved model (the DSL has no flag), with no DB read for the flag.
  *
- * The DB key sets (the test flag and the SYS-118 effective `generateVulnerabilityIssues`) are cached for [TTL]
+ * The DB key sets (the test flag and the SYS-120 effective `generateVulnerabilityIssues`) are cached for [TTL]
  * and evicted after a v4 write or an import that changes them commits ([evictAfterCommit]); other pods see
  * such a change within [TTL].
  */
@@ -35,7 +35,7 @@ class TestComponentFlags(
 
     private val flaggedKeys: Cache<Unit, Set<String>> = Caffeine.newBuilder().expireAfterWrite(TTL).build()
 
-    /** SYS-118: keys whose effective `generateVulnerabilityIssues` is on; cached like [flaggedKeys]. */
+    /** SYS-120: keys whose effective `generateVulnerabilityIssues` is on; cached like [flaggedKeys]. */
     private val generatingKeys: Cache<Unit, Set<String>> = Caffeine.newBuilder().expireAfterWrite(TTL).build()
 
     fun mark(components: Collection<Component>) {
@@ -55,7 +55,7 @@ class TestComponentFlags(
         }
     }
 
-    /** SYS-118: a git-sourced DTO carries its distribution; a find-by-artifact result is looked up in the resolved model. */
+    /** SYS-120: a git-sourced DTO carries its distribution; a find-by-artifact result is looked up in the resolved model. */
     private fun isExternal(component: Component): Boolean =
         if (component is VersionedComponent) {
             componentRegistryResolver
