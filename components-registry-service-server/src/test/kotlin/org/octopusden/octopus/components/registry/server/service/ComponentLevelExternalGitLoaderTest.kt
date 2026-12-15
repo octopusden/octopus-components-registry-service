@@ -20,10 +20,10 @@ import org.springframework.beans.factory.ObjectProvider
 import java.nio.file.Files
 
 /**
- * SYS-120 regression with the REAL Git DSL loader: a Git component's component-level external flag is the one SYS-120
- * states decides. The loader keeps no component-level configuration (`componentLevelConfiguration` is null); the first
- * version range may override `distribution`. The open-ended range carries the component-level value, so a Git
- * component's flag is read from it, in both the v1 shape (the DTO's distribution) and the v3 shape (no distribution).
+ * SYS-120 regression with the REAL Git DSL loader. The component-level `distribution.external` is the value SYS-120
+ * decides: the loader stores it on the module (`EscrowModule.componentLevelExternal`), and version ranges may override
+ * it for their own versions. The flag is read from that stored value, in both the v1 shape (the DTO's distribution)
+ * and the v3 shape (no distribution), whatever the first or open-ended range says.
  */
 class ComponentLevelExternalGitLoaderTest {
     private val versionNames = VersionNames("serviceCBranch", "serviceC", "minorC")
@@ -93,6 +93,34 @@ class ComponentLevelExternalGitLoaderTest {
         val flags = flags(loadModules("InternalRangeOverride.groovy"))
         val v3Shape = ComponentV2("intComponent", null, "user1")
         val v1Shape = ComponentV2("intComponent", null, "user1").apply { distribution = DistributionDTO(false, true) }
+
+        flags.mark(listOf(v3Shape))
+        flags.mark(listOf(v1Shape))
+
+        assertFalse(v3Shape.generateVulnerabilityIssues, "v3")
+        assertFalse(v1Shape.generateVulnerabilityIssues, "v1")
+    }
+
+    @Test
+    @DisplayName("SYS-120: an external component stays external when its open-ended range overrides external to false")
+    fun `SYS-120 external component with an internal open-ended range answers true`() {
+        val flags = flags(loadModules("ExternalOpenEndedOverride.groovy"))
+        val v3Shape = ComponentV2("extOpenComponent", null, "user1")
+        val v1Shape = ComponentV2("extOpenComponent", null, "user1").apply { distribution = DistributionDTO(false, false) }
+
+        flags.mark(listOf(v3Shape))
+        flags.mark(listOf(v1Shape))
+
+        assertTrue(v3Shape.generateVulnerabilityIssues, "v3")
+        assertTrue(v1Shape.generateVulnerabilityIssues, "v1")
+    }
+
+    @Test
+    @DisplayName("SYS-120: an internal component stays internal when its open-ended range overrides external to true")
+    fun `SYS-120 internal component with an external open-ended range answers false`() {
+        val flags = flags(loadModules("InternalOpenEndedOverride.groovy"))
+        val v3Shape = ComponentV2("intOpenComponent", null, "user1")
+        val v1Shape = ComponentV2("intOpenComponent", null, "user1").apply { distribution = DistributionDTO(false, true) }
 
         flags.mark(listOf(v3Shape))
         flags.mark(listOf(v1Shape))
