@@ -107,6 +107,10 @@ octopusQuality {
         enabled = false
     }
     familyVersions {
+        // With align on, a newer module of a family (e.g. Spring, Micrometer) brought in by any
+        // library lifts the whole family above Spring Boot's managed versions, with no gate failure;
+        // failOnViolation only catches splits alignment cannot fix. Bumping spring-boot.version to
+        // 3.2.4+ (manages Spring 6.1.5 / Micrometer 1.12.4) removes today's split at its source.
         align = true
         failOnViolation = true
     }
