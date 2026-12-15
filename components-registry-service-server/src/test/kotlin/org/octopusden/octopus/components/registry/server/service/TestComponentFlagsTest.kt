@@ -15,6 +15,7 @@ import org.octopusden.octopus.components.registry.core.dto.DistributionDTO
 import org.octopusden.octopus.components.registry.core.dto.VersionedComponent
 import org.octopusden.octopus.components.registry.server.config.ComponentsRegistryProperties
 import org.octopusden.octopus.components.registry.server.repository.ComponentRepository
+import org.octopusden.octopus.components.registry.server.service.impl.ComponentRegistryResolverImpl
 import org.octopusden.octopus.escrow.configuration.model.EscrowModule
 import org.octopusden.octopus.escrow.configuration.model.EscrowModuleConfig
 import org.springframework.beans.factory.ObjectProvider
@@ -24,6 +25,7 @@ class TestComponentFlagsTest {
     private val repository = mock(ComponentRepository::class.java)
     private val sourceRegistry = mock(ComponentSourceRegistry::class.java)
     private val resolver = mock(ComponentRegistryResolver::class.java)
+    private val gitResolver = mock(ComponentRegistryResolverImpl::class.java)
     private val properties =
         ComponentsRegistryProperties(
             groovyPath = "g",
@@ -45,6 +47,7 @@ class TestComponentFlagsTest {
             provider(if (withDb) repository else null),
             provider(if (withDb) sourceRegistry else null),
             resolver,
+            gitResolver,
             properties,
         )
 
