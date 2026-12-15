@@ -3632,7 +3632,10 @@ class ComponentManagementServiceImpl(
         }
         val target = if (wasExternal) requested ?: false else requested ?: return
         // A reset to the internal default by the transition is not a user change: editability applies to a value given.
-        if (requested != null) enforceFieldEditable(GVI_FIELD, target, entity.generateVulnerabilityIssues)
+        // A transition compares the value against the default it resets to, not against the stored opt-in.
+        if (requested != null) {
+            enforceFieldEditable(GVI_FIELD, target, if (wasExternal) false else entity.generateVulnerabilityIssues)
+        }
         entity.generateVulnerabilityIssues = target
     }
 

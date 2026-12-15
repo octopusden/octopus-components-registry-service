@@ -4349,11 +4349,13 @@ Every external component needs them; an internal component opts in.
 `SYS-118 external to internal without a value stores false`, `SYS-118 external to internal with true stores true`,
 `SYS-118 external to internal with false stores false`, `SYS-118 hidden field is stripped`,
 `SYS-118 adminOnly opt-in is enforced`, `SYS-118 v1 read sees an effective change at once`,
+`SYS-118 hidden transition resets to false`, `SYS-118 adminOnly transition reset is not enforced`,
+`SYS-118 adminOnly transition true is enforced against the default`,
 `SYS-118 filter on the effective value`, `SYS-118 opt-in change is audited`);
 `V17GenerateVulnerabilityIssuesMigrationIntegrationTest` (`SYS-118 V17 adds generate_vulnerability_issues defaulting to false`);
 `GenerateVulnerabilityIssuesFlagsTest` (`SYS-118 no-db mode follows the external flag`,
 `SYS-118 db component reads the effective value from the DB`,
-`SYS-118 find-by-artifact git component reads the resolved model`);
+`SYS-118 find-by-artifact git component reads the resolved model`, `SYS-118 generating keys are cached and evicted`);
 `CommandsTest` in `components-registry-cli` (`components list maps filter options to spec query params`, the
 `--generate-vulnerability-issues` filter); `OpenApiV4SpecTest` (committed `v4.json` matches the generated spec); `ComponentUnknownPropertyTest` in the client module
 (`SYS-118 client reads generateVulnerabilityIssues from a v1 answer`).
