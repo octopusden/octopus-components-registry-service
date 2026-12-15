@@ -111,6 +111,7 @@
 | SYS-117 | Write→read consistency of the v4 editor: a value written through v4 is returned by the readers the named scenarios check (v2 Jira component, v2 detailed version, as-code FULL and resolved, v4 detail), read over HTTP after a fresh persistence context. Every writable configuration path is classified, and the write request types are checked by reflection for unclassified fields. The named scenarios are read over HTTP; divergences are listed in `editor-resolver-known-gaps.txt` with a TD entry | High | unit + integration-test | ✅ Tested |
 | SYS-120 | Component flag `generateVulnerabilityIssues`: stored internal opt-in (`V17__`), effective value (`external \|\| opt-in`) on v4 and v1-v3; external components always on (explicit false is 400); `?generateVulnerabilityIssues=` filter; audited | Medium | unit + integration-test | ✅ Tested |
 | SYS-119 | Component flag `autoMerge` (default false), v4 only: create/update, summary/detail, `?autoMerge=` filter, field-config visibility/editability; no v1-v3 or DSL; audited | Medium | unit + integration-test | ✅ Tested |
+| SYS-121 | Component flag `autoReleaseNoImpact` (default false), v4 only: the owner's consent for automatic release of a version with no-impact dependency fixes only (not SYS-104's `autoRelease`); create/update, summary/detail, `?autoReleaseNoImpact=` filter, hidden by default in the shipped field-config; no v1-v3 or DSL; audited | Medium | unit + integration-test | ✅ Tested |
 | SYS-118 | The as-code view shows every stored parameter of a component, FULL and RESOLVED, on BASE and in range overrides; a column or child collection that is neither rendered nor listed with a reason fails the build | High | unit | ✅ Tested |
 
 ---
@@ -4379,7 +4380,7 @@ Every external component needs them; an internal component opts in.
 **Motivation:**
 Automation may merge a dependency-fix pull request on its own only for components that allow it. A fix
 whose analysis finds an impact (a major upgrade, a downgrade, or a code change beyond versions) is never
-merged by automation, whatever the flag says. The release decision stays with `autoRelease` (SYS-104).
+merged by automation, whatever the flag says. The release decision is governed by SYS-121, not by `autoRelease` (SYS-104).
 
 **Description:**
 - `components.auto_merge BOOLEAN NOT NULL DEFAULT false` (`V18__`). Meaning: automation may merge a
@@ -4408,6 +4409,47 @@ merged by automation, whatever the flag says. The release decision stays with `a
 `SYS-119 independent of autoRelease`, `SYS-119 hidden field is stripped`, `SYS-119 adminOnly field is enforced`,
 `SYS-119 change is audited`, `SYS-119 shipped default hides the write`); `ComponentTemplateControllerV4Test` (the template create
 answers `autoMerge` false, `SYS-120 template create from an external template is on and autoMerge off`); `CommandsTest` in `components-registry-cli` (the `--auto-merge` filter).
+
+### SYS-121: Automatic release of no-impact fixes per component
+
+**Priority:** Medium
+**Test layer:** unit + integration-test
+**Status:** ✅ Tested
+
+**Motivation:**
+`autoRelease` (SYS-104) releases every build of the production branch automatically, a different consent. An owner
+may allow automation to release a version whose only changes are no-impact dependency fixes, and nothing else.
+
+**Description:**
+- `components.auto_release_no_impact BOOLEAN NOT NULL DEFAULT false` (`V19__`). Meaning: the owner allows automatic
+  release of a version whose only changes are no-impact dependency fixes; `false`: a person releases.
+- v4: `ComponentCreateRequest.autoReleaseNoImpact` (default false), `ComponentUpdateRequest.autoReleaseNoImpact`
+  (null = unchanged), `ComponentSummaryResponse.autoReleaseNoImpact`, `ComponentDetailResponse.autoReleaseNoImpact`;
+  `GET /components?autoReleaseNoImpact=true|false` filters (absent = both).
+- Field-config path `component.autoReleaseNoImpact`. Hidden by default: the shipped field-config sets `visibility: hidden`,
+  so a write is stripped; an environment enables the field in its field-config (visible, editable).
+- Independent of `autoRelease` (SYS-104). Not part of the Groovy DSL and not exposed on v1-v3. Changes are audited in the
+  component history.
+- A create from a template or a profile, and an import, store the flag as `false`.
+
+**Acceptance criteria:**
+1. The flag defaults to `false` on create and on existing components.
+2. `true` is stored and read back in the detail and the summary; an update without the field leaves it unchanged.
+3. `?autoReleaseNoImpact=` filters exactly on the stored value.
+4. The flag does not change `autoRelease`.
+5. With the shipped defaults a write is stripped; an `adminOnly` field rejects a non-admin change of the stored value.
+6. A change of the flag appears in the component history.
+7. A create from a template or a profile, and an import, store the flag as `false`; templates and profile rules cannot set it.
+8. A true flag appears in the as-code view.
+
+**Test method:**
+`V19AutoReleaseNoImpactMigrationIntegrationTest` (`SYS-121 V19 adds auto_release_no_impact defaulting to false`);
+`AutoReleaseNoImpactFlagV4Test` (`SYS-121 create default false and true`, `SYS-121 update`, `SYS-121 filter`,
+`SYS-121 independent of autoRelease`, `SYS-121 hidden field is stripped`, `SYS-121 adminOnly field is enforced`,
+`SYS-121 change is audited`, `SYS-121 shipped default hides the write`); `CommandsTest` in `components-registry-cli`
+(the `--auto-release-no-impact` filter); `AsCodeCompletenessTest` (the as-code view renders the stored value);
+`EditorResolverCompletenessTest` (the write types are classified); `OpenApiV4SpecTest` (committed `v4.json` matches).
+
 ### SYS-118: The as-code view shows every stored parameter
 
 **Priority:** High

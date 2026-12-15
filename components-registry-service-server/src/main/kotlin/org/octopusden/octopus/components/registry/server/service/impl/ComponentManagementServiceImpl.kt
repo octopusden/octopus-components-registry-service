@@ -398,6 +398,7 @@ class ComponentManagementServiceImpl(
                 testComponent = request.testComponent,
                 autoRelease = request.autoRelease && !fieldConfigService.isHidden(AUTO_RELEASE_FIELD),
                 autoMerge = request.autoMerge && !fieldConfigService.isHidden(AUTO_MERGE_FIELD),
+                autoReleaseNoImpact = request.autoReleaseNoImpact && !fieldConfigService.isHidden(AUTO_RELEASE_NO_IMPACT_FIELD),
                 solution = stripIfHidden("component.solution", request.solution),
                 parentComponent = parent,
                 // R1: group = migration-derived aggregator membership only; never assigned via API.
@@ -788,6 +789,7 @@ class ComponentManagementServiceImpl(
         request.testComponent?.let { entity.testComponent = it }
         request.autoRelease?.let { if (!fieldConfigService.isHidden(AUTO_RELEASE_FIELD)) entity.autoRelease = it }
         request.autoMerge?.let { if (!fieldConfigService.isHidden(AUTO_MERGE_FIELD)) entity.autoMerge = it }
+        request.autoReleaseNoImpact?.let { if (!fieldConfigService.isHidden(AUTO_RELEASE_NO_IMPACT_FIELD)) entity.autoReleaseNoImpact = it }
         val flaggedNow = !oldTestComponent && entity.testComponent
         val unflaggedNow = oldTestComponent && !entity.testComponent
         // Flagging, or renaming a flagged component, must keep the key inside the configured patterns.
@@ -2584,6 +2586,7 @@ class ComponentManagementServiceImpl(
         request.solution?.let { enforceFieldEditable("component.solution", it, entity.solution) }
         request.autoRelease?.let { enforceFieldEditable(AUTO_RELEASE_FIELD, it, entity.autoRelease) }
         request.autoMerge?.let { enforceFieldEditable(AUTO_MERGE_FIELD, it, entity.autoMerge) }
+        request.autoReleaseNoImpact?.let { enforceFieldEditable(AUTO_RELEASE_NO_IMPACT_FIELD, it, entity.autoReleaseNoImpact) }
         request.copyright?.let { enforceFieldEditable("component.copyright", it, entity.copyright) }
         request.releasesInDefaultBranch?.let {
             enforceFieldEditable("component.releasesInDefaultBranch", it, entity.releasesInDefaultBranch)
@@ -2674,6 +2677,7 @@ class ComponentManagementServiceImpl(
         request.solution?.let { enforceFieldEditable("component.solution", it, null) }
         if (request.autoRelease) enforceFieldEditable(AUTO_RELEASE_FIELD, true, null)
         if (request.autoMerge) enforceFieldEditable(AUTO_MERGE_FIELD, true, null)
+        if (request.autoReleaseNoImpact) enforceFieldEditable(AUTO_RELEASE_NO_IMPACT_FIELD, true, null)
         request.copyright?.let { enforceFieldEditable("component.copyright", it, null) }
         request.releasesInDefaultBranch?.let { enforceFieldEditable("component.releasesInDefaultBranch", it, null) }
         request.jiraDisplayName?.let { enforceFieldEditable("component.jiraDisplayName", it, null) }
@@ -4568,6 +4572,9 @@ class ComponentManagementServiceImpl(
         filter.autoMerge?.let { autoMerge ->
             spec = spec.and(Specification { root, _, cb -> cb.equal(root.get<Boolean>("autoMerge"), autoMerge) })
         }
+        filter.autoReleaseNoImpact?.let { autoReleaseNoImpact ->
+            spec = spec.and(Specification { root, _, cb -> cb.equal(root.get<Boolean>("autoReleaseNoImpact"), autoReleaseNoImpact) })
+        }
         filter.testComponent?.let { testComponent ->
             spec = spec.and(Specification { root, _, cb -> cb.equal(root.get<Boolean>("testComponent"), testComponent) })
         }
@@ -4871,6 +4878,7 @@ class ComponentManagementServiceImpl(
             "testComponent" to entity.testComponent,
             "autoRelease" to entity.autoRelease,
             "autoMerge" to entity.autoMerge,
+            "autoReleaseNoImpact" to entity.autoReleaseNoImpact,
             "generateVulnerabilityIssues" to entity.generateVulnerabilityIssues,
             "solution" to entity.solution,
             "parentComponentName" to entity.parentComponent?.componentKey,
@@ -5106,6 +5114,7 @@ class ComponentManagementServiceImpl(
 
         private const val AUTO_RELEASE_FIELD = "component.autoRelease"
         private const val AUTO_MERGE_FIELD = "component.autoMerge"
+        private const val AUTO_RELEASE_NO_IMPACT_FIELD = "component.autoReleaseNoImpact"
         private const val GVI_FIELD = "component.generateVulnerabilityIssues"
         private const val FIELD_COMPONENT_JIRA_HOTFIX_VERSION_FORMAT = "component.jiraHotfixVersionFormat"
 

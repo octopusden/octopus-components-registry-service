@@ -68,6 +68,11 @@ class ComponentsListCommand :
     private val archived by option("--archived", help = "Filter archived components (true|false).").boolean()
     private val testComponent by option("--test-component", help = "Filter test components (true|false).").boolean()
     private val autoMerge by option("--auto-merge", help = "Filter auto-merge components (true|false).").boolean()
+
+    private val autoReleaseNoImpact by option(
+        "--auto-release-no-impact",
+        help = "Filter auto-release-no-impact components (true|false).",
+    ).boolean()
     private val generateVulnerabilityIssues by option(
         "--generate-vulnerability-issues",
         help = "Filter components that generate vulnerability issues, external ones included (true|false).",
@@ -123,6 +128,7 @@ class ComponentsListCommand :
             .addAll("parentComponentName", parent.ifEmpty { null })
             .addAll("groupKey", groupKey.ifEmpty { null })
             .add("autoMerge", autoMerge)
+            .add("autoReleaseNoImpact", autoReleaseNoImpact)
             .add("archived", archived)
             .add("testComponent", testComponent)
             .add("generateVulnerabilityIssues", generateVulnerabilityIssues)

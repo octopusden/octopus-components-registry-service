@@ -153,6 +153,7 @@ GET    /rest/api/4/components/as-code/search?q=&regex=&archived=&limit=&maxMatch
 
 - **Auto merge (SYS-119):** `components.auto_merge` is a plain v4 flag like `auto_release`, with no derivation and no
   TeamCity part; the field-config path `component.autoMerge` governs it. v4 only: no v1-v3 field, no DSL.
+- **Auto release of no-impact fixes (SYS-121):** `components.auto_release_no_impact` is a plain v4 flag, like `auto_merge`, with the field-config path `component.autoReleaseNoImpact` (hidden by default). It is separate from `auto_release` (SYS-104), which the TeamCity resync may turn on.
 - **Generate vulnerability issues (SYS-120):** `components.generate_vulnerability_issues` is the internal opt-in;
   every v4 reader answers `distribution_external OR opt-in` (§6.9 covers v1-v3). The external transition rules
   for create and update are in the SYS-120 requirement.

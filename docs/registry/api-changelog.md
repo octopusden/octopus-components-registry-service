@@ -18,6 +18,9 @@ refresh it with `./gradlew :components-registry-service-server:generateOpenApiDo
 
 ## Unreleased
 
+- **`autoReleaseNoImpact` component flag (SYS-121).** v4 create/update field (default `false`), summary/detail field and
+  `?autoReleaseNoImpact=` list filter; not in the DSL or v1-v3. It is the owner's consent for automatic release of a
+  version whose only changes are no-impact dependency fixes; `autoRelease` (SYS-104) is unchanged.
 - **`autoMerge` component flag (SYS-119).** v4 create/update field (default `false`), summary/detail field and
   `?autoMerge=` list filter; not in the DSL or v1-v3. It lets automation merge a dependency-fix pull request
   with no impact once every check passes; `autoRelease` is unchanged.

@@ -127,6 +127,9 @@ class ComponentEntity(
     var generateVulnerabilityIssues: Boolean = false,
     @Column(name = "auto_merge", nullable = false)
     var autoMerge: Boolean = false,
+    // SYS-121: the owner's consent for automatic release of no-impact fixes. Not SYS-104's autoRelease.
+    @Column(name = "auto_release_no_impact", nullable = false)
+    var autoReleaseNoImpact: Boolean = false,
     @Column(name = "solution")
     var solution: Boolean? = null,
     // Batched via the class-level @BatchSize on the TARGET entities (ComponentEntity for

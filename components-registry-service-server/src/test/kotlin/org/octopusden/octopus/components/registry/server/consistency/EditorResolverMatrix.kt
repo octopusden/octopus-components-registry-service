@@ -170,6 +170,8 @@ val EXCLUDED_FIELDS: Map<String, String> =
         "ComponentUpdateRequest.generateVulnerabilityIssues" to "written via v4 only (SYS-120); v1-v3 reads the effective value",
         "ComponentCreateRequest.autoMerge" to "v4-only field (SYS-119); no v1-v3 reader",
         "ComponentUpdateRequest.autoMerge" to "v4-only field (SYS-119); no v1-v3 reader",
+        "ComponentCreateRequest.autoReleaseNoImpact" to "v4-only field (SYS-121); no v1-v3 reader",
+        "ComponentUpdateRequest.autoReleaseNoImpact" to "v4-only field (SYS-121); no v1-v3 reader",
     )
 
 /** v4 request bodies outside the guard's walk, with the reason each one is not a configuration write. */

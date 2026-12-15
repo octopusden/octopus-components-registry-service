@@ -1030,6 +1030,9 @@
           "autoRelease" : {
             "type" : "boolean"
           },
+          "autoReleaseNoImpact" : {
+            "type" : "boolean"
+          },
           "baseConfiguration" : {
             "$ref" : "#/components/schemas/BaseConfigurationRequest"
           },
@@ -1151,6 +1154,7 @@
           }
         },
         "required" : [
+          "autoReleaseNoImpact",
           "baseConfiguration",
           "name"
         ],
@@ -1171,6 +1175,9 @@
             "type" : "boolean"
           },
           "autoRelease" : {
+            "type" : "boolean"
+          },
+          "autoReleaseNoImpact" : {
             "type" : "boolean"
           },
           "canBeParent" : {
@@ -1317,6 +1324,7 @@
           "artifactIds",
           "autoMerge",
           "autoRelease",
+          "autoReleaseNoImpact",
           "canBeParent",
           "configurations",
           "docs",
@@ -1557,6 +1565,9 @@
           "autoRelease" : {
             "type" : "boolean"
           },
+          "autoReleaseNoImpact" : {
+            "type" : "boolean"
+          },
           "buildSystem" : {
             "type" : "string"
           },
@@ -1634,6 +1645,7 @@
           "archived",
           "autoMerge",
           "autoRelease",
+          "autoReleaseNoImpact",
           "canBeParent",
           "generateVulnerabilityIssues",
           "id",
@@ -1825,6 +1837,9 @@
             "type" : "boolean"
           },
           "autoRelease" : {
+            "type" : "boolean"
+          },
+          "autoReleaseNoImpact" : {
             "type" : "boolean"
           },
           "baseConfiguration" : {
@@ -10842,6 +10857,14 @@
           {
             "in" : "query",
             "name" : "autoMerge",
+            "required" : false,
+            "schema" : {
+              "type" : "boolean"
+            }
+          },
+          {
+            "in" : "query",
+            "name" : "autoReleaseNoImpact",
             "required" : false,
             "schema" : {
               "type" : "boolean"

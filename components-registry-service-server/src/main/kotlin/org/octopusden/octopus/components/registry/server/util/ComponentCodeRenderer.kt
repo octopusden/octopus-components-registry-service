@@ -355,6 +355,7 @@ class ComponentCodeRenderer(
         cb.bool("testComponent", component.testComponent.takeIf { it })
         cb.bool("autoRelease", component.autoRelease.takeIf { it })
         cb.bool("autoMerge", component.autoMerge.takeIf { it })
+        cb.bool("autoReleaseNoImpact", component.autoReleaseNoImpact.takeIf { it })
         cb.bool("generateVulnerabilityIssues", component.generateVulnerabilityIssues.takeIf { it })
         cb.bool("canBeParent", component.canBeParent.takeIf { it })
         cb.bool("releasesInDefaultBranch", component.releasesInDefaultBranch)

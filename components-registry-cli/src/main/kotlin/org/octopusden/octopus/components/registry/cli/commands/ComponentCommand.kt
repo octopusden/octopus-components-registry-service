@@ -117,6 +117,7 @@ private fun detailTable(detail: ComponentDetailResponse): String =
             listOf("archived", detail.archived.toString()),
             listOf("testComponent", detail.testComponent.toString()),
             listOf("autoMerge", detail.autoMerge.toString()),
+            listOf("autoReleaseNoImpact", detail.autoReleaseNoImpact.toString()),
             listOf("generateVulnerabilityIssues", detail.generateVulnerabilityIssues.toString()),
             listOf("autoRelease", detail.autoRelease.toString()),
             listOf("canBeParent", detail.canBeParent.toString()),
