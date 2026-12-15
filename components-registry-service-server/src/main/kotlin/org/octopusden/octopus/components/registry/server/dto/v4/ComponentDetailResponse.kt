@@ -30,6 +30,7 @@ data class ComponentDetailResponse(
     val archived: Boolean,
     val testComponent: Boolean = false,
     val autoRelease: Boolean = false,
+    val autoMerge: Boolean = false,
     // SYS-118: effective value (external components are always on).
     val generateVulnerabilityIssues: Boolean = false,
     val solution: Boolean?,

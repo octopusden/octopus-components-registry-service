@@ -125,6 +125,8 @@ class ComponentEntity(
     // SYS-118: the internal opt-in. Readers use effectiveGenerateVulnerabilityIssues().
     @Column(name = "generate_vulnerability_issues", nullable = false)
     var generateVulnerabilityIssues: Boolean = false,
+    @Column(name = "auto_merge", nullable = false)
+    var autoMerge: Boolean = false,
     @Column(name = "solution")
     var solution: Boolean? = null,
     // Batched via the class-level @BatchSize on the TARGET entities (ComponentEntity for

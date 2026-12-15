@@ -18,6 +18,9 @@ refresh it with `./gradlew :components-registry-service-server:generateOpenApiDo
 
 ## Unreleased
 
+- **`autoMerge` component flag (SYS-119).** v4 create/update field (default `false`), summary/detail field and
+  `?autoMerge=` list filter; not in the DSL or v1-v3. It lets automation merge a dependency-fix pull request
+  with no impact once every check passes; `autoRelease` is unchanged.
 - **`generateVulnerabilityIssues` component flag (SYS-118).** v4 create and update take the field; the
   summary and detail answer the effective value, which is `true` for every external component.
   `GET /components?generateVulnerabilityIssues=` filters on the effective value. An explicit `false` for an

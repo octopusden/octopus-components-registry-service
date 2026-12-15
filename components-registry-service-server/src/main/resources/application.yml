@@ -46,6 +46,7 @@ components-registry:
       displayName:          { visibility: editable, searchable: Extended }
       solution:             { visibility: editable, searchable: Extended }
       autoRelease:          { visibility: editable, searchable: Extended }
+      autoMerge:            { visibility: editable, searchable: Extended }
       componentOwner:       { visibility: editable, searchable: Main }
       system:               { visibility: editable, searchable: Main }
       productType:          { visibility: editable, searchable: Extended }

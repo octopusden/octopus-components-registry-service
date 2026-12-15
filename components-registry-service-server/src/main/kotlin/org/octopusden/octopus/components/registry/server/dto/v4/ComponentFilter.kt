@@ -143,6 +143,8 @@ data class ComponentFilter(
     val testComponent: Boolean? = null,
     /** Exact match on `components.auto_release`. Null = no filter. */
     val autoRelease: Boolean? = null,
+    /** Exact match on `components.auto_merge`. Null = no filter. */
+    val autoMerge: Boolean? = null,
     /** SYS-118, on the effective value (`distributionExternal == true || stored opt-in`). Null = no filter. */
     val generateVulnerabilityIssues: Boolean? = null,
 )

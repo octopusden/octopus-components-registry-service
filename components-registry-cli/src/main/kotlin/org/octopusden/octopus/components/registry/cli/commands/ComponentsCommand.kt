@@ -67,6 +67,7 @@ class ComponentsListCommand :
     private val groupKey by option("--group-key", help = "Filter by group key (repeatable).").multiple()
     private val archived by option("--archived", help = "Filter archived components (true|false).").boolean()
     private val testComponent by option("--test-component", help = "Filter test components (true|false).").boolean()
+    private val autoMerge by option("--auto-merge", help = "Filter auto-merge components (true|false).").boolean()
     private val generateVulnerabilityIssues by option(
         "--generate-vulnerability-issues",
         help = "Filter components that generate vulnerability issues, external ones included (true|false).",
@@ -121,6 +122,7 @@ class ComponentsListCommand :
             .add("productionBranch", productionBranch)
             .addAll("parentComponentName", parent.ifEmpty { null })
             .addAll("groupKey", groupKey.ifEmpty { null })
+            .add("autoMerge", autoMerge)
             .add("archived", archived)
             .add("testComponent", testComponent)
             .add("generateVulnerabilityIssues", generateVulnerabilityIssues)

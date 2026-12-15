@@ -109,6 +109,7 @@
 | SYS-114 | No request sets or changes the origin: an `origin` in a create or update body is ignored, and an update keeps the stored origin                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | High | integration-test | ✅ Tested |
 | SYS-115 | Component templates: a `crs-list` parameter may set `options` (the values of its list it allows) and, for `labels` only, `max-selection`. Options of `build-systems` and `escrow-generation` are checked on load; a blank or repeated option, a default outside the options and a default over `max-selection` fail the template. `labels` options are checked by every dry run, a missing one being a template problem. A dry run or create rejects a value outside the options (P6) and more than `max-selection` values (P9). Describe returns the options as `values`, in configured order, and `maxSelection` | High | unit + integration-test | ✅ Tested |
 | SYS-118 | Component flag `generateVulnerabilityIssues`: stored internal opt-in (`V17__`), effective value (`external \|\| opt-in`) on v4 and v1-v3; external components always on (explicit false is 400); `?generateVulnerabilityIssues=` filter; audited | Medium | unit + integration-test | ✅ Tested |
+| SYS-119 | Component flag `autoMerge` (default false), v4 only: create/update, summary/detail, `?autoMerge=` filter, field-config visibility/editability; no v1-v3 or DSL; audited | Medium | unit + integration-test | ✅ Tested |
 | SYS-117 | Write→read consistency of the v4 editor: a value written through v4 is returned by the readers the named scenarios check (v2 Jira component, v2 detailed version, as-code FULL and resolved, v4 detail), read over HTTP after a fresh persistence context. Every writable configuration path is classified, and the write request types are checked by reflection for unclassified fields. The named scenarios are read over HTTP; divergences are listed in `editor-resolver-known-gaps.txt` with a TD entry | High | unit + integration-test | ✅ Tested |
 
 ---
@@ -4343,3 +4344,37 @@ Every external component needs them; an internal component opts in.
 `SYS-118 find-by-artifact git component reads the resolved model`);
 `CommandsTest` in `components-registry-cli` (`components list maps filter options to spec query params`, the
 `--generate-vulnerability-issues` filter); `OpenApiV4SpecTest` (committed `v4.json` matches the generated spec).
+
+### SYS-119: Automatic merge of no-impact fixes per component
+
+**Priority:** Medium
+**Test layer:** unit + integration-test
+**Status:** ✅ Tested
+
+**Motivation:**
+Automation may merge a dependency-fix pull request on its own only for components that allow it. A fix
+whose analysis finds an impact (a major upgrade, a downgrade, or a code change beyond versions) is never
+merged by automation, whatever the flag says. The release decision stays with `autoRelease` (SYS-104).
+
+**Description:**
+- `components.auto_merge BOOLEAN NOT NULL DEFAULT false` (`V18__`). Meaning: automation may merge a
+  dependency-fix pull request whose analysis finds no impact once every check passes; `false`: a person merges.
+- v4: `ComponentCreateRequest.autoMerge` (default false), `ComponentUpdateRequest.autoMerge` (null = unchanged),
+  `ComponentSummaryResponse.autoMerge`, `ComponentDetailResponse.autoMerge`; `GET /components?autoMerge=true|false`
+  filters (absent = both).
+- Field-config path `component.autoMerge` (`visibility`, `editable`). A create request without the field stores `false`.
+- Not part of the Groovy DSL and not exposed on v1-v3. Changes are audited in the component history.
+
+**Acceptance criteria:**
+1. The flag defaults to `false` on create and on existing components.
+2. `true` is stored and read back in the detail and the summary; an update without the field leaves it unchanged.
+3. `?autoMerge=` filters exactly on the stored value.
+4. The flag does not change `autoRelease`.
+5. A field-config `hidden` value is stripped on create and on update; an `adminOnly` value rejects a non-admin change.
+6. A change of the flag appears in the component history.
+
+**Test method:**
+`V18AutoMergeMigrationIntegrationTest` (`SYS-119 V18 adds auto_merge defaulting to false`);
+`AutoMergeFlagV4Test` (`SYS-119 create default false and true`, `SYS-119 update`, `SYS-119 filter`,
+`SYS-119 independent of autoRelease`, `SYS-119 hidden field is stripped`, `SYS-119 adminOnly field is enforced`,
+`SYS-119 change is audited`); `CommandsTest` in `components-registry-cli` (the `--auto-merge` filter).

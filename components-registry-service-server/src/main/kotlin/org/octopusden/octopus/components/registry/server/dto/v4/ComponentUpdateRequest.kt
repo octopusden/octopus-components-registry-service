@@ -41,6 +41,7 @@ data class ComponentUpdateRequest(
     val archived: Boolean? = null,
     val testComponent: Boolean? = null,
     val autoRelease: Boolean? = null,
+    val autoMerge: Boolean? = null,
     // SYS-118: see ComponentCreateRequest.generateVulnerabilityIssues.
     val generateVulnerabilityIssues: Boolean? = null,
     // Ordered multi-value (first = primary). PATCH: null = "don't touch";

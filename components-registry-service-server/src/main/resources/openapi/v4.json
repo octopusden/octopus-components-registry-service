@@ -1024,6 +1024,9 @@
             },
             "type" : "array"
           },
+          "autoMerge" : {
+            "type" : "boolean"
+          },
           "autoRelease" : {
             "type" : "boolean"
           },
@@ -1163,6 +1166,9 @@
               "$ref" : "#/components/schemas/ArtifactIdResponse"
             },
             "type" : "array"
+          },
+          "autoMerge" : {
+            "type" : "boolean"
           },
           "autoRelease" : {
             "type" : "boolean"
@@ -1309,6 +1315,7 @@
         "required" : [
           "archived",
           "artifactIds",
+          "autoMerge",
           "autoRelease",
           "canBeParent",
           "configurations",
@@ -1544,6 +1551,9 @@
           "archived" : {
             "type" : "boolean"
           },
+          "autoMerge" : {
+            "type" : "boolean"
+          },
           "autoRelease" : {
             "type" : "boolean"
           },
@@ -1622,6 +1632,7 @@
         },
         "required" : [
           "archived",
+          "autoMerge",
           "autoRelease",
           "canBeParent",
           "generateVulnerabilityIssues",
@@ -1809,6 +1820,9 @@
               "$ref" : "#/components/schemas/ArtifactIdRequest"
             },
             "type" : "array"
+          },
+          "autoMerge" : {
+            "type" : "boolean"
           },
           "autoRelease" : {
             "type" : "boolean"
@@ -10820,6 +10834,14 @@
           {
             "in" : "query",
             "name" : "autoRelease",
+            "required" : false,
+            "schema" : {
+              "type" : "boolean"
+            }
+          },
+          {
+            "in" : "query",
+            "name" : "autoMerge",
             "required" : false,
             "schema" : {
               "type" : "boolean"
