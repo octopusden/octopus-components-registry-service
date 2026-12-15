@@ -109,6 +109,7 @@
 | SYS-114 | No request sets or changes the origin: an `origin` in a create or update body is ignored, and an update keeps the stored origin                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | High | integration-test | ✅ Tested |
 | SYS-115 | Component templates: a `crs-list` parameter may set `options` (the values of its list it allows) and, for `labels` only, `max-selection`. Options of `build-systems` and `escrow-generation` are checked on load; a blank or repeated option, a default outside the options and a default over `max-selection` fail the template. `labels` options are checked by every dry run, a missing one being a template problem. A dry run or create rejects a value outside the options (P6) and more than `max-selection` values (P9). Describe returns the options as `values`, in configured order, and `maxSelection` | High | unit + integration-test | ✅ Tested |
 | SYS-117 | Write→read consistency of the v4 editor: a value written through v4 is returned by the readers the named scenarios check (v2 Jira component, v2 detailed version, as-code FULL and resolved, v4 detail), read over HTTP after a fresh persistence context. Every writable configuration path is classified, and the write request types are checked by reflection for unclassified fields. The named scenarios are read over HTTP; divergences are listed in `editor-resolver-known-gaps.txt` with a TD entry | High | unit + integration-test | ✅ Tested |
+| SYS-118 | The as-code view shows every stored parameter of a component, FULL and RESOLVED, on BASE and in range overrides; a column or child collection that is neither rendered nor listed with a reason fails the build | High | unit | ✅ Tested |
 
 ---
 
@@ -3380,8 +3381,8 @@ reports, portal lists, health statistics).
   Released clients ignore the new key: their concrete DTOs (`ComponentV1`/`V2`/`V3`,
   `VersionedComponent`, `DetailedComponent`) already carry `@JsonIgnoreProperties(ignoreUnknown = true)`,
   so a plain deploy is the rollout.
-- The flag is stored only in the DB and set through the v4 API; the legacy Groovy DSL and the as-code
-  view do not carry it. Importing from the DSL (`migrate-component(s)`, import) sets
+- The flag is stored only in the DB and set through the v4 API; the legacy Groovy DSL does not carry
+  it, the as-code view shows it (SYS-118). Importing from the DSL (`migrate-component(s)`, import) sets
   `test_component = true` exactly for components with the `test-component` label — the `V11__` rule —
   so fresh installs and re-migrations match migrated data.
 - Key rule: `testComponent = true` is allowed only when the component key matches one of the
@@ -4296,3 +4297,40 @@ divergence; a guard is needed so that the next one fails a test instead of reach
 `` `SYS-117 imported null-clear override survives an unrelated edit and is deleted` ``,
 `` `SYS-117 override ranges resolve inside, on the boundary, outside and in a gap` ``,
 `` `SYS-117 git-routed control does not change for named reads` ``.
+
+### SYS-118: The as-code view shows every stored parameter
+
+**Priority:** High
+**Test layer:** unit
+**Status:** ✅ Tested
+
+**Description:**
+- Every stored parameter of a component appears in the as-code view, FULL and RESOLVED, on BASE and
+  in a range override, whether or not the legacy Groovy DSL has a key for it.
+- A test walks the persistent fields and child collections of the component's entities by reflection,
+  sets each field and checks that the view changes. Fields not shown by name (links, timestamps, sort
+  orders, `origin`, the migration-owned component group, the version of a TeamCity project link) are
+  listed in the test with a reason.
+- Exception: `skipCommitCheck` is shown as `externalRegistry = "NOT_AVAILABLE"`, so a
+  `vcsExternalRegistry` stored together with it, which is not in effect, is not shown.
+
+**Acceptance criteria:**
+1. Every VCS root is shown with its `sourcePath` and `checkoutDirectory`; the row's
+   `buildWorkingDirectory` is shown in `vcsSettings`.
+2. In a range with its own `vcs.settings`, the roots and the build working directory are the range's.
+3. A range override that clears a list shows which one: an empty `vcsSettings`, `buildTools`, `maven`,
+   `fileUrl`, `docker`, `package` or `generic` block, or `requiredTools = []`.
+4. A single VCS root whose name is not `main` is shown with its name.
+5. A field or child collection added to these entities without being rendered or listed fails the build.
+6. An `ALL_EXCEPT_CLAIMED` ownership mapping shows `mode = ALL_EXCEPT_CLAIMED`.
+
+**Test method:** `ComponentCodeRendererTest` —
+`` `SYS-118 vcs roots render with their checkout layout` `` (1),
+`` `SYS-118 marker supplies the build working directory` `` (2),
+`` `SYS-118 empty vcs marker renders an empty block` `` (3),
+`` `SYS-118 single named vcs root keeps its name` `` (4);
+`AsCodeCompletenessTest` — `` `SYS-118 every empty marker is visible` `` (3),
+`` `SYS-118 every stored column is rendered or listed` `` (5, 6),
+`` `SYS-118 every scalar override is rendered` `` (5),
+`` `SYS-118 every child collection is covered` `` (5),
+`` `SYS-118 exclusions name existing columns` `` (5).

@@ -18,6 +18,12 @@ refresh it with `./gradlew :components-registry-service-server:generateOpenApiDo
 
 ## Unreleased
 
+- **The as-code view shows every stored parameter (SYS-118).** `GET /components/{id}/as-code` adds
+  `testComponent`, `autoRelease`, and in `vcsSettings` the `buildWorkingDirectory` and each root's
+  `sourcePath` and `checkoutDirectory`. A single VCS root whose name is not `main` is rendered as a named
+  block. An `ALL_EXCEPT_CLAIMED` ownership mapping adds `mode = ALL_EXCEPT_CLAIMED`. A range override that
+  clears a list shows it empty (`vcsSettings`, `buildTools`, the distribution blocks, `requiredTools = []`).
+  The as-code search finds the new lines.
 - **`crs-list` template parameters take `options` and `max-selection` (SYS-115).** `GET /rest/api/4/component-templates/{id}`
   returns such a parameter's `options` as `values`, in configured order, and its `maxSelection`. A dry run or
   create rejects a value outside the options (P6) or more than `max-selection` values (P9). A `labels` option
@@ -120,7 +126,7 @@ refresh it with `./gradlew :components-registry-service-server:generateOpenApiDo
   includes them, so a drill-down from a total must pass `testComponent=false`. The v1–v3 `Component` payloads (list, detail, detailed component, v3 list,
   find-by-artifact) always carry `testComponent` — the stored flag for a DB-sourced component, the
   `test-component` label for a Git-sourced one (and in no-db mode); released clients ignore the new
-  key (their DTOs ignore unknown properties). The flag is not part of the legacy Groovy DSL or the as-code view.
+  key (their DTOs ignore unknown properties). The flag is not part of the legacy Groovy DSL.
 
 - **Component templates.** A `kind: template` entry under `components-registry.component-profiles`
   is now read: fixed classification, parameters, fields built from them, overridable paths and
