@@ -350,6 +350,8 @@ class ComponentManagementServiceImpl(
         // rejected up-front; an absent field lets server defaults apply. Runs BEFORE the
         // value validators below so an INVALID value on a non-editable field surfaces the
         // editability error (403/422), not a value-400 — the gate must win the ordering.
+        // generateVulnerabilityIssues is the exception: its editability check runs later, in
+        // applyGenerateVulnerabilityIssues, because it depends on the stored external flag.
         enforceEditabilityOnCreate(request)
         validateCreateScalars(request, baseConfigRequest, normalizedKey, buildSystemValue)
         // vcsEntries[].repositoryType / packages[].packageType are validated

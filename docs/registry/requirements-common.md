@@ -4318,7 +4318,8 @@ Every external component needs them; an internal component opts in.
   `GET /components?generateVulnerabilityIssues=true|false` filters on the effective value (absent = both).
 - v1-v3: `Component.generateVulnerabilityIssues` is always serialized with the effective value. A DB component
   reads it from the DB; a git component reads the external flag of its resolved model.
-- Not part of the Groovy DSL. Changes of the stored opt-in are audited in the component history.
+- Not part of the Groovy DSL. Changes of the stored opt-in are audited in the component history; the history records the
+  stored opt-in, not the effective value.
 - The component-level external flag decides; a Git-sourced component's per-version-range `external` does not change the answer.
 - Hidden by default: the shipped field-config sets `component.generateVulnerabilityIssues` to `visibility: hidden`, so a
   write is stripped before the external rule runs. An environment enables the field in its field-config (visible,
@@ -4337,6 +4338,7 @@ Every external component needs them; an internal component opts in.
 7. A change of the stored opt-in appears in the component history.
 8. v1-v3 answers the effective value for DB and git components, including find-by-artifact results.
 9. Existing components read `false` after `V17__`.
+11. A create from a template or a profile, and an import, store the opt-in as `false`; templates and profile rules cannot set it.
 10. Transitions of an external flag in one v4 request, for the stored opt-in:
     - external to internal: the request's value is stored; with no value the internal default `false` is stored,
       even when the opt-in was `true` before;
@@ -4360,7 +4362,9 @@ Every external component needs them; an internal component opts in.
 `V17GenerateVulnerabilityIssuesMigrationIntegrationTest` (`SYS-118 V17 adds generate_vulnerability_issues defaulting to false`);
 `GenerateVulnerabilityIssuesFlagsTest` (`SYS-118 no-db mode follows the external flag`,
 `SYS-118 db component reads the effective value from the DB`,
-`SYS-118 find-by-artifact git component reads the resolved model`, `SYS-118 generating keys are cached and evicted`);
+`SYS-118 find-by-artifact git component reads the resolved model`, `SYS-118 generating keys are cached and evicted`,
+`SYS-118 adminOnly opt-in on create is enforced`);
+`ComponentTemplateControllerV4Test` (`SYS-118 template create from an external template is on and autoMerge off`);
 `CommandsTest` in `components-registry-cli` (`components list maps filter options to spec query params`, the
 `--generate-vulnerability-issues` filter); `OpenApiV4SpecTest` (committed `v4.json` matches the generated spec); `ComponentUnknownPropertyTest` in the client module
 (`SYS-118 client reads generateVulnerabilityIssues from a v1 answer`).
@@ -4395,9 +4399,11 @@ merged by automation, whatever the flag says. The release decision stays with `a
 4. The flag does not change `autoRelease`.
 5. A field-config `hidden` value is stripped on create and on update; an `adminOnly` value rejects a non-admin change.
 6. A change of the flag appears in the component history.
+7. A create from a template or a profile, and an import, store `autoMerge` as `false`; templates and profile rules cannot set it.
 
 **Test method:**
 `V18AutoMergeMigrationIntegrationTest` (`SYS-119 V18 adds auto_merge defaulting to false`);
 `AutoMergeFlagV4Test` (`SYS-119 create default false and true`, `SYS-119 update`, `SYS-119 filter`,
 `SYS-119 independent of autoRelease`, `SYS-119 hidden field is stripped`, `SYS-119 adminOnly field is enforced`,
-`SYS-119 change is audited`, `SYS-119 shipped default hides the write`); `CommandsTest` in `components-registry-cli` (the `--auto-merge` filter).
+`SYS-119 change is audited`, `SYS-119 shipped default hides the write`); `ComponentTemplateControllerV4Test` (the template create
+answers `autoMerge` false, `SYS-118 template create from an external template is on and autoMerge off`); `CommandsTest` in `components-registry-cli` (the `--auto-merge` filter).

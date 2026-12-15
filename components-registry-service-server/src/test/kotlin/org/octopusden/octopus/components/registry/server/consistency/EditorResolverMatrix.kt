@@ -166,8 +166,8 @@ val EXCLUDED_FIELDS: Map<String, String> =
     mapOf(
         "ComponentCreateRequest.autoRelease" to "v4-only field (SYS-104); no v1-v3 reader",
         "ComponentUpdateRequest.autoRelease" to "v4-only field (SYS-104); no v1-v3 reader",
-        "ComponentCreateRequest.generateVulnerabilityIssues" to "v4-only field (SYS-118); v1-v3 reads the effective value",
-        "ComponentUpdateRequest.generateVulnerabilityIssues" to "v4-only field (SYS-118); v1-v3 reads the effective value",
+        "ComponentCreateRequest.generateVulnerabilityIssues" to "written via v4 only (SYS-118); v1-v3 reads the effective value",
+        "ComponentUpdateRequest.generateVulnerabilityIssues" to "written via v4 only (SYS-118); v1-v3 reads the effective value",
         "ComponentCreateRequest.autoMerge" to "v4-only field (SYS-119); no v1-v3 reader",
         "ComponentUpdateRequest.autoMerge" to "v4-only field (SYS-119); no v1-v3 reader",
     )
