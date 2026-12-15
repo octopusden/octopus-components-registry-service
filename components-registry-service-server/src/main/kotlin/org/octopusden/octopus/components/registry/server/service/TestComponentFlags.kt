@@ -19,8 +19,9 @@ import java.time.Duration
  * - Git-sourced, and every component in `no-db` mode: the legacy `test-component` label of the
  *   resolved model (the DSL has no flag), with no DB read for the flag.
  *
- * The key set is cached for [TTL] and evicted after a v4 write that changes the flag or renames a
- * flagged component commits ([evictAfterCommit]); other pods see such a change within [TTL].
+ * The DB key sets (the test flag and the SYS-118 effective `generateVulnerabilityIssues`) are cached for [TTL]
+ * and evicted after a v4 write or an import that changes them commits ([evictAfterCommit]); other pods see
+ * such a change within [TTL].
  */
 @Service
 class TestComponentFlags(
@@ -34,13 +35,15 @@ class TestComponentFlags(
 
     private val flaggedKeys: Cache<Unit, Set<String>> = Caffeine.newBuilder().expireAfterWrite(TTL).build()
 
+    /** SYS-118: keys whose effective `generateVulnerabilityIssues` is on; cached like [flaggedKeys]. */
+    private val generatingKeys: Cache<Unit, Set<String>> = Caffeine.newBuilder().expireAfterWrite(TTL).build()
+
     fun mark(components: Collection<Component>) {
         if (components.isEmpty()) return
         val sourceOf = sourceLookup(components)
         val anyDb = components.any { sourceOf(it.id) == DB_SOURCE }
         val flagged = if (anyDb) flaggedKeys() else emptySet()
-        // SYS-118: read per response, not cached. ponytail: cache it like flaggedKeys if the external set grows.
-        val generating = if (anyDb) componentRepository?.findGenerateVulnerabilityIssueKeys()?.toSet() ?: emptySet() else emptySet()
+        val generating = if (anyDb) generatingKeys() else emptySet()
         components.forEach { component ->
             if (sourceOf(component.id) == DB_SOURCE) {
                 component.testComponent = component.id in flagged
@@ -62,20 +65,28 @@ class TestComponentFlags(
             component.distribution?.external == true
         }
 
-    /** Drops the cached key set once the current transaction commits (immediately when there is none). */
+    /** Drops the cached key sets once the current transaction commits (immediately when there is none). */
     fun evictAfterCommit() {
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(
                 object : TransactionSynchronization {
-                    override fun afterCommit() = flaggedKeys.invalidateAll()
+                    override fun afterCommit() = invalidateAll()
                 },
             )
         } else {
-            flaggedKeys.invalidateAll()
+            invalidateAll()
         }
     }
 
+    private fun invalidateAll() {
+        flaggedKeys.invalidateAll()
+        generatingKeys.invalidateAll()
+    }
+
     private fun flaggedKeys(): Set<String> = flaggedKeys.get(Unit) { componentRepository?.findTestComponentKeys()?.toSet() ?: emptySet() }
+
+    private fun generatingKeys(): Set<String> =
+        generatingKeys.get(Unit) { componentRepository?.findGenerateVulnerabilityIssueKeys()?.toSet() ?: emptySet() }
 
     /** One source lookup per component for a single DTO; one bulk read for a list. */
     private fun sourceLookup(components: Collection<Component>): (String) -> String {

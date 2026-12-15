@@ -416,7 +416,9 @@ class ComponentManagementServiceImpl(
                 distributionExplicit = stripIfHidden("component.distributionExplicit", request.distributionExplicit),
                 distributionExternal = stripIfHidden("component.distributionExternal", request.distributionExternal),
             )
-        request.generateVulnerabilityIssues?.let { applyGenerateVulnerabilityIssues(entity, it) }
+        if (!fieldConfigService.isHidden(GVI_FIELD)) {
+            request.generateVulnerabilityIssues?.let { applyGenerateVulnerabilityIssues(entity, it, wasExternal = false) }
+        }
 
         // Per-component child collections (cascade = ALL on these — flushed with the parent)
         // Ordered multi-value people — the accessor canonicalizes (trim → drop
@@ -475,7 +477,7 @@ class ComponentManagementServiceImpl(
         validateCrossComponentIntegrity(saved)
         validateArtifactOwnershipIfChanged(saved) // self-skips when the create carried no ownership
         validateTestComponentReferences(saved)
-        if (saved.testComponent) testComponentFlags?.evictAfterCommit()
+        if (saved.testComponent || saved.effectiveGenerateVulnerabilityIssues()) testComponentFlags?.evictAfterCommit()
 
         // M:N junctions (no cascade — see ComponentEntity kdoc convention) must be
         // persisted via their own repositories AFTER the parent has an assigned id.
@@ -738,6 +740,7 @@ class ComponentManagementServiceImpl(
         val oldSecurityChampions = entity.securityChampionUsernames()
         val oldExplicit = entity.distributionExplicit
         val oldExternal = entity.distributionExternal
+        val oldGenerateVulnerabilityIssues = entity.generateVulnerabilityIssues
         // CRS-C / Q13: snapshot the flag + effective BASE build system BEFORE the patch so the
         // WHISKEY exclusion is CHANGE-based. A full-form combined Save echoes the whole slice, so a
         // grandfathered skipCommitCheck=true + WHISKEY row (admitted by the import bridge with a
@@ -832,7 +835,11 @@ class ComponentManagementServiceImpl(
         request.distributionExternal?.let {
             if (!fieldConfigService.isHidden("component.distributionExternal")) entity.distributionExternal = it
         }
-        request.generateVulnerabilityIssues?.let { applyGenerateVulnerabilityIssues(entity, it) }
+        if (!fieldConfigService.isHidden(GVI_FIELD)) {
+            request.generateVulnerabilityIssues?.let {
+                applyGenerateVulnerabilityIssues(entity, it, wasExternal = oldExternal == true)
+            }
+        }
         // Multi-value system membership is written through `syncSystems` below,
         // after the parent flush — the @OneToMany `systemJunctions` has no
         // cascade (same convention as labels). `canonicalizedSystems` already
@@ -1053,7 +1060,12 @@ class ComponentManagementServiceImpl(
         val reverseCheck = saved.testComponent && (flaggedNow || isRename)
         val forwardCheck = !saved.testComponent && (parentCheck != null || docChecks.isNotEmpty())
         val flaggedKeysChanged = flaggedNow || unflaggedNow || (isRename && saved.testComponent)
-        if (flaggedKeysChanged) testComponentFlags?.evictAfterCommit()
+        // SYS-118: the effective-value set moves with the external flag, the opt-in and the key.
+        val generatingChanged =
+            oldExternal != entity.distributionExternal ||
+                oldGenerateVulnerabilityIssues != entity.generateVulnerabilityIssues ||
+                isRename
+        if (flaggedKeysChanged || generatingChanged) testComponentFlags?.evictAfterCommit()
         if (reverseCheck || forwardCheck) {
             validateTestComponentReferences(
                 saved,
@@ -3605,18 +3617,23 @@ class ComponentManagementServiceImpl(
     }
 
     /**
-     * SYS-118: the stored opt-in of a write. An external component is always on, so an explicit false is
-     * rejected (400, prefixed with the field) and a true leaves the stored opt-in as it was. An internal
-     * component takes the value.
+     * SYS-118: the stored opt-in of a write, after the patch. An external component is always on, so an
+     * explicit false is rejected (400, prefixed with the field) and a true leaves the stored opt-in as it was.
+     * A component that was external before the request and is internal now answers its stored opt-in again:
+     * a true there is the client echoing the effective value, so it is no change. Otherwise an internal
+     * component takes the value, subject to the field's editability (adminOnly).
      */
     private fun applyGenerateVulnerabilityIssues(
         entity: ComponentEntity,
         requested: Boolean,
+        wasExternal: Boolean,
     ) {
         if (entity.distributionExternal == true) {
             require(requested) { "generateVulnerabilityIssues: always on for external components" }
             return
         }
+        if (wasExternal && requested) return
+        enforceFieldEditable(GVI_FIELD, requested, entity.generateVulnerabilityIssues)
         entity.generateVulnerabilityIssues = requested
     }
 
@@ -5085,6 +5102,7 @@ class ComponentManagementServiceImpl(
 
         private const val AUTO_RELEASE_FIELD = "component.autoRelease"
         private const val AUTO_MERGE_FIELD = "component.autoMerge"
+        private const val GVI_FIELD = "component.generateVulnerabilityIssues"
         private const val FIELD_COMPONENT_JIRA_HOTFIX_VERSION_FORMAT = "component.jiraHotfixVersionFormat"
 
         // SYS-101 `involvesRoles` values.

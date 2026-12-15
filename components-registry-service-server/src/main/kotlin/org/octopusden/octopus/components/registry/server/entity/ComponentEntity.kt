@@ -217,10 +217,10 @@ class ComponentEntity(
     @BatchSize(size = BATCH_FETCH_SIZE)
     var systemJunctions: MutableList<ComponentSystemEntity> = mutableListOf(),
 ) {
-    /** Ordered release-manager usernames (first = primary). */
     /** SYS-118: an external component is always on; an internal one answers its stored opt-in. */
     fun effectiveGenerateVulnerabilityIssues(): Boolean = distributionExternal == true || generateVulnerabilityIssues
 
+    /** Ordered release-manager usernames (first = primary). */
     fun releaseManagerUsernames(): List<String> = releaseManagers.sortedBy { it.sortOrder }.map { it.username }
 
     /**
