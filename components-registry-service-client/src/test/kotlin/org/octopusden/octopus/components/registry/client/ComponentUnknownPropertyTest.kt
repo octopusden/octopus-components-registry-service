@@ -2,6 +2,7 @@ package org.octopusden.octopus.components.registry.client
 
 import com.fasterxml.jackson.databind.ObjectMapper
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.octopusden.octopus.components.registry.client.impl.ClassicComponentsRegistryServiceClient
@@ -19,5 +20,15 @@ class ComponentUnknownPropertyTest {
         val v2 = mapper.readValue(body, ComponentV2::class.java)
         assertTrue(v2.testComponent)
         assertEquals("c", mapper.readValue(body, ComponentV1::class.java).id)
+    }
+
+    @Test
+    fun `SYS-118 client reads generateVulnerabilityIssues from a v1 answer`() {
+        val on = """{"id":"c","name":null,"componentOwner":"u","generateVulnerabilityIssues":true}"""
+        assertTrue(mapper.readValue(on, ComponentV1::class.java).generateVulnerabilityIssues)
+        assertTrue(mapper.readValue(on, ComponentV2::class.java).generateVulnerabilityIssues)
+
+        val absent = """{"id":"c","name":null,"componentOwner":"u"}"""
+        assertFalse(mapper.readValue(absent, ComponentV1::class.java).generateVulnerabilityIssues)
     }
 }
