@@ -79,19 +79,15 @@ class TestComponentFlags(
         }
 
     /**
-     * The component-level external flag of a Git module. The Git loader keeps no component-level configuration
-     * (`componentLevelConfiguration` is null), and a version range may override `distribution`. The open-ended range
-     * ("[x,)") inherits the component-level distribution, so it carries the component's flag. Without an open-ended
-     * range, the first range is the only one the model offers.
+     * The component-level external flag of a Git module: `EscrowModule.componentLevelExternal`, which the loader stores
+     * from the component's own `distribution.external` before any version range overrides it. The fallbacks apply only
+     * to modules the loader did not build (no component-level value stored): the controller's component-level
+     * configuration, then internal.
      */
-    private fun externalOf(module: EscrowModule?): Boolean {
-        val ranges = module?.moduleConfigurations.orEmpty()
-        val config =
-            module?.componentLevelConfiguration
-                ?: ranges.lastOrNull { OPEN_ENDED_RANGE.containsMatchIn(it.versionRangeString.orEmpty()) }
-                ?: ranges.firstOrNull()
-        return config?.distribution?.external() == true
-    }
+    private fun externalOf(module: EscrowModule?): Boolean =
+        module?.componentLevelExternal
+            ?: module?.componentLevelConfiguration?.distribution?.external()
+            ?: false
 
     /** Drops the cached key sets once the current transaction commits (immediately when there is none). */
     fun evictAfterCommit() {
@@ -155,6 +151,5 @@ class TestComponentFlags(
         val TTL: Duration = Duration.ofSeconds(30)
         private const val DB_SOURCE = "db"
         private const val GIT_SOURCE = "git"
-        private val OPEN_ENDED_RANGE = Regex(""",\)\s*$""")
     }
 }

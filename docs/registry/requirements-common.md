@@ -4319,7 +4319,8 @@ Every external component needs them; an internal component opts in.
   (null = unchanged), `ComponentSummaryResponse` and `ComponentDetailResponse` carry the effective value;
   `GET /components?generateVulnerabilityIssues=true|false` filters on the effective value (absent = both).
 - v1-v3: `Component.generateVulnerabilityIssues` is always serialized with the effective value. A DB component
-  reads it from the DB; a git component reads the external flag of its resolved model.
+  reads it from the DB; a git component reads the component-level `distribution.external` that the Git loader stores on
+  its module (`EscrowModule.componentLevelExternal`).
 - Not part of the Groovy DSL. Changes of the stored opt-in are audited in the component history; the history records the
   stored opt-in, not the effective value.
 - The component-level external flag decides; a Git-sourced component's per-version-range `external` does not change the answer.
@@ -4351,10 +4352,13 @@ Every external component needs them; an internal component opts in.
       change, so an `adminOnly` field does not reject it.
 
 **Test method:**
+`ComponentLevelExternalGitLoaderTest` (real loader): `SYS-120 external component with an internal open-ended range answers true`,
+`SYS-120 internal component with an external open-ended range answers false`, and the two first-range cases.
 `GenerateVulnerabilityIssuesV4Test` (`SYS-120 internal default is false`, `SYS-120 external component is always true`,
 `SYS-120 create rejects false for external`, `SYS-120 update rejects false for external`,
 `SYS-120 internal opt-in round trip`, `SYS-120 external keeps the stored opt-in while it lasts`,
-`SYS-120 external to internal without a value stores false`, `SYS-120 external to internal with true stores true`,
+`SYS-120 external to internal without a value stores false`,
+`SYS-120 external to internal with true stores true`,
 `SYS-120 external to internal with false stores false`, `SYS-120 hidden field is stripped`,
 `SYS-120 adminOnly opt-in is enforced`, `SYS-120 v1 read sees an effective change at once`,
 `SYS-120 shipped default hides the write and v1 answers the effective value`,

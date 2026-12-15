@@ -359,6 +359,7 @@ class EscrowConfigurationLoader {
         ConfigObject moduleConfigObject = rootObject."$moduleName" as ConfigObject
 
         DefaultConfigParameters componentDefaultConfiguration = loadDefaultComponentConfiguration(moduleName, moduleConfigObject, defaultConfiguration, tools)
+        escrowModule.componentLevelExternal = componentDefaultConfiguration.distribution?.external()
         def components = loadSubComponents(componentDefaultConfiguration, defaultConfiguration, tools, moduleConfigObject, ignoreUnknownAttributes)
 
         if (!moduleConfigObject.isEmpty()) {
