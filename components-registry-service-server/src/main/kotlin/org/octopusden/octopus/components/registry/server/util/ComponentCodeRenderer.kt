@@ -354,6 +354,8 @@ class ComponentCodeRenderer(
         cb.bool("archived", component.archived.takeIf { it })
         cb.bool("testComponent", component.testComponent.takeIf { it })
         cb.bool("autoRelease", component.autoRelease.takeIf { it })
+        cb.bool("autoMerge", component.autoMerge.takeIf { it })
+        cb.bool("generateVulnerabilityIssues", component.generateVulnerabilityIssues.takeIf { it })
         cb.bool("canBeParent", component.canBeParent.takeIf { it })
         cb.bool("releasesInDefaultBranch", component.releasesInDefaultBranch)
         cb.str("copyright", component.copyright)
