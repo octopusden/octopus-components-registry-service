@@ -106,19 +106,14 @@ octopusQuality {
         // `qualityCoverage` stays the entry point, so the shared workflow's default command holds.
         enabled = false
     }
-    familyVersions {
-        // align: every module of a library family (Spring, Micrometer, Jackson, ...) resolves to one
-        // version, the highest any dependency asks for (a force or strictly pin moves the whole
-        // family to the pinned version instead). Today it lifts the Spring 6.1.3 modules to 6.1.5
-        // and Micrometer 1.12.2 to 1.12.4.
-        // Caveat: a newer family module brought in by any library lifts the whole family above
-        // Spring Boot's managed versions, silently. Bumping spring-boot.version to 3.2.4+ (manages
-        // Spring 6.1.5 / Micrometer 1.12.4) removes today's split at its source.
-        align = true
-        // failOnViolation: check fails on a family that is still mixed after alignment (a module not
-        // published at the selected version, or a project the alignment rule did not reach).
-        failOnViolation = true
-    }
+    // Library families (octopus-quality 3.5.0 defaults): every module of a family (Spring, Micrometer,
+    // Jackson, ...) resolves to one version, the highest any dependency asks for (a force or strictly
+    // pin moves the whole family to the pinned version instead), and check fails on a family that is
+    // still mixed. Today it lifts the Spring 6.1.3 modules to 6.1.5 and Micrometer 1.12.2 to 1.12.4.
+    // Caveat: a newer family module brought in by any library lifts the whole family above
+    // Spring Boot's managed versions, silently. Bumping spring-boot.version to 3.2.4+ (manages
+    // Spring 6.1.5 / Micrometer 1.12.4) removes today's split at its source.
+    // To opt out: familyVersions { align = false; failOnViolation = false }.
 }
 
 def adocProperties = [:]
