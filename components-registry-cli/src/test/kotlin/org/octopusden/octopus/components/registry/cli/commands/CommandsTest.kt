@@ -123,6 +123,8 @@ class CommandsTest {
                 "true",
                 "--auto-merge",
                 "true",
+                "--auto-release-no-impact",
+                "true",
                 "--can-be-parent",
                 "true",
                 "--distribution-explicit",
@@ -164,6 +166,7 @@ class CommandsTest {
         assertTrue(q.contains("testComponent=false"))
         assertTrue(q.contains("autoRelease=true"))
         assertTrue(q.contains("autoMerge=true"), "SYS-119 auto-merge filter must map to the spec name: $q")
+        assertTrue(q.contains("autoReleaseNoImpact=true"), "SYS-121 auto-release-no-impact filter must map to the spec name: $q")
         assertTrue(q.contains("generateVulnerabilityIssues=true"), "SYS-120 flag filter must map to the spec name: $q")
         assertTrue(q.contains("canBeParent=true"))
         assertTrue(q.contains("distributionExplicit=true"))
