@@ -160,11 +160,16 @@ val NON_CONFIGURATION_FIELDS: Map<String, String> =
 /**
  * Writable inputs the guard does not classify as configuration:
  * - `autoRelease` is v4-only (SYS-104), has no v1-v3 reader.
+ * - `generateVulnerabilityIssues` (SYS-118) and `autoMerge` (SYS-119) are v4-only flags.
  */
 val EXCLUDED_FIELDS: Map<String, String> =
     mapOf(
         "ComponentCreateRequest.autoRelease" to "v4-only field (SYS-104); no v1-v3 reader",
         "ComponentUpdateRequest.autoRelease" to "v4-only field (SYS-104); no v1-v3 reader",
+        "ComponentCreateRequest.generateVulnerabilityIssues" to "v4-only field (SYS-118); v1-v3 reads the effective value",
+        "ComponentUpdateRequest.generateVulnerabilityIssues" to "v4-only field (SYS-118); v1-v3 reads the effective value",
+        "ComponentCreateRequest.autoMerge" to "v4-only field (SYS-119); no v1-v3 reader",
+        "ComponentUpdateRequest.autoMerge" to "v4-only field (SYS-119); no v1-v3 reader",
     )
 
 /** v4 request bodies outside the guard's walk, with the reason each one is not a configuration write. */
