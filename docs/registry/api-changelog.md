@@ -22,6 +22,12 @@ refresh it with `./gradlew :components-registry-service-server:generateOpenApiDo
   its body.** The spec documents the `ErrorResponse` the service already returned: `errorMessage`, plus
   `errorCode` where set (the ingest 403 sends `forbidden`, the component-templates 403 sends none).
   No request or response shape changes.
+- **The as-code view shows every stored parameter (SYS-118).** `GET /components/{id}/as-code` adds
+  `testComponent`, `autoRelease`, and in `vcsSettings` the `buildWorkingDirectory` and each root's
+  `sourcePath` and `checkoutDirectory`. A single VCS root whose name is not `main` is rendered as a named
+  block. An `ALL_EXCEPT_CLAIMED` ownership mapping adds `mode = ALL_EXCEPT_CLAIMED`. A range override that
+  clears a list shows it empty (`vcsSettings`, `buildTools`, the distribution blocks, `requiredTools = []`).
+  The as-code search finds the new lines.
 - **`crs-list` template parameters take `options` and `max-selection` (SYS-115).** `GET /rest/api/4/component-templates/{id}`
   returns such a parameter's `options` as `values`, in configured order, and its `maxSelection`. A dry run or
   create rejects a value outside the options (P6) or more than `max-selection` values (P9). A `labels` option
@@ -32,6 +38,15 @@ refresh it with `./gradlew :components-registry-service-server:generateOpenApiDo
   for one created with a profile, and `null` for any other. Read-only: it is set at the create and no
   request changes it, so an `origin` in a create or update body is ignored. Not on the summary or list
   responses; v1-v3 are unchanged.
+- **The hotfix version format is the BASE configuration value (SYS-116).** The top-level
+  `jiraHotfixVersionFormat` of the component detail, create and update now reads and writes the BASE
+  configuration row, the same value as `configurations[BASE].jira.hotfixVersionFormat`. Before, it was a
+  separate component-level copy that v1–v3 ignored whenever BASE was set, so an edit did not reach builds.
+  On create and update an empty or whitespace value clears it; `null` or an omitted field leaves it
+  unchanged. Per-range overrides are unchanged. Component audit entries stop carrying a top-level
+  `jiraHotfixVersionFormat`; the same entry's `jira.hotfixVersionFormat` records the change. v1–v3 output
+  changes only for components whose two copies differed, which now resolve the value the editor showed.
+  No request or response shape changes.
 - **`artifactIds` PATCH accepts the component's current ownership ranges.** A per-range ownership
   mapping may now be re-sent at a range the component already owns by, even with no configuration row
   there (migration writes a DSL block that differs from the base only in groupId/artifactId that way),
@@ -115,7 +130,7 @@ refresh it with `./gradlew :components-registry-service-server:generateOpenApiDo
   includes them, so a drill-down from a total must pass `testComponent=false`. The v1–v3 `Component` payloads (list, detail, detailed component, v3 list,
   find-by-artifact) always carry `testComponent` — the stored flag for a DB-sourced component, the
   `test-component` label for a Git-sourced one (and in no-db mode); released clients ignore the new
-  key (their DTOs ignore unknown properties). The flag is not part of the legacy Groovy DSL or the as-code view.
+  key (their DTOs ignore unknown properties). The flag is not part of the legacy Groovy DSL.
 
 - **Component templates.** A `kind: template` entry under `components-registry.component-profiles`
   is now read: fixed classification, parameters, fields built from them, overridable paths and

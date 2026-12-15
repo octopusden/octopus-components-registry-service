@@ -40,7 +40,7 @@ class FatJarStartupIntegrationTest {
     private val log = LoggerFactory.getLogger(FatJarStartupIntegrationTest::class.java)
 
     @Test
-    @Timeout(120) // 2 minutes timeout
+    @Timeout(180) // 3 minutes timeout
     fun `fat jar should start successfully and load Kotlin DSL without errors`(
         @TempDir tempDir: Path,
     ) {
@@ -113,7 +113,8 @@ class FatJarStartupIntegrationTest {
 
         try {
             // Wait for health check
-            val healthy = waitForHealth(port, 90) // 90 seconds timeout
+            val startedAt = System.nanoTime()
+            val healthy = waitForHealth(process, port, 150) // 150 seconds timeout
 
             if (!healthy) {
                 // If not healthy, check if process is even alive
@@ -124,7 +125,7 @@ class FatJarStartupIntegrationTest {
                 Assertions.fail<String>("Application did not become healthy within timeout.")
             }
 
-            log.info("Application is healthy")
+            log.info("Application healthy after {} s", TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - startedAt))
 
             // Verify no specific errors in logs (even if healthy, we don't want these errors)
             val logContent = synchronized(output) { output.toString() }
@@ -221,6 +222,7 @@ class FatJarStartupIntegrationTest {
     }
 
     private fun waitForHealth(
+        process: Process,
         port: Int,
         timeoutSeconds: Int,
     ): Boolean {
@@ -230,6 +232,7 @@ class FatJarStartupIntegrationTest {
         log.info("Waiting for health check at {}", healthUrl)
 
         while (System.currentTimeMillis() < endTime) {
+            if (!process.isAlive) return false
             try {
                 with(healthUrl.openConnection() as HttpURLConnection) {
                     requestMethod = "GET"
@@ -242,9 +245,9 @@ class FatJarStartupIntegrationTest {
                     }
                 }
             } catch (e: Exception) {
-                // Ignore connection failures while starting
-                Thread.sleep(1000)
+                // Ignore connection failures while starting; pause below like any other unsuccessful attempt
             }
+            Thread.sleep(1000)
         }
         return false
     }

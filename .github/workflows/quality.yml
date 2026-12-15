@@ -13,7 +13,7 @@ permissions:
 jobs:
   quality:
     # octopus-base defaults to ubuntu-24.04; run dbTest on Docker 29 (ubuntu-26.04), see TD-031.
-    uses: octopusden/octopus-base/.github/workflows/common-java-gradle-quality-gates.yml@v3.5.0
+    uses: octopusden/octopus-base/.github/workflows/common-java-gradle-quality-gates.yml@v3.6.0
     with:
       java-version: '21'
       runs-on: ubuntu-26.04

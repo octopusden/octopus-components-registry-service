@@ -390,25 +390,78 @@ class ComponentCodeRendererTest {
     }
 
     @Test
-    @DisplayName("ONB-001: DSL export omits sourcePath, checkoutDirectory and buildWorkingDirectory (Groovy DSL has none)")
-    fun fullMultiVcsCheckoutLayoutOmitted() {
-        fun render(placed: Boolean): String {
-            val c = component()
-            val b = base(c) { buildSystem = "MAVEN" }
-            b.vcsEntries.add(vcs(b, name = "core", path = "org/core", repo = "GIT", order = 0).apply { if (placed) sourcePath = "mapper" })
-            b.vcsEntries.add(
-                vcs(b, name = "ui", path = "org/ui", repo = "GIT", order = 1).apply {
-                    if (placed) {
+    @DisplayName("SYS-118: every VCS root renders with its checkout layout, in FULL and RESOLVED")
+    fun `SYS-118 vcs roots render with their checkout layout`() {
+        val c = component()
+        val b = base(c) { buildWorkingDirectory = "ui/app" }
+        b.vcsEntries.add(vcs(b, name = "main", path = "org/core", repo = "GIT", order = 0).apply { sourcePath = "mapper" })
+        b.vcsEntries.add(
+            vcs(b, name = "ui", path = "org/ui", repo = "GIT", order = 1).apply {
+                sourcePath = "data"
+                checkoutDirectory = "ui"
+            },
+        )
+
+        val expected =
+            """
+            bcomponent {
+                vcsSettings {
+                    buildWorkingDirectory = "ui/app"
+                    "main" {
+                        vcsUrl = "org/core"
+                        repositoryType = GIT
+                        sourcePath = "mapper"
+                    }
+                    "ui" {
+                        vcsUrl = "org/ui"
+                        repositoryType = GIT
                         sourcePath = "data"
                         checkoutDirectory = "ui"
                     }
-                },
-            )
-            if (placed) b.buildWorkingDirectory = "ui/app"
-            return renderer.renderFull(c)
-        }
+                }
+            }
+            """.trimIndent() + "\n"
+        assertEquals(expected, renderer.renderFull(c))
+        assertEquals(expected, renderer.renderResolved(c, "1.0"))
+    }
 
-        assertEquals(render(placed = false), render(placed = true))
+    @Test
+    @DisplayName("SYS-118: the vcs.settings marker supplies the build working directory of its range")
+    fun `SYS-118 marker supplies the build working directory`() {
+        val c = component()
+        val b = base(c) { buildWorkingDirectory = "base-dir" }
+        b.vcsEntries.add(vcs(b, name = "main", path = "org/core"))
+        val m = marker(c, "[2,)", MarkerAttributes.VCS_SETTINGS) { buildWorkingDirectory = "range-dir" }
+        m.vcsEntries.add(vcs(m, name = "main", path = "org/v2"))
+
+        val rangeBlock = renderer.renderFull(c).substringAfter("\"[2,)\" {")
+        assertTrue(rangeBlock.contains("buildWorkingDirectory = \"range-dir\""), rangeBlock)
+        val inRange = renderer.renderResolved(c, "2.5")!!
+        assertTrue(inRange.contains("buildWorkingDirectory = \"range-dir\""), inRange)
+        assertFalse(inRange.contains("base-dir"), inRange)
+        assertTrue(renderer.renderResolved(c, "1.0")!!.contains("buildWorkingDirectory = \"base-dir\""))
+    }
+
+    @Test
+    @DisplayName("SYS-118: a vcs.settings marker without entries renders an empty vcsSettings block")
+    fun `SYS-118 empty vcs marker renders an empty block`() {
+        val c = component()
+        val b = base(c)
+        b.vcsEntries.add(vcs(b, name = "main", path = "org/core"))
+        marker(c, "[2,)", MarkerAttributes.VCS_SETTINGS) {}
+
+        val rangeBlock = renderer.renderFull(c).substringAfter("\"[2,)\" {")
+        assertTrue(rangeBlock.contains("vcsSettings {"), rangeBlock)
+    }
+
+    @Test
+    @DisplayName("SYS-118: a single VCS root with its own name keeps the name")
+    fun `SYS-118 single named vcs root keeps its name`() {
+        val c = component()
+        val b = base(c)
+        b.vcsEntries.add(vcs(b, name = "core", path = "org/core"))
+
+        assertTrue(renderer.renderFull(c).contains("\"core\" {"), renderer.renderFull(c))
     }
 
     @Test
@@ -691,10 +744,13 @@ class ComponentCodeRendererTest {
     }
 
     @Test
-    @DisplayName("RESOLVED: null-clear of jira.hotfixVersionFormat suppresses the per-component fallback")
+    @DisplayName("RESOLVED: null-clear of jira.hotfixVersionFormat suppresses the BASE value")
     fun resolvedHotfixNullClear() {
-        val c = component().also { it.jiraHotfixVersionFormat = "hf/\$major" }
-        base(c) { jiraProjectKey = "X" }
+        val c = component()
+        base(c) {
+            jiraProjectKey = "X"
+            jiraHotfixVersionFormat = "hf/\$major"
+        }
         // import-only null-clear: per-range SCALAR_OVERRIDE row exists with a NULL typed column
         scalarOverride(c, "[2,)", "jira.hotfixVersionFormat") { jiraHotfixVersionFormat = null }
 
@@ -702,7 +758,7 @@ class ComponentCodeRendererTest {
         assertFalse(inRange.contains("hotfixVersionFormat"), inRange)
         assertFalse(inRange.contains("hf/\$major"), inRange)
 
-        // Out of the override range → per-component fallback still applies.
+        // Out of the override range → the BASE value applies.
         val outOfRange = renderer.renderResolved(c, "1.0")!!
         assertTrue(outOfRange.contains("hotfixVersionFormat = 'hf/\$major'"), outOfRange)
     }

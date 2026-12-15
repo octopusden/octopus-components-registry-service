@@ -51,7 +51,7 @@ import java.util.UUID
 class ComponentSectionAuditTest {
     private val vcsPayload =
         """{"baseConfiguration":{"vcsEntries":[""" +
-            """{"name":"main","vcsPath":"ssh://git@vcs.example.com/proj/repo.git","branch":"master"}]}}"""
+            """{"name":"main","tag":"v1.0","vcsPath":"ssh://git@vcs.example.com/proj/repo.git","branch":"master"}]}}"""
 
     @MockBean
     @Suppress("UnusedPrivateProperty")
@@ -110,7 +110,7 @@ class ComponentSectionAuditTest {
     fun `layout-only vcsEntries PATCH is audited`() {
         val id = createComponent("onb001p-${UUID.randomUUID().toString().take(8)}")
         val entries = { layout: String ->
-            """{"baseConfiguration":{"vcsEntries":[{"vcsPath":"$REPO_A"},{"vcsPath":"$REPO_B"$layout}]}}"""
+            """{"baseConfiguration":{"vcsEntries":[{"tag":"v1.0","vcsPath":"$REPO_A"},{"tag":"v1.0","vcsPath":"$REPO_B"$layout}]}}"""
         }
         patchComponent(id, entries(""","checkoutDirectory":"feature""""))
         val before = updateRowCount(id)
@@ -125,7 +125,7 @@ class ComponentSectionAuditTest {
     @DisplayName("ONB-001 rev. 3: a base PATCH of only buildWorkingDirectory writes an UPDATE audit row")
     fun `build working directory only PATCH is audited`() {
         val id = createComponent("onb001w-${UUID.randomUUID().toString().take(8)}")
-        patchComponent(id, """{"baseConfiguration":{"vcsEntries":[{"vcsPath":"$REPO_A"}]}}""")
+        patchComponent(id, """{"baseConfiguration":{"vcsEntries":[{"tag":"v1.0","vcsPath":"$REPO_A"}]}}""")
         val before = updateRowCount(id)
 
         patchComponent(id, """{"baseConfiguration":{"buildWorkingDirectory":"mapper"}}""")
@@ -139,7 +139,7 @@ class ComponentSectionAuditTest {
         val id = createComponent("onb001m-${UUID.randomUUID().toString().take(8)}")
         val marker = { layout: String ->
             """{"fieldOverrides":[{"overriddenAttribute":"vcs.settings","versionRange":"[1.0,2.0)",""" +
-                """"markerChildren":{"vcsEntries":[{"vcsPath":"$REPO_A"$layout}]}}]}"""
+                """"markerChildren":{"vcsEntries":[{"tag":"v1.0","vcsPath":"$REPO_A"$layout}]}}]}"""
         }
         patchComponent(id, marker(""))
         val markerId = overrideIds(id).single()

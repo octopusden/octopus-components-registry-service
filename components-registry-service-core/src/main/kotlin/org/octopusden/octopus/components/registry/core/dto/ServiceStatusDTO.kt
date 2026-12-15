@@ -8,10 +8,7 @@ import java.util.*
  * Operational metadata for the Components-Registry service.
  *
  * **Diagnostic surface only.** This DTO is NOT part of the strict v1/v2/v3 backward-
- * compatibility contract — additive fields are explicitly permitted. The compat-test
- * framework excludes `/rest/api/2/components-registry/service/status` from the
- * baseline `EndpointCoverageTest`; only environment-precondition probes read this
- * response (see `SnapshotPreconditionTest` in `components-registry-compat-test`).
+ * compatibility contract — additive fields are explicitly permitted.
  *
  * @property cacheUpdatedAt              timestamp of the last `updateConfigCache()` call.
  * @property serviceMode                 read-side mechanism: VCS (Git clone in-memory) or FS

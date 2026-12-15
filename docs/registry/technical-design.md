@@ -80,7 +80,7 @@ Schema v2 (Model A') replaces the V1..V6 polymorphic-FK / JSONB-metadata model:
 - **No JSONB metadata.** Typed columns for all known fields; legitimate polymorphic JSON (audit_log, registry_config) kept as TEXT via `@JdbcTypeCode(SqlTypes.JSON)`.
 - **`component_versions` table removed.** Version_range lives directly on `component_configurations` rows.
 - **Per-attribute version-range overrides.** Each row carries an explicit `row_type` classifier with four values: BASE, SCALAR_OVERRIDE (`overridden_attribute = 'aspect.field'`), MARKER (`overridden_attribute` is one of six marker names, replaces a child collection), and RANGE_PRESENCE (the coverage layer — see below; hidden from V4 editor APIs).
-- **Decoupled version model (ADR-018).** Coverage ("supported versions") and per-attribute values are **two independent layers**. The BASE row is **always** at `ALL_VERSIONS`; its VALUE is the effective config of the **OPEN-UPPER (newest) range** (base-row semantics superseded 2026-07 — was `top-level ⊕ Defaults`; see [ADR-018 §2 amendment](adr/018-decoupled-version-model.md)), with older blocks kept as overrides. The old *synthetic-bounded base* is gone (`is_synthetic_base` is vestigial / always `false`). Coverage is `supported = ∪` of the declared bounded ranges, each stored verbatim as a `RANGE_PRESENCE` row; a component with no bounded block has a single `ALL_VERSIONS` base and no `RANGE_PRESENCE` rows (`supported = ALL`). `resolve(v)` 404s outside `supported`, else applies per attribute the narrowest override whose range **contains** `v` (containment, incl. open-upper — TD-010), else the base. Migration is byte-identical to the prior v4 output on real versions (audit A1; ~130k compat baseline is the merge gate). The base `build_system NOT NULL` CHECK is unchanged (audit A2). Write-side invariants land in a follow-up (PR-3). See [ADR-018](adr/018-decoupled-version-model.md) for the decision record.
+- **Decoupled version model (ADR-018).** Coverage ("supported versions") and per-attribute values are **two independent layers**. The BASE row is **always** at `ALL_VERSIONS`; its VALUE is the effective config of the **OPEN-UPPER (newest) range** (base-row semantics superseded 2026-07 — was `top-level ⊕ Defaults`; see [ADR-018 §2 amendment](adr/018-decoupled-version-model.md)), with older blocks kept as overrides. The old *synthetic-bounded base* is gone (`is_synthetic_base` is vestigial / always `false`). Coverage is `supported = ∪` of the declared bounded ranges, each stored verbatim as a `RANGE_PRESENCE` row; a component with no bounded block has a single `ALL_VERSIONS` base and no `RANGE_PRESENCE` rows (`supported = ALL`). `resolve(v)` 404s outside `supported`, else applies per attribute the narrowest override whose range **contains** `v` (containment, incl. open-upper — TD-010), else the base. Migration is byte-identical to the prior v4 output on real versions (audit A1, checked against the ~130k prod-traffic baseline). The base `build_system NOT NULL` CHECK is unchanged (audit A2). Write-side invariants land in a follow-up (PR-3). See [ADR-018](adr/018-decoupled-version-model.md) for the decision record.
 - **Unified VCS model.** SINGLE-VCS = 1 entry in `vcs_settings_entries` with `name = NULL`; MULTI-VCS = N named entries. Entries carry optional checkout layout (`source_path`, `checkout_directory`, ONB-001): each entry is checked out under its `checkout_directory`, which is also its name, and at most one entry of a row goes without one, at the checkout root; the row's `build_working_directory` says where the build runs. Validated in `replaceVcsEntries` (functional-spec §1.4).
 - **Distribution split** into four specialized child tables (Maven coords, file URLs, Docker images, DEB/RPM packages).
 - **Aggregator grouping.** `component_groups` table + `components.component_group_id` FK preserve the DSL `components { ... }` nesting relationship that was previously lost in migration.
@@ -850,10 +850,10 @@ is never published/pushed.
 [1.0] Compile & UT [AUTO]   gradle `clean build dockerPushImage`
    │     compile + unit + smoke + static quality + image (~10 min). `build` also
    │     pulls the fat-jar FT (dockerPushImage depends on it → gates the push) and
-   │     automation:test (depends on ocCreate → dockerPushImage). Heavy @Tag("integration")
+   │     automation:test (fat jar on a Testcontainers Postgres, no cluster). Heavy @Tag("integration")
    │     DB tests excluded by tag. The image carries [1.0]'s OWN build number (no cross-
    │     config version-propagation) — exactly what the downstream configs pull.
-   ├─→ [1.7]/[1.8] Compat, [2.0] Validate, [3.0] Deploy   (consume id10's image/artifacts)
+   ├─→ [2.0] Validate, [3.0] Deploy   (consume id10's image/artifacts)
    └─→ [1.2] Integration & DB Tests [AUTO]   dbTest (server/client/light-client)
             └─ gates [3.0] Deploy (snapshot, FAIL_TO_START)
 ```
@@ -892,7 +892,6 @@ testImplementation("org.testcontainers:junit-jupiter")
 Services are deployed to OKD using:
 - **Helm** (`spring-cloud` chart from `<gitserver>/f1/service-deployment` → `helm-charts/spring-cloud/`)
 - **Spring Cloud Config** (externalized YAML in `<gitserver>/f1/service-config` repository)
-- **`octopus-oc-template-gradle-plugin`** for functional testing in OKD
 
 ### 10.2 Configuration Changes (`<gitserver>/f1/service-config`)
 
@@ -968,87 +967,12 @@ Follow DMS pattern — dedicated database per service:
 - **QA**: `components-registry` database on QA PostgreSQL
 - Connection via JDBC URL in `service-config` YAML profiles (see `<gitserver>/f1/service-config`)
 
-### 10.5 Functional Testing with oc-template plugin
+### 10.5 Automation functional test
 
-Extend `components-registry-automation/build.gradle`:
-
-```groovy
-ocTemplate {
-    // ... existing config ...
-
-    service("postgres") {
-        templateFile = layout.projectDirectory.file("okd/postgres.yaml")
-        parameters.set(commonOkdParameters + [
-            "DATABASE_NAME": "components-registry"
-        ])
-    }
-
-    service("comp-reg") {
-        templateFile = layout.projectDirectory.file("okd/components-registry.yaml")
-        // existing config + new DB params
-        parameters.set(
-            commonOkdParameters + [
-                // ... existing params ...
-                "DB_HOST"    : ocTemplate.getOkdInternalHost("postgres"),
-                "DB_PORT"    : "5432",
-                "DB_NAME"    : "components-registry"
-            ]
-        )
-        dependsOn.set(["postgres"])  // wait for DB before starting service
-    }
-}
-```
-
-New OKD template for PostgreSQL (`components-registry-automation/okd/postgres.yaml`):
-```yaml
-apiVersion: template.openshift.io/v1
-kind: Template
-metadata:
-  name: postgres-template
-objects:
-  - apiVersion: v1
-    kind: Pod
-    metadata:
-      name: ${DEPLOYMENT_PREFIX}-postgres
-      labels:
-        app.kubernetes.io/name: ${DEPLOYMENT_PREFIX}-postgres
-    spec:
-      restartPolicy: Never
-      activeDeadlineSeconds: ${{ACTIVE_DEADLINE_SECONDS}}
-      containers:
-        - name: postgres
-          image: postgres:16
-          ports:
-            - containerPort: 5432
-          env:
-            - name: POSTGRES_DB
-              value: ${DATABASE_NAME}
-            - name: POSTGRES_USER
-              value: test
-            - name: POSTGRES_PASSWORD
-              value: test
-          readinessProbe:
-            tcpSocket:
-              port: 5432
-            initialDelaySeconds: 5
-            periodSeconds: 3
-  - apiVersion: v1
-    kind: Service
-    metadata:
-      name: ${DEPLOYMENT_PREFIX}-postgres-service
-    spec:
-      ports:
-        - port: 5432
-          targetPort: 5432
-      selector:
-        app.kubernetes.io/name: ${DEPLOYMENT_PREFIX}-postgres
-```
-
-### 10.6 OKD Template Update for Service
-
-Update `components-registry-automation/okd/components-registry.yaml` to support DB:
-- Add `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` parameters
-- Pass as Spring environment variables to container
+`components-registry-automation` tests run without a cluster. `ApplicationTest` starts the server's fat jar
+(`components-registry-service-server:bootJar`) in a separate JVM against a Postgres 16 Testcontainer, with the
+`test` profile and `data/components-registry-service.yaml` as `application-test.yaml`, and `auth-server.disabled=true`
+(reads anonymous). The test needs Docker, like `dbTest`.
 
 ## 11. Open Questions
 

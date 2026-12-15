@@ -96,7 +96,7 @@ supplies its own non-blank fixture values:
   secondary profiles inherit these fixtures — they carry no `teamcity.validation` block of their own).
 - fat-jar startup tests: `application-integration-test.yml`.
 - client / light-client modules: their own `application-test.yml` / `application-common.yml`.
-- the `ocCreate` automation pod: `components-registry-automation/data/components-registry-service.yaml`.
+- the automation test's CRS server: `components-registry-automation/data/components-registry-service.yaml` (copied to `application-test.yaml`).
 
 These are throwaway fixture ids, not real TeamCity topology, so nothing needs a live TeamCity
 instance in CI.

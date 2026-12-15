@@ -252,7 +252,7 @@ class ComponentFieldOverridesPatchTest {
             """"fieldOverrides":[""" +
                 echoVcsMarker(compositeId, "[1.0,2.0-1),(2.0-1,3.0)") + "," +
                 """{"overriddenAttribute":"vcs.settings","versionRange":"[1.5,1.6)",""" +
-                """"markerChildren":{"vcsEntries":[{"name":"main","vcsPath":"ssh://vcs/new","repositoryType":"GIT"}]}}""" +
+                """"markerChildren":{"vcsEntries":[{"name":"main","tag":"v1.0","vcsPath":"ssh://vcs/new","repositoryType":"GIT"}]}}""" +
                 """]""",
         )
     }
@@ -349,7 +349,7 @@ class ComponentFieldOverridesPatchTest {
             rowType = "MARKER",
         )
         row.vcsEntries.add(
-            VcsSettingsEntryEntity(componentConfiguration = row, name = "main", vcsPath = vcsPath, repositoryType = "GIT"),
+            VcsSettingsEntryEntity(componentConfiguration = row, name = "main", vcsPath = vcsPath, repositoryType = "GIT", tag = "v1.0"),
         )
         return configurationRepository.save(row).id!!.toString()
     }
@@ -378,7 +378,7 @@ class ComponentFieldOverridesPatchTest {
         vcsPath: String = "ssh://vcs/legacy",
     ): String =
         """{"id":"$id","overriddenAttribute":"vcs.settings","versionRange":"$range",""" +
-            """"markerChildren":{"vcsEntries":[{"name":"main","vcsPath":"$vcsPath","repositoryType":"GIT"}]}}"""
+            """"markerChildren":{"vcsEntries":[{"name":"main","tag":"v1.0","vcsPath":"$vcsPath","repositoryType":"GIT"}]}}"""
 
     private fun patchComponentExpectingBadRequest(
         componentId: String,

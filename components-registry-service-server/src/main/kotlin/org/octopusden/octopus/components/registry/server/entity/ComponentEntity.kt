@@ -152,8 +152,7 @@ class ComponentEntity(
     var releasesInDefaultBranch: Boolean? = null,
     @Column(name = "jira_display_name")
     var jiraDisplayName: String? = null,
-    @Column(name = "jira_hotfix_version_format")
-    var jiraHotfixVersionFormat: String? = null,
+    // SYS-116: no components.jira_hotfix_version_format column; the value lives on the BASE configuration row.
     @Column(name = "vcs_external_registry", columnDefinition = "TEXT")
     var vcsExternalRegistry: String? = null,
     // Dedicated replacement for the legacy `externalRegistry = "NOT_AVAILABLE"` sentinel
