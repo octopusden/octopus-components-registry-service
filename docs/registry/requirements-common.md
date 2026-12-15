@@ -111,6 +111,7 @@
 | SYS-117 | Write→read consistency of the v4 editor: a value written through v4 is returned by the readers the named scenarios check (v2 Jira component, v2 detailed version, as-code FULL and resolved, v4 detail), read over HTTP after a fresh persistence context. Every writable configuration path is classified, and the write request types are checked by reflection for unclassified fields. The named scenarios are read over HTTP; divergences are listed in `editor-resolver-known-gaps.txt` with a TD entry | High | unit + integration-test | ✅ Tested |
 | SYS-118 | Component flag `generateVulnerabilityIssues`: stored internal opt-in (`V17__`), effective value (`external \|\| opt-in`) on v4 and v1-v3; external components always on (explicit false is 400); `?generateVulnerabilityIssues=` filter; audited | Medium | unit + integration-test | ✅ Tested |
 | SYS-119 | Component flag `autoMerge` (default false), v4 only: create/update, summary/detail, `?autoMerge=` filter, field-config visibility/editability; no v1-v3 or DSL; audited | Medium | unit + integration-test | ✅ Tested |
+| SYS-118 | The as-code view shows every stored parameter of a component, FULL and RESOLVED, on BASE and in range overrides; a column or child collection that is neither rendered nor listed with a reason fails the build | High | unit | ✅ Tested |
 
 ---
 
@@ -3382,8 +3383,8 @@ reports, portal lists, health statistics).
   Released clients ignore the new key: their concrete DTOs (`ComponentV1`/`V2`/`V3`,
   `VersionedComponent`, `DetailedComponent`) already carry `@JsonIgnoreProperties(ignoreUnknown = true)`,
   so a plain deploy is the rollout.
-- The flag is stored only in the DB and set through the v4 API; the legacy Groovy DSL and the as-code
-  view do not carry it. Importing from the DSL (`migrate-component(s)`, import) sets
+- The flag is stored only in the DB and set through the v4 API; the legacy Groovy DSL does not carry
+  it, the as-code view shows it (SYS-118). Importing from the DSL (`migrate-component(s)`, import) sets
   `test_component = true` exactly for components with the `test-component` label — the `V11__` rule —
   so fresh installs and re-migrations match migrated data.
 - Key rule: `testComponent = true` is allowed only when the component key matches one of the
@@ -4407,3 +4408,39 @@ merged by automation, whatever the flag says. The release decision stays with `a
 `SYS-119 independent of autoRelease`, `SYS-119 hidden field is stripped`, `SYS-119 adminOnly field is enforced`,
 `SYS-119 change is audited`, `SYS-119 shipped default hides the write`); `ComponentTemplateControllerV4Test` (the template create
 answers `autoMerge` false, `SYS-118 template create from an external template is on and autoMerge off`); `CommandsTest` in `components-registry-cli` (the `--auto-merge` filter).
+### SYS-118: The as-code view shows every stored parameter
+
+**Priority:** High
+**Test layer:** unit
+**Status:** ✅ Tested
+
+**Description:**
+- Every stored parameter of a component appears in the as-code view, FULL and RESOLVED, on BASE and
+  in a range override, whether or not the legacy Groovy DSL has a key for it.
+- A test walks the persistent fields and child collections of the component's entities by reflection,
+  sets each field and checks that the view changes. Fields not shown by name (links, timestamps, sort
+  orders, `origin`, the migration-owned component group, the version of a TeamCity project link) are
+  listed in the test with a reason.
+- Exception: `skipCommitCheck` is shown as `externalRegistry = "NOT_AVAILABLE"`, so a
+  `vcsExternalRegistry` stored together with it, which is not in effect, is not shown.
+
+**Acceptance criteria:**
+1. Every VCS root is shown with its `sourcePath` and `checkoutDirectory`; the row's
+   `buildWorkingDirectory` is shown in `vcsSettings`.
+2. In a range with its own `vcs.settings`, the roots and the build working directory are the range's.
+3. A range override that clears a list shows which one: an empty `vcsSettings`, `buildTools`, `maven`,
+   `fileUrl`, `docker`, `package` or `generic` block, or `requiredTools = []`.
+4. A single VCS root whose name is not `main` is shown with its name.
+5. A field or child collection added to these entities without being rendered or listed fails the build.
+6. An `ALL_EXCEPT_CLAIMED` ownership mapping shows `mode = ALL_EXCEPT_CLAIMED`.
+
+**Test method:** `ComponentCodeRendererTest` —
+`` `SYS-118 vcs roots render with their checkout layout` `` (1),
+`` `SYS-118 marker supplies the build working directory` `` (2),
+`` `SYS-118 empty vcs marker renders an empty block` `` (3),
+`` `SYS-118 single named vcs root keeps its name` `` (4);
+`AsCodeCompletenessTest` — `` `SYS-118 every empty marker is visible` `` (3),
+`` `SYS-118 every stored column is rendered or listed` `` (5, 6),
+`` `SYS-118 every scalar override is rendered` `` (5),
+`` `SYS-118 every child collection is covered` `` (5),
+`` `SYS-118 exclusions name existing columns` `` (5).

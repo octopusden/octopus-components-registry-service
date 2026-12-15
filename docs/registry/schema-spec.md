@@ -449,12 +449,13 @@ string builder — no GroovyShell). `ComponentCodeRenderer` walks the entity:
 
 | Mode | Source | Shape |
 |---|---|---|
-| **FULL** (no `version`) | `ComponentEntity` + its `configurations` rows | Delta-style: top-level block (per-component fields + BASE-row aspects) + one `"<range>" { … }` block per distinct override range. Reuses the §3 row taxonomy — SCALAR_OVERRIDE rows become `field = value` (or `field = null` for the import-only null-clear, §3.2), MARKER rows become the replaced child block. RANGE_PRESENCE-only ranges (§3.4) are skipped. The BASE row's aspects are **always rendered** — under the decoupled model the base is the `ALL_VERSIONS` effective default (§3.1, §6.4) and the resolver's fallback for every version, so they belong at the top level, NOT hidden behind the overriding ranges. |
+| **FULL** (no `version`) | `ComponentEntity` + its `configurations` rows | Delta-style: top-level block (per-component fields + BASE-row aspects) + one `"<range>" { … }` block per distinct override range. Reuses the §3 row taxonomy — SCALAR_OVERRIDE rows become `field = value` (or `field = null` for the import-only null-clear, §3.2), MARKER rows become the replaced child block (empty when the range clears the list). RANGE_PRESENCE-only ranges (§3.4) become an empty block. The BASE row's aspects are **always rendered** — under the decoupled model the base is the `ALL_VERSIONS` effective default (§3.1, §6.4) and the resolver's fallback for every version, so they belong at the top level, NOT hidden behind the overriding ranges. |
 | **RESOLVED** (`?version=X`) | merged single view | Reuses the §3.5 resolve primitives (`ComponentConfigurationView.applyScalarOverride` for scalars, marker-pick for child collections) — values match the v2 version-resolution endpoints. Single block, no range sub-blocks. **Difference vs the v2 resolver:** distribution `$version` substitution (§6.8, a runtime concern) is intentionally not applied, so distribution patterns render as the stored templates — consistent with the FULL view. |
 
 Null-clear (§3.2) is preserved in FULL: a SCALAR_OVERRIDE row is rendered by *presence* of the
 row (keyed on `overridden_attribute`), not by value, so a NULL typed column emits `field = null`.
-Renderer/HTTP contract is covered by `ComponentCodeRendererTest` and `ComponentControllerAsCodeV4Test`.
+Renderer/HTTP contract is covered by `ComponentCodeRendererTest`, `AsCodeCompletenessTest` (every stored
+parameter is shown, SYS-118) and `ComponentControllerAsCodeV4Test`.
 
 ## 6. Migration approach
 
