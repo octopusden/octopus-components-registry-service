@@ -92,13 +92,8 @@ the checkout layout rules and the name rule, and adds the Build Working Director
 - `VCSSettings.groovy` `equals`, `hashCode` and `toString` (`:72-90`) include
   `buildWorkingDirectory`, so two settings that differ only in it are not equal.
 - DSL export omits `buildWorkingDirectory`, like the entry fields; the git-vs-db comparison records
-  it as a known difference. Compat known-delta (`docs/registry/api-compat-deltas.md:46-56`,
-  rewritten for revision 3): a Checkout Directory is now legal on any root, `[0]` included, so the
-  raw-layer `known-deltas-db.json` pattern widens from `\[[1-9]\d*\]` to `\[\d+\]` on
-  `versionControlSystemRoots[…].checkoutDirectory` and `.sourcePath`, the typed comparator in
-  `Comparators.buildAssertion` forgives baseline-null → value on those fields at any index, and
-  `buildWorkingDirectory` on the VCS settings gets the same baseline-null → value rule; a changed
-  or dropped value stays a VALUE_DIFF.
+  it as a known difference. (The compat suite and its known-deltas were removed in #606; nothing
+  to update there.)
 
 ## Risks / Trade-offs
 

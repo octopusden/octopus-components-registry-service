@@ -56,7 +56,7 @@ internal whitespace).
 
 Real-version **resolve** output is **byte-identical** to the previous v4 model (audit A1). **Enumerate**
 output is byte-identical **except** intended redundant-collapses and range-whitespace canonicalization;
-the ~130k compat baseline is audited on the stand to confirm every enumerate diff is one of those (not a
+the ~130k prod baseline was audited to confirm every enumerate diff is one of those (not a
 resolve regression).
 
 ### Write-side invariants
@@ -709,6 +709,4 @@ as it is.
    format, `<module>-2.2.1`; a cut version `2.2` is kept, `<module>-2.2`
 6. The Git and the DB resolver give the same tags
 
-**Test method:** `VcsSettingsVersionCutTest` (`RES-027 git resolver tag`, `RES-027 db resolver tag`);
-the compat known delta for the changed tags: `VcsSettingsVersionKnownDeltaTest` (`RES-027 a cut version
-tag is suppressed`, `RES-027 another change stays active`)
+**Test method:** `VcsSettingsVersionCutTest` (`RES-027 git resolver tag`, `RES-027 db resolver tag`)
