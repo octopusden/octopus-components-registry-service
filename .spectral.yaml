@@ -1,0 +1,34 @@
+# REST API guideline lint (Spectral). Ruleset pinned to a commit of octopus-quality-gates.
+# Run: npx --yes --ignore-scripts @stoplight/spectral-cli@6.17.1 lint --ruleset .spectral.yaml --fail-severity=warn components-registry-service-server/src/main/resources/openapi/v4.json
+extends:
+  # rest-api-lint-v1.0.0
+  - https://raw.githubusercontent.com/octopusden/octopus-quality-gates/9d235168642f00683194cf5ed357d76f9cf6885c/rest-api-lint/octopus-rest.spectral.yaml
+
+# Existing violations only, each a wire-format or URL change. Debt: octopusden/octopus-components-registry-service#588.
+# Delete an override when its item is fixed.
+overrides:
+  # 1.7: 4xx/5xx body is {error, message, componentProfiles}. These two are per schema: they also
+  # switch the rule off for any later response that reuses the schema.
+  - files:
+      - "components-registry-service-server/src/main/resources/openapi/v4.json#/components/schemas/ReloadConfigFailureResponse/properties"
+    rules:
+      octopus-error-body: "off"
+  # 1.7: the 422 body is the dry-run result.
+  - files:
+      - "components-registry-service-server/src/main/resources/openapi/v4.json#/components/schemas/TemplateRunResponse/properties"
+    rules:
+      octopus-error-body: "off"
+  # 1.8: snake_case wire fields.
+  - files:
+      - "components-registry-service-server/src/main/resources/openapi/v4.json#/components/schemas/TeamcitySyncResult/properties/ambiguous_auto_resolved"
+      - "components-registry-service-server/src/main/resources/openapi/v4.json#/components/schemas/TeamcitySyncResult/properties/auto_release_enabled"
+      - "components-registry-service-server/src/main/resources/openapi/v4.json#/components/schemas/TeamcitySyncResult/properties/dropped_lines"
+      - "components-registry-service-server/src/main/resources/openapi/v4.json#/components/schemas/TeamcitySyncResult/properties/skipped_ambiguous"
+      - "components-registry-service-server/src/main/resources/openapi/v4.json#/components/schemas/TeamcitySyncResult/properties/skipped_no_match"
+    rules:
+      octopus-camel-case-properties: "off"
+  # 1.1: /auth/me is served outside /rest/api/{version}.
+  - files:
+      - "components-registry-service-server/src/main/resources/openapi/v4.json#/paths/~1auth~1me"
+    rules:
+      octopus-base-path: "off"
