@@ -42,6 +42,9 @@ class TestComponentFlags(
     /** SYS-120: keys whose effective `generateVulnerabilityIssues` is on; cached like [flaggedKeys]. */
     private val generatingKeys: Cache<Unit, Set<String>> = Caffeine.newBuilder().expireAfterWrite(TTL).build()
 
+    /** SYS-120: keys with the stored opt-in set, read for Git components too (a Git component may have a DB row). */
+    private val optInKeys: Cache<Unit, Set<String>> = Caffeine.newBuilder().expireAfterWrite(TTL).build()
+
     fun mark(components: Collection<Component>) {
         if (components.isEmpty()) return
         // Each component's source is read once for the whole response.
@@ -51,15 +54,16 @@ class TestComponentFlags(
         val generating = if (fromDb) generatingKeys() else emptySet()
         val gitIds = components.filter { sources[it.id] != DB_SOURCE }.map { it.id }
         val levelExternal = componentLevelExternal(gitIds)
+        val optIn = if (gitIds.isEmpty() || componentRepository == null) emptySet() else optInKeys()
         components.forEach { component ->
             if (sources[component.id] == DB_SOURCE) {
                 component.testComponent = component.id in flagged
                 component.generateVulnerabilityIssues = component.id in generating
             } else {
                 component.testComponent = TEST_COMPONENT_LABEL in labelsOf(component)
-                // Every Git DTO takes the component-level flag: a version's distribution (a detailed version's range, or
-                // the first range of the Git model) is not the component's.
-                component.generateVulnerabilityIssues = levelExternal[component.id] == true
+                // Every Git DTO takes the component-level flag, or the stored opt-in of its DB row when it has one: a
+                // version's distribution (a detailed version's range, or the first range of the Git model) is not the component's.
+                component.generateVulnerabilityIssues = levelExternal[component.id] == true || component.id in optIn
             }
         }
     }
@@ -105,12 +109,16 @@ class TestComponentFlags(
     private fun invalidateAll() {
         flaggedKeys.invalidateAll()
         generatingKeys.invalidateAll()
+        optInKeys.invalidateAll()
     }
 
     private fun flaggedKeys(): Set<String> = flaggedKeys.get(Unit) { componentRepository?.findTestComponentKeys()?.toSet() ?: emptySet() }
 
     private fun generatingKeys(): Set<String> =
         generatingKeys.get(Unit) { componentRepository?.findGenerateVulnerabilityIssueKeys()?.toSet() ?: emptySet() }
+
+    private fun optInKeys(): Set<String> =
+        optInKeys.get(Unit) { componentRepository?.findGenerateVulnerabilityIssueOptInKeys()?.toSet() ?: emptySet() }
 
     /** The source of each component: one lookup for a single DTO; one bulk read of the two name sets for a list. */
     private fun sourcesOf(components: Collection<Component>): Map<String, String> {
