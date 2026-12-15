@@ -13,8 +13,8 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.time.Duration
 
 /**
- * Sets `testComponent` on the v1/v2/v3 `Component` DTOs (SYS-099), following the component's source
- * like the routing resolver does:
+ * Sets `testComponent` (SYS-099) and `generateVulnerabilityIssues` (SYS-118, the effective value) on the
+ * v1/v2/v3 `Component` DTOs, following the component's source like the routing resolver does:
  * - DB-sourced: the DB flag — membership in the cached key set of flagged components;
  * - Git-sourced, and every component in `no-db` mode: the legacy `test-component` label of the
  *   resolved model (the DSL has no flag), with no DB read for the flag.

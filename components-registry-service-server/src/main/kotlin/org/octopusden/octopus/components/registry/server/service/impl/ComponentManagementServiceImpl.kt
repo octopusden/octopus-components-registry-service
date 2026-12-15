@@ -836,9 +836,7 @@ class ComponentManagementServiceImpl(
             if (!fieldConfigService.isHidden("component.distributionExternal")) entity.distributionExternal = it
         }
         if (!fieldConfigService.isHidden(GVI_FIELD)) {
-            request.generateVulnerabilityIssues?.let {
-                applyGenerateVulnerabilityIssues(entity, it, wasExternal = oldExternal == true)
-            }
+            applyGenerateVulnerabilityIssues(entity, request.generateVulnerabilityIssues, wasExternal = oldExternal == true)
         }
         // Multi-value system membership is written through `syncSystems` below,
         // after the parent flush — the @OneToMany `systemJunctions` has no
@@ -3617,24 +3615,25 @@ class ComponentManagementServiceImpl(
     }
 
     /**
-     * SYS-118: the stored opt-in of a write, after the patch. An external component is always on, so an
-     * explicit false is rejected (400, prefixed with the field) and a true leaves the stored opt-in as it was.
-     * A component that was external before the request and is internal now answers its stored opt-in again:
-     * a true there is the client echoing the effective value, so it is no change. Otherwise an internal
-     * component takes the value, subject to the field's editability (adminOnly).
+     * SYS-118: the stored opt-in of a write, after the patch. An external component is always on: an explicit
+     * false is rejected (400, prefixed with the field), and a true or no value leaves the stored opt-in as it
+     * was. A component that turns internal in this request takes the request's value, or the internal default
+     * (false) when the request carries none: the portal turns its switch off with External, so a true sent then
+     * is the user's choice. An internal component that stays internal takes the value given and keeps the
+     * stored opt-in when none is given. Changes are subject to the field's editability (adminOnly).
      */
     private fun applyGenerateVulnerabilityIssues(
         entity: ComponentEntity,
-        requested: Boolean,
+        requested: Boolean?,
         wasExternal: Boolean,
     ) {
         if (entity.distributionExternal == true) {
-            require(requested) { "generateVulnerabilityIssues: always on for external components" }
+            require(requested != false) { "generateVulnerabilityIssues: always on for external components" }
             return
         }
-        if (wasExternal && requested) return
-        enforceFieldEditable(GVI_FIELD, requested, entity.generateVulnerabilityIssues)
-        entity.generateVulnerabilityIssues = requested
+        val target = if (wasExternal) requested ?: false else requested ?: return
+        enforceFieldEditable(GVI_FIELD, target, entity.generateVulnerabilityIssues)
+        entity.generateVulnerabilityIssues = target
     }
 
     /**
