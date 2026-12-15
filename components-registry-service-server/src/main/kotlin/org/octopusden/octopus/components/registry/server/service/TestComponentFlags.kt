@@ -7,6 +7,7 @@ import org.octopusden.octopus.components.registry.core.dto.DetailedComponent
 import org.octopusden.octopus.components.registry.core.dto.VersionedComponent
 import org.octopusden.octopus.components.registry.server.config.ComponentsRegistryProperties
 import org.octopusden.octopus.components.registry.server.repository.ComponentRepository
+import org.octopusden.octopus.escrow.configuration.model.EscrowModule
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.stereotype.Service
 import org.springframework.transaction.support.TransactionSynchronization
@@ -41,36 +42,52 @@ class TestComponentFlags(
 
     fun mark(components: Collection<Component>) {
         if (components.isEmpty()) return
-        val sourceOf = sourceLookup(components)
-        val anyDb = components.any { sourceOf(it.id) == DB_SOURCE }
-        val flagged = if (anyDb) flaggedKeys() else emptySet()
-        val generating = if (anyDb) generatingKeys() else emptySet()
+        // Each component's source is read once for the whole response.
+        val sources = sourcesOf(components)
+        val fromDb = components.any { sources[it.id] == DB_SOURCE }
+        val flagged = if (fromDb) flaggedKeys() else emptySet()
+        val generating = if (fromDb) generatingKeys() else emptySet()
+        val lookups = components.filter { sources[it.id] != DB_SOURCE && needsComponentLevel(it) }.map { it.id }
+        val levelExternal = componentLevelExternal(lookups)
         components.forEach { component ->
-            if (sourceOf(component.id) == DB_SOURCE) {
+            if (sources[component.id] == DB_SOURCE) {
                 component.testComponent = component.id in flagged
                 component.generateVulnerabilityIssues = component.id in generating
             } else {
                 component.testComponent = TEST_COMPONENT_LABEL in labelsOf(component)
-                component.generateVulnerabilityIssues = isExternal(component)
+                component.generateVulnerabilityIssues =
+                    if (needsComponentLevel(component)) {
+                        levelExternal[component.id] == true
+                    } else {
+                        component.distribution?.external == true
+                    }
             }
         }
     }
 
     /**
-     * SYS-120: the component-level external flag. A DTO whose distribution is version-specific (a detailed version)
-     * or missing (a v3 component, a find-by-artifact result) asks the resolved model; a component-level DTO carries it.
+     * A DTO whose distribution is version-specific (a detailed version) or missing (a v3 component, a find-by-artifact
+     * result) does not carry the component-level flag; a component-level DTO does.
      */
-    private fun isExternal(component: Component): Boolean =
-        if (component is VersionedComponent || component is DetailedComponent || component.distribution == null) {
-            componentLevelExternal(component.id)
-        } else {
-            component.distribution?.external == true
+    private fun needsComponentLevel(component: Component): Boolean =
+        component is VersionedComponent || component is DetailedComponent || component.distribution == null
+
+    /**
+     * SYS-120: the component-level external flag of each id. One id is one lookup; a list is one pass over the
+     * resolved components, so a response costs a bounded number of resolver calls, not one per component.
+     */
+    private fun componentLevelExternal(ids: List<String>): Map<String, Boolean> =
+        when {
+            ids.isEmpty() -> emptyMap()
+            ids.size == 1 -> mapOf(ids.single() to externalOf(componentRegistryResolver.getComponentById(ids.single())))
+            else -> {
+                val byName = componentRegistryResolver.getComponents().associate { it.moduleName to externalOf(it) }
+                ids.associateWith { byName[it] == true }
+            }
         }
 
-    private fun componentLevelExternal(componentId: String): Boolean =
-        componentRegistryResolver
-            .getComponentById(componentId)
-            ?.let { (it.componentLevelConfiguration ?: it.moduleConfigurations.firstOrNull())?.distribution?.external() } == true
+    private fun externalOf(module: EscrowModule?): Boolean =
+        module?.let { (it.componentLevelConfiguration ?: it.moduleConfigurations.firstOrNull())?.distribution?.external() } == true
 
     /** Drops the cached key sets once the current transaction commits (immediately when there is none). */
     fun evictAfterCommit() {
@@ -95,18 +112,22 @@ class TestComponentFlags(
     private fun generatingKeys(): Set<String> =
         generatingKeys.get(Unit) { componentRepository?.findGenerateVulnerabilityIssueKeys()?.toSet() ?: emptySet() }
 
-    /** One source lookup per component for a single DTO; one bulk read for a list. */
-    private fun sourceLookup(components: Collection<Component>): (String) -> String {
-        val registry = sourceRegistry ?: return { GIT_SOURCE }
-        if (components.size == 1) return { registry.getSource(it) }
+    /** The source of each component: one lookup for a single DTO; one bulk read of the two name sets for a list. */
+    private fun sourcesOf(components: Collection<Component>): Map<String, String> {
+        val registry = sourceRegistry ?: return components.associate { it.id to GIT_SOURCE }
+        if (components.size == 1) {
+            val id = components.single().id
+            return mapOf(id to registry.getSource(id))
+        }
         val db = registry.getDbComponentNames()
         val git = registry.getGitComponentNames()
-        return { key ->
-            when (key) {
-                in db -> DB_SOURCE
-                in git -> GIT_SOURCE
-                else -> properties.defaultSource
-            }
+        return components.associate { component ->
+            component.id to
+                when (component.id) {
+                    in db -> DB_SOURCE
+                    in git -> GIT_SOURCE
+                    else -> properties.defaultSource
+                }
         }
     }
 

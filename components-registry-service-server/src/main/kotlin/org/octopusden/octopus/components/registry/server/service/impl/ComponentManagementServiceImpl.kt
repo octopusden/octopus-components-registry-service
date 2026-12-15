@@ -420,7 +420,7 @@ class ComponentManagementServiceImpl(
                 distributionExternal = stripIfHidden("component.distributionExternal", request.distributionExternal),
             )
         val givenGvi = if (fieldConfigService.isHidden(GVI_FIELD)) null else request.generateVulnerabilityIssues
-        applyGenerateVulnerabilityIssues(entity, givenGvi, wasExternal = false)
+        applyGenerateVulnerabilityIssues(entity, givenGvi, wasExternal = false, isCreate = true)
 
         // Per-component child collections (cascade = ALL on these — flushed with the parent)
         // Ordered multi-value people — the accessor canonicalizes (trim → drop
@@ -840,7 +840,7 @@ class ComponentManagementServiceImpl(
         }
         // A hidden field is stripped: the value counts as not given, so a transition still resets to the default.
         val givenGvi = if (fieldConfigService.isHidden(GVI_FIELD)) null else request.generateVulnerabilityIssues
-        applyGenerateVulnerabilityIssues(entity, givenGvi, wasExternal = oldExternal == true)
+        applyGenerateVulnerabilityIssues(entity, givenGvi, wasExternal = oldExternal == true, isCreate = false)
         // Multi-value system membership is written through `syncSystems` below,
         // after the parent flush — the @OneToMany `systemJunctions` has no
         // cascade (same convention as labels). `canonicalizedSystems` already
@@ -3631,18 +3631,28 @@ class ComponentManagementServiceImpl(
         entity: ComponentEntity,
         requested: Boolean?,
         wasExternal: Boolean,
+        isCreate: Boolean,
     ) {
-        if (entity.distributionExternal == true) {
+        val external = entity.distributionExternal == true
+        // A true on an external component changes nothing. Any other value given is gated by the field's editability
+        // first (422/403), so a non-editable field wins over the external rule's 400. Against what is it a change?
+        // On create: against nothing. On a transition to internal: against the default it resets to. Otherwise: the
+        // stored opt-in.
+        if (requested != null && !(external && requested)) {
+            val current =
+                when {
+                    isCreate -> null
+                    wasExternal && !external -> false
+                    else -> entity.generateVulnerabilityIssues
+                }
+            enforceFieldEditable(GVI_FIELD, requested, current)
+        }
+        if (external) {
             require(requested != false) { "generateVulnerabilityIssues: always on for external components" }
             return
         }
-        val target = if (wasExternal) requested ?: false else requested ?: return
-        // A reset to the internal default by the transition is not a user change: editability applies to a value given.
-        // A transition compares the value against the default it resets to, not against the stored opt-in.
-        if (requested != null) {
-            enforceFieldEditable(GVI_FIELD, target, if (wasExternal) false else entity.generateVulnerabilityIssues)
-        }
-        entity.generateVulnerabilityIssues = target
+        // A transition to internal with no value resets to the default; the reset is not a user change.
+        entity.generateVulnerabilityIssues = requested ?: if (wasExternal) false else entity.generateVulnerabilityIssues
     }
 
     /**

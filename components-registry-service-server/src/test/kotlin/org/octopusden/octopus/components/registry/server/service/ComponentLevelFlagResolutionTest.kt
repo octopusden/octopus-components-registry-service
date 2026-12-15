@@ -86,8 +86,9 @@ class ComponentLevelFlagResolutionTest {
     @Test
     @DisplayName("SYS-120: a single Git DTO reads its source once per response")
     fun `SYS-120 single DTO reads its source once`() {
+        val module = gitModule("gitcomp", external = true)
         `when`(sourceRegistry.getSource("gitcomp")).thenReturn("git")
-        `when`(resolver.getComponentById("gitcomp")).thenReturn(gitModule("gitcomp", external = true))
+        `when`(resolver.getComponentById("gitcomp")).thenReturn(module)
 
         flags().mark(listOf(ComponentV2("gitcomp", null, "owner")))
 
