@@ -61,7 +61,7 @@ Field paths, the fixed value each field kind accepts, and the parameter types th
 
 | Field kind | Paths | Fixed value | Parameter types accepted |
 |---|---|---|---|
-| Free text | The field-rule paths of the profiles specification; `vcsPath`, `branch`, `tag` and `checkoutDirectory` of any `baseConfiguration.vcsEntries[i]`; `baseConfiguration.buildWorkingDirectory` | Text | `text`; single-value `select`; `crs-list` of `build-systems` or `escrow-generation`. Any of these as `{{ NAME }}`, with or without a filter and text around it |
+| Free text | The field-rule paths of the profiles specification; `vcsPath`, `branch`, `tag`, `checkoutDirectory` and `sourcePath` of any `baseConfiguration.vcsEntries[i]`; `baseConfiguration.buildWorkingDirectory` | Text | `text`; single-value `select`; `crs-list` of `build-systems` or `escrow-generation`. Any of these as `{{ NAME }}`, with or without a filter and text around it |
 | CRS value | `baseConfiguration.build.buildSystem`, `baseConfiguration.escrow.generation` | A value of that list | `crs-list` of the same list, as exactly `{{ NAME }}` |
 | Person | `componentOwner` | A login | Single-value `person`, as exactly `{{ NAME }}` |
 | Free-text list | `artifactIds[0].artifactTokens` | Items of text | Per item: what free text accepts, or a multi-value `select` as exactly `{{ NAME }}` |
@@ -243,6 +243,17 @@ Not checked on load, because they depend on data that changes at runtime:
 #### Scenario: VCS entry index too large
 - **WHEN** a template sets `baseConfiguration.vcsEntries[99999999999].vcsPath`
 - **THEN** the template is failed with a problem naming that key: the list index is too large
+
+#### Scenario: Source path of a VCS entry
+- **WHEN** a template sets `baseConfiguration.vcsEntries[1].sourcePath: services/{{ UI | kebab }}`
+- **THEN** the template loads, `sourcePath` is not required on any entry, and the rendered value is
+  the Source Path of the second VCS entry of the created component
+
+#### Scenario: Invalid source path
+- **WHEN** a dry run renders a `sourcePath` that breaks the Source Path rules of ADR-022 (for
+  example `../x`)
+- **THEN** the dry run reports a problem on that entry's `sourcePath` naming the parameters it is
+  built from, and nothing is created
 
 #### Scenario: Every VCS entry in a checkout directory
 - **WHEN** a template sets `baseConfiguration.vcsEntries[0].checkoutDirectory` and no
@@ -494,8 +505,9 @@ How problems are reported:
 - A fixed label not in the labels dictionary SHALL be reported as a template problem.
 - Today's create stops at its first failure, so at most one problem SHALL come from step 4,
   worded as the create words it.
-- A template sets no VCS `sourcePath`, so a `sourcePath` failure of the create (an entry repeating
-  an earlier entry's repository) SHALL be a problem on that entry's `vcsPath`.
+- A `sourcePath` failure of the create SHALL be a problem on that entry's `sourcePath`; one that is
+  an entry repeating an earlier entry's repository and Source Path SHALL also name that entry's
+  `vcsPath`, and only its `vcsPath` when the template sets no `sourcePath`.
 - A unique-index violation from a concurrent create SHALL be a problem on `name`, saying another
   component took the key or display name at the same moment.
 - Any other database constraint failure, such as a value too long for its column, SHALL be a
