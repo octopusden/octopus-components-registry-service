@@ -487,6 +487,95 @@ class TemplateRendererTest {
         assertNull(second.tag)
     }
 
+    private fun sourcePathTemplate() =
+        parsedTemplate(
+            exampleTemplate().apply {
+                at("fields.baseConfiguration")["vcsEntries"] =
+                    listOf(
+                        linkedMapOf(
+                            "vcsPath" to "ssh://git@git.example.com/plugin.git",
+                            "sourcePath" to "clients/{{ CLIENT_CODE | lower }}/plugin",
+                        ),
+                        linkedMapOf(
+                            "vcsPath" to "ssh://git@git.example.com/ui.git",
+                            "checkoutDirectory" to "ui",
+                            "sourcePath" to "ui/{{ PLUGIN_CODE | lower }}",
+                        ),
+                    )
+                put("overridable", listOf("baseConfiguration.vcsEntries[0].vcsPath", "baseConfiguration.vcsEntries[1].sourcePath"))
+            },
+        )
+
+    @Test
+    @DisplayName("SYS-122: a VCS entry's sourcePath renders into the create request, from its parameters, and an override replaces it")
+    fun `SYS-122 source path reaches the request`() {
+        val template = sourcePathTemplate()
+
+        val rendered = render(template)
+
+        assertEquals(
+            listOf("clients/acme/plugin", "ui/core"),
+            rendered.request.baseConfiguration
+                ?.vcsEntries
+                ?.map { it.sourcePath },
+        )
+        assertEquals(setOf("CLIENT_CODE"), rendered.sources["baseConfiguration.vcsEntries[0].sourcePath"])
+        assertEquals(setOf("PLUGIN_CODE"), rendered.sources["baseConfiguration.vcsEntries[1].sourcePath"])
+
+        val overridden = render(template, overrides = mapOf("baseConfiguration.vcsEntries[1].sourcePath" to listOf("docs/api")))
+
+        assertEquals(
+            listOf("clients/acme/plugin", "docs/api"),
+            overridden.request.baseConfiguration
+                ?.vcsEntries
+                ?.map { it.sourcePath },
+        )
+    }
+
+    @Test
+    @DisplayName("SYS-122: a template that sets no sourcePath sends none, next to one that sets it")
+    fun `SYS-122 template without source path sends none`() {
+        val without = render()
+        val with = render(sourcePathTemplate())
+
+        assertEquals(
+            listOf(null),
+            without.request.baseConfiguration
+                ?.vcsEntries
+                ?.map { it.sourcePath },
+        )
+        assertEquals(emptyList<String>(), without.sources.keys.filter { it.endsWith(".sourcePath") })
+        assertEquals(
+            listOf("clients/acme/plugin", "ui/core"),
+            with.request.baseConfiguration
+                ?.vcsEntries
+                ?.map { it.sourcePath },
+        )
+    }
+
+    @Test
+    @DisplayName("SYS-122: a sourcePath that renders empty leaves the entry's Source Path unset")
+    fun `SYS-122 empty source path is unset`() {
+        val template =
+            parsedTemplate(
+                exampleTemplate().apply {
+                    at("parameters")["UI"] = linkedMapOf("label" to "UI", "type" to "text")
+                    at("fields.baseConfiguration")["vcsEntries"] =
+                        listOf(linkedMapOf("vcsPath" to "ssh://git@git.example.com/plugin.git", "sourcePath" to "{{ UI | kebab }}"))
+                },
+            )
+
+        fun sourcePath(ui: String) =
+            render(template, values = EXAMPLE_VALUES + ("UI" to listOf(ui)))
+                .request.baseConfiguration
+                ?.vcsEntries
+                ?.single()
+                ?.sourcePath
+
+        assertEquals("web-ui", sourcePath("Web UI"))
+        assertNull(sourcePath("---"))
+    }
+
     @Test
     @DisplayName("the same input twice renders the same output")
     fun deterministic() {
