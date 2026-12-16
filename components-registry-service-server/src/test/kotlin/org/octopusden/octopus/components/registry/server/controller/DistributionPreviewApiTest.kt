@@ -83,6 +83,28 @@ class DistributionPreviewApiTest {
     }
 
     @Test
+    @DisplayName("SYS-122: unfinished draft rows never fail the request; the finished ones are still evaluated")
+    fun `SYS-122 unfinished candidate rows do not fail the preview`() {
+        val c = seed()
+        val resp =
+            preview(
+                c.id,
+                """{"version":"1.5","fieldOverrides":[null,{},""" +
+                    """{"id":"draft-1","overriddenAttribute":"distribution.maven","versionRange":"[1.0,2.0)",""" +
+                    """"markerChildren":{"mavenArtifacts":[{}]}},""" +
+                    """{"overriddenAttribute":"distribution.docker","markerChildren":{"dockerImages":[{}]}},""" +
+                    """{"overriddenAttribute":"distribution.packages","versionRange":null},""" +
+                    """{"overriddenAttribute":"vcs.settings","versionRange":"[1.0,2.0)","markerChildren":{"vcsEntries":[{}]}}],""" +
+                    """"supportedVersions":{"ranges":[null]}}""",
+            )
+        assertEquals("OVERRIDE", path(resp, "distribution.maven")["source"].asText())
+        listOf("distribution.docker", "distribution.packages").forEach {
+            assertEquals("BASE", path(resp, it)["source"].asText())
+            assertEquals(listOf(""), path(resp, it)["unevaluableRanges"].map { r -> r.asText() })
+        }
+    }
+
+    @Test
     @DisplayName("SYS-122: omitted fields use the saved state and agree with GET .../versions/{v}/distribution")
     fun `SYS-122 saved state agrees with distribution endpoint`() {
         val c = seed()
