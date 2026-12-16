@@ -205,6 +205,7 @@ object TemplateRenderer {
                     branch = one("$vcs.branch"),
                     tag = one("$vcs.tag"),
                     checkoutDirectory = one("$vcs.checkoutDirectory"),
+                    sourcePath = one("$vcs.sourcePath"),
                 )
             }
         }
