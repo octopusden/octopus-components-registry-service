@@ -129,9 +129,11 @@ tasks.withType(Test).configureEach {
 }
 
 // Heap ceiling of the heavy suite: about 0.8 GB is live at its end. The 8 GB TeamCity agent also holds
-// the Gradle and Kotlin daemons and the Postgres containers.
+// Gradle and the Postgres containers.
 tasks.matching { it.name in ['dbTest', 'perfTest'] }.configureEach {
     maxHeapSize = '2g'
+    // Connections each cached Spring context keeps open; every one is a Postgres process (Hikari default: 10).
+    systemProperty 'spring.datasource.hikari.minimum-idle', '1'
 }
 
 // On TeamCity, log memory per process group to build/reports/dbTest-memory.log (published as an artifact)

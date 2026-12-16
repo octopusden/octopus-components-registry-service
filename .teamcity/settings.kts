@@ -228,12 +228,28 @@ object id12IntegrationDbTestsAuto : BuildType({
       build/**/diagnostics/** => diagnostics""")
         // Pure DB/Spring heavy suite only. automation:test is intentionally NOT here: `build` in
         // [1.0] already runs it. dbTest itself pulls no docker/publish task.
-        param("GRADLE_TASK", "clean :components-registry-service-server:dbTest :components-registry-service-client:dbTest :components-registry-service-light-client:dbTest")
+        param("GRADLE_TASK", ":components-registry-service-server:dbTest :components-registry-service-client:dbTest :components-registry-service-light-client:dbTest")
         param("COMPONENTS_REGISTRY_BRANCH", "master")
         param("BUILD_NUMBER", "${id10CompileUtAuto.depParamRefs.buildNumber}")
     }
 
     steps {
+        // Separate step: its Gradle and Kotlin daemons exit before dbTest, which needs the agent memory.
+        gradle {
+            name = "Compile tests"
+            id = "COMPILE_TESTS"
+            tasks = "clean :components-registry-service-server:testClasses :components-registry-service-client:testClasses :components-registry-service-light-client:testClasses"
+            workingDir = "%WORK_DIR%"
+            gradleParams = """
+                --info
+                %GRADLE_STANDARD_PARAMETERS%
+            """.trimIndent()
+            enableStacktrace = true
+            jdkHome = "%env.JAVA_HOME%"
+            jvmArgs = "%JDK_CMDLINE_PARAMETERS%"
+            dockerRunParameters = "--userns=keep-id -e JAVA_HOME=/opt/java/openjdk -v %env.BUILD_ENV%:/opt/BUILD_ENV -v %teamcity.build.checkoutDir%:/home/tcagent/work -v %teamcity.agent.jvm.user.home%:/home/tcagent -w /home/tcagent/work -e TZ=Europe/Brussels"
+            param("org.jfrog.artifactory.selectedDeployableServer.defaultModuleVersionConfiguration", "GLOBAL")
+        }
         gradle {
             name = "Gradle Integration & DB Tests"
             id = "RUNNER_1768"
@@ -263,7 +279,7 @@ object id12IntegrationDbTestsAuto : BuildType({
             id = "PIN_BUILD_NUMBER"
             scriptContent = "echo \"##teamcity[buildNumber '%BUILD_NUMBER%']\""
         }
-        stepsOrder = arrayListOf("RUNNER_1720", "RUNNER_1768", "PIN_BUILD_NUMBER")
+        stepsOrder = arrayListOf("RUNNER_1720", "COMPILE_TESTS", "RUNNER_1768", "PIN_BUILD_NUMBER")
     }
 
     failureConditions {
