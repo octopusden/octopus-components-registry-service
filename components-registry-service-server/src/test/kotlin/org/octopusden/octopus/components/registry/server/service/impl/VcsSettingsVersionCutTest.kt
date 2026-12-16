@@ -133,6 +133,40 @@ class VcsSettingsVersionCutTest {
             listOf(
                 componentEntity(COMPONENT, "PARENT", hotfixVersionFormat = null, hotfixBranch = null),
                 componentEntity(HOTFIX_COMPONENT, "HOTFIX", "\$major.\$minor.\$service-\$fix", "hotfix"),
+                componentEntity(
+                    LITERAL_COMPONENT,
+                    "LITERAL",
+                    hotfixVersionFormat = null,
+                    hotfixBranch = null,
+                    majorVersionFormat = "\$major.0",
+                ),
+                componentEntity(
+                    ROUNDING_COMPONENT,
+                    "ROUNDING",
+                    hotfixVersionFormat = null,
+                    hotfixBranch = null,
+                    majorVersionFormat = "\$major.\$minor.\$service.\$fix",
+                    releaseVersionFormat = "\$major.\$minor.\$service.\$fix",
+                    lineVersionFormat = "\$major.\$minor.\$serviceCBranch",
+                ),
+                componentEntity(
+                    CONDITIONAL_COMPONENT,
+                    "CONDITIONAL",
+                    hotfixVersionFormat = null,
+                    hotfixBranch = null,
+                    majorVersionFormat = "\$major.\$minorC",
+                    releaseVersionFormat = "\$major.\$minor.\$service.\$fix",
+                    lineVersionFormat = "\$major.\$minorC",
+                ),
+                componentEntity(
+                    SKIPPING_COMPONENT,
+                    "SKIPPING",
+                    hotfixVersionFormat = null,
+                    hotfixBranch = null,
+                    majorVersionFormat = "\$major.\$service",
+                    releaseVersionFormat = "\$major.\$minor.\$service.\$fix",
+                    lineVersionFormat = "\$major.\$service",
+                ),
             )
         components.forEach { `when`(componentRepository.findByComponentKey(it.componentKey)).thenReturn(it) }
         `when`(componentRepository.findAll()).thenReturn(components.toMutableList())
@@ -150,6 +184,9 @@ class VcsSettingsVersionCutTest {
         projectKey: String,
         hotfixVersionFormat: String?,
         hotfixBranch: String?,
+        majorVersionFormat: String = "\$major",
+        releaseVersionFormat: String = "\$major.\$minor.\$service",
+        lineVersionFormat: String = "\$major",
     ): ComponentEntity {
         val component = ComponentEntity(id = UUID.randomUUID(), componentKey = key)
         val base =
@@ -163,9 +200,9 @@ class VcsSettingsVersionCutTest {
                 jiraProjectKey = projectKey,
                 deprecated = false,
             )
-        base.jiraMinorVersionFormat = "\$major"
-        base.jiraLineVersionFormat = "\$major"
-        base.jiraReleaseVersionFormat = "\$major.\$minor.\$service"
+        base.jiraMinorVersionFormat = majorVersionFormat
+        base.jiraLineVersionFormat = lineVersionFormat
+        base.jiraReleaseVersionFormat = releaseVersionFormat
         base.jiraHotfixVersionFormat = hotfixVersionFormat
         base.vcsEntries.add(
             VcsSettingsEntryEntity(
@@ -184,6 +221,10 @@ class VcsSettingsVersionCutTest {
     companion object {
         private const val COMPONENT = "parentComponent"
         private const val HOTFIX_COMPONENT = "hotfixComponent"
+        private const val LITERAL_COMPONENT = "literalComponent"
+        private const val ROUNDING_COMPONENT = "roundingComponent"
+        private const val CONDITIONAL_COMPONENT = "conditionalComponent"
+        private const val SKIPPING_COMPONENT = "skippingComponent"
         private const val ALL_VERSIONS = "(,0),[0,)"
 
         // component, requested version -> expected tag. parentComponent: the first three are
@@ -191,7 +232,14 @@ class VcsSettingsVersionCutTest {
         // version as is, a longer version trimmed to the build format, zero-only dropped parts and
         // a major version padded to it. hotfixComponent (hotfix format $major.$minor.$service-$fix,
         // hotfix branch set): a hotfix version as is, a release version by the build format, and a
-        // cut version kept with hotfix enabled too.
+        // cut version kept with hotfix enabled too. literalComponent (major format $major.0): a
+        // version cut to the major format keeps its parts although the literal fills the dropped
+        // position, while zero-only and major versions are padded as before. roundingComponent (line
+        // format $major.$minor.$serviceCBranch, the only one "2.2.3" matches): the rounded service
+        // part is still used, so nothing is cut and the build format applies as before.
+        // conditionalComponent (major format $major.$minorC, which only tests whether the service is
+        // 99): "2.2.99" is kept, "2.2" takes the build format. skippingComponent (major format
+        // $major.$service, which skips the minor): "2.0.3" and a minor close to Int.MAX_VALUE are kept.
         private const val CASES = """parentComponent, 2.2,     parentComponent-2.2
             parentComponent, 5.3,     parentComponent-5.3
             parentComponent, 6.15,    parentComponent-6.15
@@ -201,6 +249,16 @@ class VcsSettingsVersionCutTest {
             parentComponent, 2,       parentComponent-2.0.0
             hotfixComponent, 2.2.1-3, hotfixComponent-2.2.1-3
             hotfixComponent, 2.2.1,   hotfixComponent-2.2.1
-            hotfixComponent, 2.2,     hotfixComponent-2.2"""
+            hotfixComponent, 2.2,     hotfixComponent-2.2
+            literalComponent, 2.2,    literalComponent-2.2
+            literalComponent, 6.15,   literalComponent-6.15
+            literalComponent, 2.2.1,  literalComponent-2.2.1
+            literalComponent, 2.0,    literalComponent-2.0.0
+            literalComponent, 2,      literalComponent-2.0.0
+            roundingComponent, 2.2.3, roundingComponent-2.2.0.0
+            conditionalComponent, 2.2.99, conditionalComponent-2.2.99
+            conditionalComponent, 2.2,    conditionalComponent-2.2.0.0
+            skippingComponent, 2.0.3,     skippingComponent-2.0.3
+            skippingComponent, 2.2147483548.3, skippingComponent-2.2147483548.3"""
     }
 }
