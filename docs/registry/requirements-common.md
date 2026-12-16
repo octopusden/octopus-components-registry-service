@@ -113,7 +113,7 @@
 | SYS-119 | Component flag `autoMerge` (default false), v4 only: create/update, summary/detail, `?autoMerge=` filter, field-config visibility/editability; no v1-v3 or DSL; audited | Medium | unit + integration-test | ✅ Tested |
 | SYS-121 | Component flag `autoReleaseNoImpact` (default false), v4 only: the owner's consent for automatic release of a version with no-impact dependency fixes only (not SYS-104's `autoRelease`); create/update, summary/detail, `?autoReleaseNoImpact=` filter, hidden by default in the shipped field-config; no v1-v3 or DSL; audited | Medium | unit + integration-test | ✅ Tested |
 | SYS-118 | The as-code view shows every stored parameter of a component, FULL and RESOLVED, on BASE and in range overrides; a column or child collection that is neither rendered nor listed with a reason fails the build | High | unit | ✅ Tested |
-| SYS-122 | `POST /rest/api/4/components/{idOrName}/distribution/preview` resolves, for a concrete version, which source each `distribution.*` marker path takes — `BASE`, `OVERRIDE` (one matching range) or `CONFLICT` (several) — over a **candidate** override set (when present it replaces the saved set entirely) and candidate supported versions sent by the caller (omitted = saved state), with the resolver's own containment, ordering and coverage-gate semantics; one path entry per family, ranges echoed exactly as sent; a version outside coverage answers `supported=false` with no paths, not 404; unparseable override ranges never match and are listed per path; only a missing, blank or non-numeric `version` is 400; read-only, `ACCESS_COMPONENTS` | High | unit + integration-test | ✅ Tested |
+| SYS-122 | `POST /rest/api/4/components/{idOrName}/distribution/preview` resolves, for a concrete version, which source each `distribution.*` marker path takes — `BASE`, `OVERRIDE` (one matching range) or `CONFLICT` (several) — over a **candidate** override set (when present it replaces the saved set entirely) and candidate supported versions sent by the caller (omitted = saved state), with the resolver's own containment, ordering and coverage-gate semantics; one path entry per family, ranges echoed exactly as sent; a version outside coverage answers `supported=false` with no paths, not 404; unparseable override ranges never match and are listed per path; a missing, blank or non-numeric `version` is 400, an unfinished candidate row is not; read-only, `ACCESS_COMPONENTS` | High | unit + integration-test | ✅ Tested |
 
 ---
 
@@ -4510,13 +4510,14 @@ keeps a single implementation.
 **Description:**
 `POST /rest/api/4/components/{idOrName}/distribution/preview`, resolving the
 component exactly as `getComponent` does. Request:
-`{ version, fieldOverrides?, supportedVersions? }` — `fieldOverrides` is the same
-`FieldOverrideUpsertRequest` list a component PATCH sends and, when present,
+`{ version, fieldOverrides?, supportedVersions? }` — `fieldOverrides` accepts the
+override list a component PATCH sends (only `overriddenAttribute` and
+`versionRange` are read; `id`, `value` and children are ignored) and, when present,
 **replaces the saved override set entirely** (the PATCH full-set semantics: a
 saved override absent from the list does not participate); only entries on
 `distribution.*` attributes are evaluated, any other entry is ignored.
 `supportedVersions` is `{ all, ranges }` (`all=true` or no ranges = no
-restriction). An omitted field means the saved state: the component's `MARKER`
+restriction beyond a bounded base range). An omitted field means the saved state: the component's `MARKER`
 rows, and the supported versions `GET .../supported-versions` returns. Nothing is
 persisted.
 
@@ -4544,10 +4545,12 @@ beans and the same shared containment helpers as resolution at read time
    byte-for-byte as it was sent (or stored); candidate ranges are evaluated in the
    normalised form a save would store, the echo is never normalised.
 
-Errors: the only `400` is a missing, blank or non-numeric `version` — a blank or
-non-numeric one answers an `errorMessage` starting with `version`; a body without
-`version` is rejected while it is read (`Malformed request body`). Candidate data
-never fails the request. Unknown component →
+Errors: `400` for a missing, blank or non-numeric `version`, or a body whose JSON
+types do not match the request — a blank or non-numeric version answers an `errorMessage` starting with `version`; a body without
+`version` is rejected while it is read (`Malformed request body`). An
+unfinished candidate row never fails the request: without an attribute it is
+ignored, without a range it is read as a blank range. Overrides on attributes
+hidden by field configuration, which a save keeps, take part only when sent. Unknown component →
 `404`.
 
 Response: `{ version, supported, paths: [{ attribute, source, matchedRanges,
@@ -4574,12 +4577,13 @@ unevaluableRanges }] }`. Children are not echoed: the caller sent them.
    a caller with `ACCESS_COMPONENTS` and no edit rights → `200`.
 7. `matchedRanges` / `unevaluableRanges` echo each range exactly as sent
    (whitespace included).
+8. Unfinished rows (no attribute, no range, incomplete children, a non-UUID `id`)
+   → `200`; the finished rows are still evaluated.
 
 **Test method:** `DistributionPreviewTest` (unit) —
 `` `SYS-122 no override gives BASE on every distribution family` ``,
 `` `SYS-122 one matching override gives OVERRIDE and paths are independent` ``,
 `` `SYS-122 several matching overrides give CONFLICT` ``,
-`` `SYS-122 empty child list is a normal OVERRIDE` ``,
 `` `SYS-122 non-distribution entries are ignored` `` (1);
 `` `SYS-122 version outside coverage is unsupported` ``,
 `` `SYS-122 no restriction supports every version` ``,
@@ -4596,6 +4600,7 @@ shared helpers `` `SYS-122 overrideRangeContains` ``, `` `SYS-122 coverageRangeC
 `` `SYS-122 isInCoverage` ``, `` `SYS-122 normalizeVersionRange` ``.
 `DistributionPreviewApiTest` (integration) —
 `` `SYS-122 preview evaluates candidate overrides` `` (1, 3, 7),
+`` `SYS-122 unfinished candidate rows do not fail the preview` `` (3, 8),
 `` `SYS-122 saved state agrees with distribution endpoint` `` (5),
 `` `SYS-122 candidate coverage replaces saved coverage` `` (2, 5),
 `` `SYS-122 non-numeric version is 400` ``, `` `SYS-122 missing version is 400` ``,

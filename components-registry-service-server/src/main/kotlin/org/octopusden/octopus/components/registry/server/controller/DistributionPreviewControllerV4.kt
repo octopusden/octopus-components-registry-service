@@ -38,7 +38,7 @@ class DistributionPreviewControllerV4(
         produces = [MediaType.APPLICATION_JSON_VALUE],
     )
     @PreAuthorize("@permissionEvaluator.hasPermission('ACCESS_COMPONENTS')")
-    fun preview(
+    fun previewDistribution(
         @PathVariable idOrName: String,
         @RequestBody request: DistributionPreviewRequest,
     ): DistributionPreviewResponse = distributionPreviewService.preview(idOrName, request)

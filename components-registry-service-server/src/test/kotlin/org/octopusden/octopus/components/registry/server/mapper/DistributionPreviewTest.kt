@@ -8,11 +8,10 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.octopusden.octopus.components.registry.server.dto.v4.DistributionPathPreview
 import org.octopusden.octopus.components.registry.server.dto.v4.DistributionPreviewCoverage
+import org.octopusden.octopus.components.registry.server.dto.v4.DistributionPreviewOverride
 import org.octopusden.octopus.components.registry.server.dto.v4.DistributionPreviewRequest
 import org.octopusden.octopus.components.registry.server.dto.v4.DistributionPreviewResponse
 import org.octopusden.octopus.components.registry.server.dto.v4.DistributionPreviewSource
-import org.octopusden.octopus.components.registry.server.dto.v4.FieldOverrideUpsertRequest
-import org.octopusden.octopus.components.registry.server.dto.v4.MarkerChildrenPayload
 import org.octopusden.octopus.components.registry.server.entity.ComponentConfigurationEntity
 import org.octopusden.octopus.components.registry.server.entity.ComponentEntity
 import org.octopusden.releng.versions.NumericVersionFactory
@@ -54,15 +53,11 @@ class DistributionPreviewTest {
     private fun override(
         attribute: String,
         range: String,
-    ) = FieldOverrideUpsertRequest(
-        overriddenAttribute = attribute,
-        versionRange = range,
-        markerChildren = MarkerChildrenPayload(mavenArtifacts = emptyList()),
-    )
+    ) = DistributionPreviewOverride(overriddenAttribute = attribute, versionRange = range)
 
     private fun preview(
         version: String,
-        overrides: List<FieldOverrideUpsertRequest>? = emptyList(),
+        overrides: List<DistributionPreviewOverride>? = emptyList(),
         coverage: DistributionPreviewCoverage? = DistributionPreviewCoverage(all = true),
         entity: ComponentEntity = component(),
     ): DistributionPreviewResponse =
@@ -124,20 +119,13 @@ class DistributionPreviewTest {
     }
 
     @Test
-    @DisplayName("SYS-122: an override with an empty child list is a normal OVERRIDE")
-    fun `SYS-122 empty child list is a normal OVERRIDE`() {
-        val result = preview("1.5", listOf(override(maven, "[1.0,2.0)")))
-        assertEquals(DistributionPreviewSource.OVERRIDE, result.path(maven).source)
-    }
-
-    @Test
     @DisplayName("SYS-122: candidate entries on non-distribution attributes are ignored")
     fun `SYS-122 non-distribution entries are ignored`() {
         val result =
             preview(
                 "1.5",
                 listOf(
-                    FieldOverrideUpsertRequest(overriddenAttribute = "build.javaVersion", versionRange = "[1.0,2.0)", value = "11"),
+                    DistributionPreviewOverride(overriddenAttribute = "build.javaVersion", versionRange = "[1.0,2.0)"),
                     override(MarkerAttributes.VCS_SETTINGS, "[1.0,2.0)"),
                 ),
             )

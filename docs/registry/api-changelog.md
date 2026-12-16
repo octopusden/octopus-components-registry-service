@@ -21,14 +21,14 @@ refresh it with `./gradlew :components-registry-service-server:generateOpenApiDo
 - **`POST /rest/api/4/components/{idOrName}/distribution/preview` added (SYS-122).** Read-only:
   for a concrete `version`, reports which source each `distribution.*` marker path takes over a
   candidate override set. Body `DistributionPreviewRequest { version, fieldOverrides?,
-  supportedVersions? }` — `fieldOverrides` is the `FieldOverrideUpsertRequest` list a component PATCH
-  sends and, when present, replaces the saved overrides entirely (only `distribution.*` entries are
+  supportedVersions? }` — `fieldOverrides` is a `DistributionPreviewOverride { overriddenAttribute?,
+  versionRange? }` list; the list a component PATCH sends is accepted as is (other fields are ignored) and, when present, replaces the saved overrides entirely (only `distribution.*` entries are
   evaluated); `supportedVersions` is `DistributionPreviewCoverage { all?, ranges? }`; an omitted field
   means the saved state. Response `DistributionPreviewResponse { version, supported, paths }`, one
   `DistributionPathPreview { attribute, source, matchedRanges, unevaluableRanges }` per
   `distribution.*` family (`source` = `BASE` | `OVERRIDE` | `CONFLICT`); `paths` is `[]` when
-  `supported=false`. Ranges are echoed exactly as sent. Only a missing/blank/non-numeric `version` is `400`
-  (for blank/non-numeric, `errorMessage` starts with `version`); candidate data never fails the request. Requires
+  `supported=false`. Ranges are echoed exactly as sent. A missing/blank/non-numeric `version` is `400`
+  (for blank/non-numeric, `errorMessage` starts with `version`); an unfinished candidate row never fails the request. Requires
   `ACCESS_COMPONENTS` (no edit rights); unauthenticated → `401`, unknown component → `404`.
 - **`autoReleaseNoImpact` component flag (SYS-121).** v4 create/update field (default `false`), summary/detail field and
   `?autoReleaseNoImpact=` list filter; not in the DSL or v1-v3. It is the owner's consent for automatic release of a

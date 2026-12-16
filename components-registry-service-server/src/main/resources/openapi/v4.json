@@ -2058,7 +2058,7 @@
         "description" : "Candidate supported versions, same shape as the supported-versions PUT.",
         "properties" : {
           "all" : {
-            "description" : "true (or no ranges) = every version is supported.",
+            "description" : "true (or no ranges) = no restriction beyond a bounded base range.",
             "type" : "boolean"
           },
           "ranges" : {
@@ -2072,13 +2072,29 @@
         },
         "type" : "object"
       },
+      "DistributionPreviewOverride" : {
+        "description" : "One candidate override. Any other field of a PATCH override (id, value, markerChildren) is ignored, so an unfinished draft row does not fail the request.",
+        "properties" : {
+          "overriddenAttribute" : {
+            "description" : "Marker attribute; an entry without one is ignored.",
+            "example" : "distribution.maven",
+            "type" : "string"
+          },
+          "versionRange" : {
+            "description" : "A missing range is read as a blank one: it never matches.",
+            "example" : "[1.0,2.0)",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "DistributionPreviewRequest" : {
         "description" : "Distribution preview request: which source each distribution.* marker path takes for `version`, over a candidate override set and candidate supported versions. An omitted field means the saved state.",
         "properties" : {
           "fieldOverrides" : {
-            "description" : "Candidate override set, the same full-set list a component PATCH sends. When present it replaces the saved overrides entirely; only entries on distribution.* attributes are evaluated. Omitted = the saved overrides.",
+            "description" : "Candidate override set; the full-set list a component PATCH sends is accepted as is. When present it replaces the saved overrides entirely; only entries on distribution.* attributes are evaluated. Omitted = the saved overrides.",
             "items" : {
-              "$ref" : "#/components/schemas/FieldOverrideUpsertRequest"
+              "$ref" : "#/components/schemas/DistributionPreviewOverride"
             },
             "type" : "array"
           },
@@ -13857,7 +13873,7 @@
     "/rest/api/4/components/{idOrName}/distribution/preview" : {
       "post" : {
         "description" : "Resolves, for a concrete version, whether each distribution.* marker path takes BASE, OVERRIDE or CONFLICT over the candidate overrides and supported versions in the body (an omitted field = the saved state). Nothing is persisted.",
-        "operationId" : "preview_1",
+        "operationId" : "previewDistribution",
         "parameters" : [
           {
             "in" : "path",

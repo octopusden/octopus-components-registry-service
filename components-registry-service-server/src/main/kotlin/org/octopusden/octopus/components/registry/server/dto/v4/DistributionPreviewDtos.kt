@@ -1,5 +1,6 @@
 package org.octopusden.octopus.components.registry.server.dto.v4
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties
 import io.swagger.v3.oas.annotations.media.ArraySchema
 import io.swagger.v3.oas.annotations.media.Schema
 
@@ -22,25 +23,37 @@ data class DistributionPreviewRequest(
         example = "1.2-0003",
     )
     val version: String,
-    // ArraySchema, not Schema: a plain Schema description lands on the shared FieldOverrideUpsertRequest component.
+    // ArraySchema, not Schema: a plain Schema description lands on the item component.
     @field:ArraySchema(
         arraySchema = Schema(
-            description = "Candidate override set, the same full-set list a component PATCH sends. When present it " +
-                "replaces the saved overrides entirely; only entries on distribution.* attributes are evaluated. " +
-                "Omitted = the saved overrides.",
+            description = "Candidate override set; the full-set list a component PATCH sends is accepted as is. When " +
+                "present it replaces the saved overrides entirely; only entries on distribution.* attributes are " +
+                "evaluated. Omitted = the saved overrides.",
         ),
     )
-    val fieldOverrides: List<FieldOverrideUpsertRequest>? = null,
+    val fieldOverrides: List<DistributionPreviewOverride?>? = null,
     @field:Schema(description = "Candidate supported versions. Omitted = the saved supported versions.")
     val supportedVersions: DistributionPreviewCoverage? = null,
 )
 
+@Schema(
+    description = "One candidate override. Any other field of a PATCH override (id, value, markerChildren) is " +
+        "ignored, so an unfinished draft row does not fail the request.",
+)
+@JsonIgnoreProperties(ignoreUnknown = true)
+data class DistributionPreviewOverride(
+    @field:Schema(description = "Marker attribute; an entry without one is ignored.", example = "distribution.maven")
+    val overriddenAttribute: String? = null,
+    @field:Schema(description = "A missing range is read as a blank one: it never matches.", example = "[1.0,2.0)")
+    val versionRange: String? = null,
+)
+
 @Schema(description = "Candidate supported versions, same shape as the supported-versions PUT.")
 data class DistributionPreviewCoverage(
-    @field:Schema(description = "true (or no ranges) = every version is supported.")
+    @field:Schema(description = "true (or no ranges) = no restriction beyond a bounded base range.")
     val all: Boolean? = null,
     @field:Schema(description = "Supported ranges; a blank or unparseable range counts as covering.")
-    val ranges: List<String>? = null,
+    val ranges: List<String?>? = null,
 )
 
 @Schema(description = "Distribution preview verdict for one version.")

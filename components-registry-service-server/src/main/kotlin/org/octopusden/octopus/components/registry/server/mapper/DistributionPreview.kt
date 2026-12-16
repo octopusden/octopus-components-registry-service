@@ -95,14 +95,17 @@ fun ComponentEntity.previewDistribution(
     val baseRange = configs.firstOrNull { it.rowType == "BASE" }?.versionRange ?: ALL_VERSIONS
     val presenceRanges =
         request.supportedVersions?.let { sv ->
-            if (sv.all == true) emptyList() else sv.ranges.orEmpty().map(::normalizeVersionRange)
+            if (sv.all == true) emptyList() else sv.ranges.orEmpty().map { normalizeVersionRange(it.orEmpty()) }
         } ?: configs.filter { it.rowType == "RANGE_PRESENCE" }.map { it.versionRange }
     if (!versionRangeFactory.isInCoverage(presenceRanges, baseRange, numericVersion)) {
         return DistributionPreviewResponse(version, supported = false, paths = emptyList())
     }
 
     val candidates =
-        request.fieldOverrides?.map { CandidateOverride(it.overriddenAttribute, it.versionRange, normalizeVersionRange(it.versionRange)) }
+        request.fieldOverrides?.filterNotNull()?.map {
+            val sent = it.versionRange.orEmpty()
+            CandidateOverride(it.overriddenAttribute, sent, normalizeVersionRange(sent))
+        }
             ?: configs.map { CandidateOverride(it.overriddenAttribute, it.versionRange, it.versionRange) }
 
     val paths =
