@@ -1,6 +1,8 @@
 package org.octopusden.octopus.components.registry.server.util
 
 import org.octopusden.octopus.components.registry.server.model.ComponentTemplate
+import org.octopusden.octopus.components.registry.server.model.TemplateList
+import org.octopusden.octopus.components.registry.server.model.TemplateParameter
 import org.octopusden.octopus.components.registry.server.util.CreateRequestPaths
 
 /**
@@ -73,6 +75,32 @@ object TemplateProblems {
             .map { it.literal() }
             .filter { it.isNotBlank() && it !in dictionary }
             .map { TemplateProblem(listOf(LABELS), emptySet(), templateProblem = true, "$LABELS: '$it' is not in the labels dictionary") }
+
+    /**
+     * The labels options of a `crs-list` parameter missing from the labels dictionary, which load
+     * does not check. A problem is on the fields that use the parameter.
+     */
+    fun optionLabels(
+        template: ComponentTemplate,
+        dictionary: Set<String>,
+    ): List<TemplateProblem> =
+        template.parameters.filterIsInstance<TemplateParameter.CrsList>().filter { it.list == TemplateList.LABELS }.flatMap { parameter ->
+            val fields = template.fields
+                .filterValues { parameter.name in it.parameters }
+                .keys
+                .toList()
+            parameter.options
+                .orEmpty()
+                .filter { it !in dictionary }
+                .map {
+                    TemplateProblem(
+                        fields,
+                        emptySet(),
+                        templateProblem = true,
+                        "${fields.joinToString()}: '$it' is not in the labels dictionary",
+                    )
+                }
+        }
 
     /** A field that rendered empty has no source; the parameters it is built from are what the creator changes. */
     private fun attribute(

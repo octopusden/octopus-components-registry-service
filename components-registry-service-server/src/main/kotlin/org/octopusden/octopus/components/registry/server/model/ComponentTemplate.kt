@@ -61,6 +61,8 @@ sealed interface TemplateParameter {
         override val hint: String?,
         override val required: Boolean,
         val list: TemplateList,
+        val options: List<String>?,
+        val maxSelection: Int?,
         val default: List<String>,
     ) : TemplateParameter {
         override val multiple = list.multiple

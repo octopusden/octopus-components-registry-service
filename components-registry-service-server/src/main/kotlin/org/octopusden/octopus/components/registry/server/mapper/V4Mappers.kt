@@ -11,6 +11,7 @@ import org.octopusden.octopus.components.registry.server.dto.v4.ComponentConfigu
 import org.octopusden.octopus.components.registry.server.dto.v4.ComponentDetailResponse
 import org.octopusden.octopus.components.registry.server.dto.v4.ComponentGroupResponse
 import org.octopusden.octopus.components.registry.server.dto.v4.ComponentGroupRole
+import org.octopusden.octopus.components.registry.server.dto.v4.ComponentOriginResponse
 import org.octopusden.octopus.components.registry.server.dto.v4.ComponentSummaryResponse
 import org.octopusden.octopus.components.registry.server.dto.v4.ConfigurationRowType
 import org.octopusden.octopus.components.registry.server.dto.v4.DocLinkResponse
@@ -62,6 +63,9 @@ fun ComponentEntity.toDetailResponse(teamcityBaseUrl: String? = null): Component
         archived = this.archived,
         testComponent = this.testComponent,
         autoRelease = this.autoRelease,
+        generateVulnerabilityIssues = this.effectiveGenerateVulnerabilityIssues(),
+        autoMerge = this.autoMerge,
+        autoReleaseNoImpact = this.autoReleaseNoImpact,
         solution = this.solution,
         parentComponentName = this.parentComponent?.componentKey,
         canBeParent = this.canBeParent,
@@ -74,7 +78,7 @@ fun ComponentEntity.toDetailResponse(teamcityBaseUrl: String? = null): Component
         releasesInDefaultBranch = this.releasesInDefaultBranch,
         labels = this.labelJunctions.map { it.labelCode }.toSet(),
         jiraDisplayName = this.jiraDisplayName,
-        jiraHotfixVersionFormat = this.jiraHotfixVersionFormat,
+        jiraHotfixVersionFormat = this.configurations.firstOrNull { it.rowType == "BASE" }?.jiraHotfixVersionFormat,
         vcsExternalRegistry = this.vcsExternalRegistry,
         skipCommitCheck = this.skipCommitCheck,
         distributionExplicit = this.distributionExplicit,
@@ -99,6 +103,7 @@ fun ComponentEntity.toDetailResponse(teamcityBaseUrl: String? = null): Component
             this.configurations
                 .filter { it.rowType != "RANGE_PRESENCE" }
                 .map { it.toConfigurationResponse() },
+        origin = this.origin?.let(ComponentOriginResponse::from),
     )
 
 /**
@@ -125,6 +130,9 @@ fun ComponentEntity.toSummaryResponse(
         archived = this.archived,
         testComponent = this.testComponent,
         autoRelease = this.autoRelease,
+        generateVulnerabilityIssues = this.effectiveGenerateVulnerabilityIssues(),
+        autoMerge = this.autoMerge,
+        autoReleaseNoImpact = this.autoReleaseNoImpact,
         canBeParent = this.canBeParent,
         updatedAt = this.updatedAt,
         labels = this.labelJunctions.map { it.labelCode },

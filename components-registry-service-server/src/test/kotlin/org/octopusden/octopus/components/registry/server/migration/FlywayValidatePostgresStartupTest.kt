@@ -1,5 +1,6 @@
 package org.octopusden.octopus.components.registry.server.migration
 
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Tag
@@ -7,6 +8,9 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Timeout
 import org.octopusden.cloud.commons.security.client.AuthServerClient
 import org.octopusden.octopus.components.registry.server.ComponentRegistryServiceApplication
+import org.octopusden.octopus.components.registry.server.entity.ComponentEntity
+import org.octopusden.octopus.components.registry.server.entity.ComponentOrigin
+import org.octopusden.octopus.components.registry.server.repository.ComponentRepository
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.test.mock.mockito.MockBean
@@ -48,6 +52,9 @@ class FlywayValidatePostgresStartupTest {
     @Autowired
     private lateinit var applicationContext: ApplicationContext
 
+    @Autowired
+    private lateinit var componentRepository: ComponentRepository
+
     init {
         // The `common` test profile resolves `components-registry.work-dir` against this
         // system property; set it the same way every other integration test in this package does.
@@ -64,6 +71,22 @@ class FlywayValidatePostgresStartupTest {
         // match the Flyway-applied schema), this test never runs — JUnit
         // reports it as failed with the real cause.
         assertNotNull(applicationContext, "Spring context must be initialized")
+    }
+
+    @Test
+    @DisplayName("SYS-112: an origin id longer than 255 characters is stored by the Flyway schema")
+    fun `SYS-112 a long origin id is stored by the Flyway schema`() {
+        val longId = "long-" + "a".repeat(300)
+        val saved =
+            componentRepository.saveAndFlush(
+                ComponentEntity(componentKey = "sys112-long-origin", origin = ComponentOrigin.profile(longId)),
+            )
+        try {
+            val reloaded = componentRepository.findById(saved.id!!).orElseThrow()
+            assertEquals(ComponentOrigin.profile(longId), reloaded.origin)
+        } finally {
+            componentRepository.deleteById(saved.id!!)
+        }
     }
 
     companion object {

@@ -146,6 +146,14 @@ interface ComponentRepository :
     )
     fun existsByParentComponentId(parentId: UUID): Boolean
 
+    /** SYS-120: keys whose effective `generateVulnerabilityIssues` is on (external, or the stored opt-in). */
+    @Query("SELECT c.componentKey FROM ComponentEntity c WHERE c.generateVulnerabilityIssues = true OR c.distributionExternal = true")
+    fun findGenerateVulnerabilityIssueKeys(): List<String>
+
+    /** SYS-120: keys with the stored internal opt-in set, whatever the component's source (a Git component may have a DB row). */
+    @Query("SELECT c.componentKey FROM ComponentEntity c WHERE c.generateVulnerabilityIssues = true")
+    fun findGenerateVulnerabilityIssueOptInKeys(): List<String>
+
     /** Keys of every component flagged `testComponent` (a handful; read per v1–v3 request). */
     @Query("SELECT c.componentKey FROM ComponentEntity c WHERE c.testComponent = true")
     fun findTestComponentKeys(): List<String>

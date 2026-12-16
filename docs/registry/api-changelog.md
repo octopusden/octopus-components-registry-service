@@ -18,7 +18,7 @@ refresh it with `./gradlew :components-registry-service-server:generateOpenApiDo
 
 ## Unreleased
 
-- **`POST /rest/api/4/components/{idOrName}/distribution/preview` added (SYS-111).** Read-only:
+- **`POST /rest/api/4/components/{idOrName}/distribution/preview` added (SYS-122).** Read-only:
   for a concrete `version`, reports which source each `distribution.*` marker path takes over a
   candidate override set. Body `DistributionPreviewRequest { version, fieldOverrides?,
   supportedVersions? }` — `fieldOverrides` is the `FieldOverrideUpsertRequest` list a component PATCH
@@ -30,6 +30,46 @@ refresh it with `./gradlew :components-registry-service-server:generateOpenApiDo
   `supported=false`. Ranges are echoed exactly as sent. Only a missing/blank/non-numeric `version` is `400`
   (for blank/non-numeric, `errorMessage` starts with `version`); candidate data never fails the request. Requires
   `ACCESS_COMPONENTS` (no edit rights); unauthenticated → `401`, unknown component → `404`.
+- **`autoReleaseNoImpact` component flag (SYS-121).** v4 create/update field (default `false`), summary/detail field and
+  `?autoReleaseNoImpact=` list filter; not in the DSL or v1-v3. It is the owner's consent for automatic release of a
+  version whose only changes are no-impact dependency fixes; `autoRelease` (SYS-104) is unchanged.
+- **`autoMerge` component flag (SYS-119).** v4 create/update field (default `false`), summary/detail field and
+  `?autoMerge=` list filter; not in the DSL or v1-v3. It lets automation merge a dependency-fix pull request
+  with no impact once every check passes; `autoRelease` is unchanged.
+- **`generateVulnerabilityIssues` component flag (SYS-120).** v4 create and update take the field; the
+  summary and detail answer the effective value, which is `true` for every external component.
+  `GET /components?generateVulnerabilityIssues=` filters on the effective value. An explicit `false` for an
+  external component is a `400`; a `true` is accepted and leaves the stored internal opt-in unchanged. v1-v3
+  `Component` gains `generateVulnerabilityIssues` (always present, effective value); the field is not in the DSL.
+- **`403` of `POST /admin/service-events` and `POST /component-templates/{id}/components` now declares
+  its body.** The spec documents the `ErrorResponse` the service already returned: `errorMessage`, plus
+  `errorCode` where set (the ingest 403 sends `forbidden`, the component-templates 403 sends none).
+  No request or response shape changes.
+- **The as-code view shows every stored parameter (SYS-118).** `GET /components/{id}/as-code` adds
+  `testComponent`, `autoRelease`, and in `vcsSettings` the `buildWorkingDirectory` and each root's
+  `sourcePath` and `checkoutDirectory`. A single VCS root whose name is not `main` is rendered as a named
+  block. An `ALL_EXCEPT_CLAIMED` ownership mapping adds `mode = ALL_EXCEPT_CLAIMED`. A range override that
+  clears a list shows it empty (`vcsSettings`, `buildTools`, the distribution blocks, `requiredTools = []`).
+  The as-code search finds the new lines.
+- **`crs-list` template parameters take `options` and `max-selection` (SYS-115).** `GET /rest/api/4/component-templates/{id}`
+  returns such a parameter's `options` as `values`, in configured order, and its `maxSelection`. A dry run or
+  create rejects a value outside the options (P6) or more than `max-selection` values (P9). A `labels` option
+  missing from the dictionary is a template problem. Additive: a `crs-list` without options is unchanged.
+- **`origin` on the component detail (SYS-113, SYS-114).** `ComponentDetailResponse` (GET, create, update,
+  template create) gains `origin`: `{ "type": "COMPONENT_TEMPLATE", "id": "client-solution", "version": 3 }`
+  for a component created from a template, `{ "type": "PROFILE", "id": "regular-external", "version": null }`
+  for one created with a profile, and `null` for any other. Read-only: it is set at the create and no
+  request changes it, so an `origin` in a create or update body is ignored. Not on the summary or list
+  responses; v1-v3 are unchanged.
+- **The hotfix version format is the BASE configuration value (SYS-116).** The top-level
+  `jiraHotfixVersionFormat` of the component detail, create and update now reads and writes the BASE
+  configuration row, the same value as `configurations[BASE].jira.hotfixVersionFormat`. Before, it was a
+  separate component-level copy that v1–v3 ignored whenever BASE was set, so an edit did not reach builds.
+  On create and update an empty or whitespace value clears it; `null` or an omitted field leaves it
+  unchanged. Per-range overrides are unchanged. Component audit entries stop carrying a top-level
+  `jiraHotfixVersionFormat`; the same entry's `jira.hotfixVersionFormat` records the change. v1–v3 output
+  changes only for components whose two copies differed, which now resolve the value the editor showed.
+  No request or response shape changes.
 - **`artifactIds` PATCH accepts the component's current ownership ranges.** A per-range ownership
   mapping may now be re-sent at a range the component already owns by, even with no configuration row
   there (migration writes a DSL block that differs from the base only in groupId/artifactId that way),
@@ -42,6 +82,10 @@ refresh it with `./gradlew :components-registry-service-server:generateOpenApiDo
   per-range override ranges. Before, an override freed the base only when the rival's range string was identical
   to the override's, so saving `artifactIds` could return a false 409 `UNIQUENESS_VIOLATION` against a
   component whose own override replaces its base where the two meet. No request or response shape changes.
+- **Null-clearing scalar overrides survive a desired-set PATCH (SYS-065).** A `fieldOverrides` entry that
+  echoes an import-created null-clearing scalar override unchanged (same `id`, same range, `value: null`)
+  is a no-op instead of `400`. Creating one, changing a non-null scalar to null, or moving a null one to
+  another range is still `400`.
 - **TeamCity placement Diff/Sync renamed to checkout layout (SYS-102).** Endpoints move to
   `/admin/teamcity-checkout-layout/...`; `/admin/teamcity-placement/...` stays as a deprecated alias,
   removed once the Portal uses the new paths in every environment. Both paths return the renamed codes
@@ -109,7 +153,7 @@ refresh it with `./gradlew :components-registry-service-server:generateOpenApiDo
   includes them, so a drill-down from a total must pass `testComponent=false`. The v1–v3 `Component` payloads (list, detail, detailed component, v3 list,
   find-by-artifact) always carry `testComponent` — the stored flag for a DB-sourced component, the
   `test-component` label for a Git-sourced one (and in no-db mode); released clients ignore the new
-  key (their DTOs ignore unknown properties). The flag is not part of the legacy Groovy DSL or the as-code view.
+  key (their DTOs ignore unknown properties). The flag is not part of the legacy Groovy DSL.
 
 - **Component templates.** A `kind: template` entry under `components-registry.component-profiles`
   is now read: fixed classification, parameters, fields built from them, overridable paths and

@@ -1,6 +1,7 @@
 package org.octopusden.octopus.components.registry.server.entity
 import jakarta.persistence.CascadeType
 import jakarta.persistence.Column
+import jakarta.persistence.Embedded
 import jakarta.persistence.Entity
 import jakarta.persistence.FetchType
 import jakarta.persistence.GeneratedValue
@@ -121,6 +122,14 @@ class ComponentEntity(
     var testComponent: Boolean = false,
     @Column(name = "auto_release", nullable = false)
     var autoRelease: Boolean = false,
+    // SYS-120: the internal opt-in. Readers use effectiveGenerateVulnerabilityIssues().
+    @Column(name = "generate_vulnerability_issues", nullable = false)
+    var generateVulnerabilityIssues: Boolean = false,
+    @Column(name = "auto_merge", nullable = false)
+    var autoMerge: Boolean = false,
+    // SYS-121: the owner's consent for automatic release of no-impact fixes. Not SYS-104's autoRelease.
+    @Column(name = "auto_release_no_impact", nullable = false)
+    var autoReleaseNoImpact: Boolean = false,
     @Column(name = "solution")
     var solution: Boolean? = null,
     // Batched via the class-level @BatchSize on the TARGET entities (ComponentEntity for
@@ -151,8 +160,7 @@ class ComponentEntity(
     var releasesInDefaultBranch: Boolean? = null,
     @Column(name = "jira_display_name")
     var jiraDisplayName: String? = null,
-    @Column(name = "jira_hotfix_version_format")
-    var jiraHotfixVersionFormat: String? = null,
+    // SYS-116: no components.jira_hotfix_version_format column; the value lives on the BASE configuration row.
     @Column(name = "vcs_external_registry", columnDefinition = "TEXT")
     var vcsExternalRegistry: String? = null,
     // Dedicated replacement for the legacy `externalRegistry = "NOT_AVAILABLE"` sentinel
@@ -166,6 +174,9 @@ class ComponentEntity(
     var distributionExplicit: Boolean? = null,
     @Column(name = "distribution_external")
     var distributionExternal: Boolean? = null,
+    // The profile or template this component was created from; set at create, never by an update.
+    @Embedded
+    var origin: ComponentOrigin? = null,
     @Version
     @Column(name = "version", nullable = false)
     var version: Long = 0,
@@ -209,6 +220,9 @@ class ComponentEntity(
     @BatchSize(size = BATCH_FETCH_SIZE)
     var systemJunctions: MutableList<ComponentSystemEntity> = mutableListOf(),
 ) {
+    /** SYS-120: an external component is always on; an internal one answers its stored opt-in. */
+    fun effectiveGenerateVulnerabilityIssues(): Boolean = distributionExternal == true || generateVulnerabilityIssues
+
     /** Ordered release-manager usernames (first = primary). */
     fun releaseManagerUsernames(): List<String> = releaseManagers.sortedBy { it.sortOrder }.map { it.username }
 

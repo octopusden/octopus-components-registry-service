@@ -3,6 +3,7 @@ package org.octopusden.octopus.components.registry.server.controller
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.mockito.kotlin.any
+import org.mockito.kotlin.anyOrNull
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
@@ -35,7 +36,7 @@ class ComponentControllerV4ReservedCommentTest {
     private val id = UUID.randomUUID()
 
     init {
-        whenever(service.createComponent(any())).thenThrow(IllegalStateException("reached the service"))
+        whenever(service.createComponent(any(), anyOrNull())).thenThrow(IllegalStateException("reached the service"))
         whenever(service.updateComponent(any(), any())).thenThrow(IllegalStateException("reached the service"))
         whenever(service.setSupportedVersions(any(), any())).thenThrow(IllegalStateException("reached the service"))
     }
@@ -75,7 +76,7 @@ class ComponentControllerV4ReservedCommentTest {
                     .contentType(MediaType.APPLICATION_JSON)
                     .content("""{"name":"comp-one",${comment("sync from TeamCity")}}"""),
             ).andExpect(status().isBadRequest)
-        verify(service, never()).createComponent(any())
+        verify(service, never()).createComponent(any(), anyOrNull())
     }
 
     @Test

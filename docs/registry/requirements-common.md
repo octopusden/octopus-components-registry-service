@@ -49,7 +49,7 @@
 | SYS-044 | releaseManager / securityChampion are ordered multi-value (`string[]`) in v4 with keep-first dedupe; legacy v1/v2/v3 keep the comma-joined `String`; componentOwner stays single-value and is removed from the global component-defaults surface                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | High | unit + integration-test | ✅ Tested |
 | SYS-045 | GET /components?distributionExplicit= / ?distributionExternal= activate the two scalar distribution boolean filters (mirror `solution`; `=false` excludes NULL rows)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Medium | integration-test | ✅ Tested |
 | SYS-046 | clientCode / jiraProjectKey / parentComponentName / groupKey become multi-value exact-IN filters (CSV / repeatable); 4 companion in-use meta endpoints (/meta/client-codes, /meta/jira-project-keys, /meta/parent-component-names, /meta/group-keys)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | High | integration-test | ✅ Tested |
-| SYS-047 | git-only no-DB boot mode: the `no-db` profile excludes the JDBC/JPA/Flyway auto-configs and gates every DB-coupled bean off (`@ConditionalOnDatabaseEnabled`), so the service boots with no database and serves v1/v2/v3 from the Git resolver — the compat git-mode stand (id18) needs no Postgres                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | High | unit / context-load test | ✅ Tested |
+| SYS-047 | git-only no-DB boot mode: the `no-db` profile excludes the JDBC/JPA/Flyway auto-configs and gates every DB-coupled bean off (`@ConditionalOnDatabaseEnabled`), so the service boots with no database and serves v1/v2/v3 from the Git resolver — git mode needs no Postgres                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | High | unit / context-load test | ✅ Tested |
 | SYS-048 | A no-op write (component or field-override save whose old/new snapshots carry no field-level diff) writes no audit row; CREATE/DELETE keep theirs                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | High | unit-test | ✅ Tested |
 | SYS-049 | Git-history backfill records a component's first appearance with action `MIGRATED` (not `CREATE`); both audit read endpoints hide `MIGRATED` by default and opt back in via `includeMigrated=true`. `/audit/recent` additionally honours an explicit `action=MIGRATED` filter (the entity-history endpoint takes only `includeMigrated`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | High | unit + integration-test | ✅ Tested |
 | SYS-050 | Field-override (version-range) create/update/delete each publish a Component `UPDATE` audit event with an attribute-keyed diff                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | High | integration-test | ✅ Tested |
@@ -65,7 +65,7 @@
 | SYS-060 | An append-only `service_event` journal persists operational events — CRS redeploys (STARTUP + build version), and every components-migration / history-migration / TeamCity-resync run (RUNNING→COMPLETED/FAILED, one row per run) — which previously lived only in an in-memory slot + logs and were lost on restart. **Any job failure (including executor-rejected submission) writes a FAILED row with the error**; a run whose pod dies mid-flight is reconciled to FAILED("interrupted by restart") on next startup (single-pod). Writes are best-effort (`REQUIRES_NEW` + swallow) so journaling never rolls back or crashes the observed job. `GET /rest/api/4/admin/service-events` returns the paginated journal (filter by type/source/status/time), IMPORT_DATA-gated; a scheduled daily prune enforces retention | High | unit + integration-test | ✅ Tested |
 | SYS-061 | `POST /rest/api/4/admin/service-events` ingests portal-sourced events (portal redeploys, validation-sweep runs) into the shared journal, so the Admin "Events" tab shows both services on one timeline. Authenticated by a shared-secret `X-Service-Event-Token` header (the portal BFF calls CRS tokenless), verified constant-time and **fail-closed** (blank/unset configured token rejects every call 403); method-scoped permitAll at the filter chain so the sibling GET read stays JWT+IMPORT_DATA gated; unknown eventType/status/source → 400 | High | integration-test | ✅ Tested |
 | SYS-064 | The component owner's manager (resolved via employee-service `getManager`) may edit the component and its field-overrides — a fourth, derived condition on `canEditComponent` alongside owner/RM/SC/admin. A directory failure or no-manager answer denies (fail-closed), never grants. `GET /{idOrName}/editors` enumerates the resolved manager (unlike the admin bypass, it is one concrete person per component); `getManager` is 2-minute cached per owner (resolved answers only) and its DB read runs in its own short-lived transaction, closed before the network call | High | unit + integration-test | ✅ Tested |
-| SYS-065 | Desired-set field-override PATCH is echo-safe: re-submitting an UNCHANGED override row (same id, same normalized range) does not re-validate its range, so a component carrying a legacy composite range can still be saved; a CREATE or an actual range change is still validated (composite still rejected) | High | integration-test | ✅ Tested |
+| SYS-065 | Desired-set field-override PATCH is echo-safe: re-submitting an UNCHANGED override row (same id, same normalized range) does not re-validate its range, so a component carrying a legacy composite range can still be saved; a CREATE or an actual range change is still validated (composite still rejected). The same holds for a null-clearing scalar override (created by the Groovy import): echoing it unchanged (same id, same range, value null) is a no-op, while CREATE with null, non-null → null and moving a null row to another range are still rejected | High | integration-test | ✅ Tested |
 | SYS-067 | When a component's `labels`, `systems`, or `build.requiredTools` is edited, the client sends the complete new list and the stored list is made to match it exactly: entries kept in the list stay, new entries are added, entries left out are removed, and re-sending the same list changes nothing. Applies to all three lists (`component_labels`, `component_systems`, `component_required_tools`) | High | integration-test | ✅ Tested |
 | SYS-075 | `component-validation` module: `ATTACHED_TO_BUILD_TEMPLATE` is OK when exactly one build configuration is attached to a build template, WARNING when more than one is (ambiguous), WARNING when none is (always applicable)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | High | unit-test | ✅ Tested |
 | SYS-076 | `component-validation` module: `OVERRIDES_DEFAULT_BUILD_STEP` is NOT_APPLICABLE with no attached configuration, WARNING if any attached configuration's default build step is overridden, OK if all are inherited                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | High | unit-test | ✅ Tested |
@@ -103,7 +103,17 @@
 | SYS-108 | v4 `artifactIds` REPLACE may re-send the component's current ownership ranges even without a configuration row (DSL-migrated ownership-only blocks); request ranges match the base, current ownership ranges and configuration ranges ignoring whitespace, store the stored form, and prefer the ownership spelling; a range that is none of these is rejected with 400 naming it                                                                                                          | High | unit + integration-test | ✅ Tested |
 | SYS-109 | Cross-component ownership uniqueness compares a base (`ALL_VERSIONS`) mapping only where it is in force: the component's supported versions minus its own per-range override ranges (range subtraction with exact bracket inclusivity, composite ranges and whitespace after a comma, in the registry's numeric version order); an unparseable range keeps the unsubtracted ranges                                                                                                                       | High | unit + integration-test | ✅ Tested |
 | SYS-110 | Component templates: a template may set any number of VCS entries (`baseConfiguration.vcsEntries[i]`: `vcsPath`, `branch`, `tag`, `checkoutDirectory`) and `baseConfiguration.buildWorkingDirectory`, rendered into the create request in index order; only the first entry takes the `component-defaults` branch and tag. With more than one entry, a gap in the indexes is failed on load with one problem naming the first missing entry, and a template missing any entry's `vcsPath`, or a `checkoutDirectory` after the first, is failed on load with a problem naming it; so is a first-entry `checkoutDirectory` without a build working directory. An entry after the first that renders empty keeps its place, and the dry run reports its empty `vcsPath`. A checkout layout failure of the create names the template field, and a field that rendered empty names its parameters. Profile `rules` still name only the first entry's `vcsPath`, `branch` and `tag` | High | unit-test | ✅ Tested |
-| SYS-111 | `POST /rest/api/4/components/{idOrName}/distribution/preview` resolves, for a concrete version, which source each `distribution.*` marker path takes — `BASE`, `OVERRIDE` (one matching range) or `CONFLICT` (several) — over a **candidate** override set (when present it replaces the saved set entirely) and candidate supported versions sent by the caller (omitted = saved state), with the resolver's own containment, ordering and coverage-gate semantics; one path entry per family, ranges echoed exactly as sent; a version outside coverage answers `supported=false` with no paths, not 404; unparseable override ranges never match and are listed per path; only a missing, blank or non-numeric `version` is 400; read-only, `ACCESS_COMPONENTS` | High | unit + integration-test | ✅ Tested |
+| SYS-111 | An ownership-uniqueness 409 explains the conflict in plain words: what each component claims (all artifacts of the group, all not claimed by others, or the `group:artifactId` list), the versions (`all versions` instead of `(,0),[0,)`), and a fix hint that resolves that pairing (ALL vs ALL: narrow both or move one to another group). The `uniqueness violation: groupId/artifactId ownership` prefix and `UNIQUENESS_VIOLATION` code are unchanged                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | High | unit-test | ✅ Tested |
+| SYS-112 | A create records the component's origin: the component template's id and version for a create from a template, the profile's id (no version) for a create naming a non-blank `profile`, nothing otherwise and on a dry run; the origin stays as recorded when the profile or template later changes or is removed                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | High | unit + integration-test | ✅ Tested |
+| SYS-113 | The v4 component detail returns `origin`: `{type: PROFILE, id, version: null}`, `{type: COMPONENT_TEMPLATE, id, version}`, or `null` when there is none; v1, v2 and v3 responses do not change                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | High | integration-test | ✅ Tested |
+| SYS-114 | No request sets or changes the origin: an `origin` in a create or update body is ignored, and an update keeps the stored origin                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | High | integration-test | ✅ Tested |
+| SYS-115 | Component templates: a `crs-list` parameter may set `options` (the values of its list it allows) and, for `labels` only, `max-selection`. Options of `build-systems` and `escrow-generation` are checked on load; a blank or repeated option, a default outside the options and a default over `max-selection` fail the template. `labels` options are checked by every dry run, a missing one being a template problem. A dry run or create rejects a value outside the options (P6) and more than `max-selection` values (P9). Describe returns the options as `values`, in configured order, and `maxSelection` | High | unit + integration-test | ✅ Tested |
+| SYS-117 | Write→read consistency of the v4 editor: a value written through v4 is returned by the readers the named scenarios check (v2 Jira component, v2 detailed version, as-code FULL and resolved, v4 detail), read over HTTP after a fresh persistence context. Every writable configuration path is classified, and the write request types are checked by reflection for unclassified fields. The named scenarios are read over HTTP; divergences are listed in `editor-resolver-known-gaps.txt` with a TD entry | High | unit + integration-test | ✅ Tested |
+| SYS-120 | Component flag `generateVulnerabilityIssues`: stored internal opt-in (`V17__`), effective value (`external \|\| opt-in`) on v4 and v1-v3; external components always on (explicit false is 400); `?generateVulnerabilityIssues=` filter; audited | Medium | unit + integration-test | ✅ Tested |
+| SYS-119 | Component flag `autoMerge` (default false), v4 only: create/update, summary/detail, `?autoMerge=` filter, field-config visibility/editability; no v1-v3 or DSL; audited | Medium | unit + integration-test | ✅ Tested |
+| SYS-121 | Component flag `autoReleaseNoImpact` (default false), v4 only: the owner's consent for automatic release of a version with no-impact dependency fixes only (not SYS-104's `autoRelease`); create/update, summary/detail, `?autoReleaseNoImpact=` filter, hidden by default in the shipped field-config; no v1-v3 or DSL; audited | Medium | unit + integration-test | ✅ Tested |
+| SYS-118 | The as-code view shows every stored parameter of a component, FULL and RESOLVED, on BASE and in range overrides; a column or child collection that is neither rendered nor listed with a reason fails the build | High | unit | ✅ Tested |
+| SYS-122 | `POST /rest/api/4/components/{idOrName}/distribution/preview` resolves, for a concrete version, which source each `distribution.*` marker path takes — `BASE`, `OVERRIDE` (one matching range) or `CONFLICT` (several) — over a **candidate** override set (when present it replaces the saved set entirely) and candidate supported versions sent by the caller (omitted = saved state), with the resolver's own containment, ordering and coverage-gate semantics; one path entry per family, ranges echoed exactly as sent; a version outside coverage answers `supported=false` with no paths, not 404; unparseable override ranges never match and are listed per path; only a missing, blank or non-numeric `version` is 400; read-only, `ACCESS_COMPONENTS` | High | unit + integration-test | ✅ Tested |
 
 ---
 
@@ -1585,7 +1595,7 @@ Mirrors SYS-040 (labels) / SYS-042 (system): a filter change plus a companion in
 **Status:** ✅ Tested
 
 **Motivation:**
-The `[1.8]` git-mode compat stand (id18) runs the candidate with
+The git-mode candidate runs with
 `auto-migrate=false` + `default-source=git`, serving every v1/v2/v3 request from
 the Git resolver. Before this change the candidate still booted a full JPA +
 Flyway + Hikari stack against Postgres purely because the active profile supplied a
@@ -1606,7 +1616,7 @@ Postgres for nothing (follow-up from #308 / #309, issue #310).
   import / component-management / audit / field-config / git-history / migration /
   TeamCity-sync services, the TeamCity scheduler, the migration executor, the audit +
   field-config listeners, and the v4 CRUD / admin / audit / config controllers. With
-  the flag unset, db-mode (id17) is unchanged.
+  the flag unset, db-mode is unchanged.
 - The pure-Git `ComponentRegistryResolverImpl` already implements the full
   `ComponentRegistryResolver` interface; when the `@Primary` routing resolver drops
   out it becomes the **sole** resolver, so every v1/v2/v3 consumer binds to it — the
@@ -1616,9 +1626,6 @@ Postgres for nothing (follow-up from #308 / #309, issue #310).
   dependencies: status `dbComponentCount` is null-safe (0), and `updateCache` keeps
   its per-pod refresh lock in **both** modes but skips the DB-only migration-status
   / 410-retirement gate when no `ImportService` is wired.
-- Local stand: `teamcity-run.sh` / `candidate.sh` run git-mode with the `no-db`
-  profile and do NOT start Postgres (id18 drops the `POSTGRES_IMAGE` pull); db-mode
-  (id17) is untouched.
 
 **Acceptance criteria:**
 1. With the `no-db` profile active the context starts with **no `DataSource` bean**
@@ -2743,6 +2750,13 @@ empty/invalid range cannot bypass validation. An actual range change on an exist
 as before. Set-level disjointness is unaffected: any new/changed row still validates against the
 whole live collection, including legacy composite siblings (via `isIntersect`).
 
+The same rule covers null-clearing scalar overrides (`SCALAR_OVERRIDE` rows with a null value, created
+only by the Groovy import to clear a base scalar for a version range; the V4 API cannot create them).
+A desired-set UPDATE that echoes such a row unchanged (same id, same normalized range, value null on a
+row that is already null) skips `applyScalarValue` and is a no-op. CREATE with null, changing a
+non-null row to null, and moving a null row to another range still go through `applyScalarValue` and
+are rejected with 400 ("Scalar override value is null"); giving a null row a real value is accepted.
+
 **Acceptance criteria:**
 1. A desired-set PATCH that echoes an unchanged legacy composite `vcs.settings` row and adds a new
    disjoint single-segment override → 200; the composite row is preserved byte-identical.
@@ -2752,6 +2766,11 @@ whole live collection, including legacy composite siblings (via `isIntersect`).
 5. A value-only edit of a legacy composite (unchanged range, changed markerChildren) → 200.
 6. A valid range change on an existing override (`[1.0,2.0)` → `[3.0,4.0)`) is validated AND the new
    normalized range is persisted → 200 (guards the positive validate-and-assign branch).
+7. A null-clearing scalar override echoed unchanged (same id, range, value null) plus a new override →
+   200; the null row is kept with the same id and value.
+8. A null-valued scalar CREATE, a non-null scalar changed to null, and a null scalar moved to another
+   range → 400 ("Scalar override value is null"); the moved row is unchanged.
+9. A null-clearing scalar override given a real value → 200 and the value is persisted.
 
 **Test method:** `ComponentFieldOverridesPatchTest` —
 `SYS-065 unchanged composite echo plus new override is accepted`,
@@ -2760,7 +2779,12 @@ whole live collection, including legacy composite siblings (via `isIntersect`).
 `SYS-065 changing composite range still validated`,
 `SYS-065 value-only edit of composite is accepted`,
 `SYS-065 disjointness still enforced against untouched composite`,
-`SYS-065 valid range change is persisted`.
+`SYS-065 valid range change is persisted`,
+`SYS-065 null-clearing scalar echo is a no-op`,
+`SYS-065 null scalar create still rejected`,
+`SYS-065 non-null scalar to null still rejected`,
+`SYS-065 null scalar range move still rejected`,
+`SYS-065 null scalar to value is persisted`.
 
 ---
 
@@ -3110,11 +3134,7 @@ adding or removing a component leaves them identical.
   `ComponentsRegistryServiceImpl`, alongside the three DB-layer dependencies already
   handled that way — so in no-db mode the whole token is `null` rather than a
   half-populated string (see SYS-047).
-- The compat-test's local `ServiceStatusSnapshot` projection is annotated
-  `@JsonIgnoreProperties(ignoreUnknown = true)` so an additive `/service/status` field
-  does not break the precondition probe against an older baseline. `/service/status`
-  stays outside the compat surface (`docs/registry/api-compat-deltas.md`), and this is a
-  v2 operational endpoint, so the v4 `api-changelog.md` does not apply.
+- `/service/status` is a v2 operational endpoint, so the v4 `api-changelog.md` does not apply.
 
 **Acceptance criteria:**
 1. With the database layer wired, `GET /rest/api/2/components-registry/service/status`
@@ -3365,8 +3385,8 @@ reports, portal lists, health statistics).
   Released clients ignore the new key: their concrete DTOs (`ComponentV1`/`V2`/`V3`,
   `VersionedComponent`, `DetailedComponent`) already carry `@JsonIgnoreProperties(ignoreUnknown = true)`,
   so a plain deploy is the rollout.
-- The flag is stored only in the DB and set through the v4 API; the legacy Groovy DSL and the as-code
-  view do not carry it. Importing from the DSL (`migrate-component(s)`, import) sets
+- The flag is stored only in the DB and set through the v4 API; the legacy Groovy DSL does not carry
+  it, the as-code view shows it (SYS-118). Importing from the DSL (`migrate-component(s)`, import) sets
   `test_component = true` exactly for components with the `test-component` label — the `V11__` rule —
   so fresh installs and re-migrations match migrated data.
 - Key rule: `testComponent = true` is allowed only when the component key matches one of the
@@ -4035,7 +4055,444 @@ created from a template.
 `` `SYS-110 failure on an empty field names its parameters` `` (12);
 `TemplateDryRunTest` — `` `SYS-110 dry run reports an empty vcs path` `` (12).
 
-### SYS-111: Distribution preview over a candidate override set
+### SYS-111: Ownership conflict message explains the conflict and how to fix it
+
+**Priority:** High
+**Test layer:** unit-test
+**Status:** ✅ Tested
+
+**Motivation:**
+The ownership-uniqueness 409 showed internal mode names (`ALL`, `EXPLICIT`, `ALL_EXCEPT_CLAIMED`) and
+raw range notation such as `'(,0),[0,)' ∩ '(,0),[0,)'`. Users read it as a version problem, when the
+usual cause is claiming all artifacts of a group another component already partly owns.
+
+**Description:**
+- The message names what each component claims in plain words: all artifacts of the group, all
+  artifacts not claimed by other components, or the list of `group:artifactId`.
+- The ranges where the claims are in force are shown as `all versions` or `versions X`, and
+  `X vs Y (they overlap)` when they differ.
+- The message ends with a fix hint for the pairing, and following it removes the conflict: ALL vs ALL
+  narrows both or moves one to another group; ALL vs anything else narrows the ALL side; two
+  ALL_EXCEPT_CLAIMED keep one; EXPLICIT vs EXPLICIT removes the shared artifactIds from one side.
+- The `uniqueness violation: groupId/artifactId ownership` prefix and `errorCode: UNIQUENESS_VIOLATION`
+  are unchanged.
+
+**Acceptance criteria:**
+1. ALL vs EXPLICIT names both claims, says `all versions`, and tells the ALL side to list explicit
+   artifactIds.
+2. ALL vs ALL tells both sides to narrow, or one to move to another group.
+3. EXPLICIT vs EXPLICIT names the shared artifactIds and both version ranges.
+
+**Test method:** `OwnershipCollisionMatrixTest` — `` `SYS-111 message for ALL vs EXPLICIT` `` (1),
+`` `SYS-111 message for ALL vs ALL` `` (2), `` `SYS-111 message for EXPLICIT vs EXPLICIT` `` (3).
+
+### SYS-112: A create records the component's origin
+
+**Priority:** High
+**Test layer:** unit + integration-test
+**Status:** ✅ Tested
+
+**Description:**
+A create from a component template records the template's id and version as the origin. A create
+that names a non-blank `profile` records that profile's id as the origin, with no version. Any other
+create records no origin, and a dry run records nothing. The origin stays as recorded when the
+profile or template is later changed or removed.
+
+**Acceptance criteria:**
+1. `POST /rest/api/4/component-templates/client-solution/components?dryRun=false` at template
+   version 3 creates a component whose origin is template `client-solution`, version 3.
+2. `POST /rest/api/4/components` with `profile: regular-external` creates a component whose origin
+   is profile `regular-external`, with no version.
+3. `POST /rest/api/4/components` without `profile` creates a component with no origin.
+4. A dry run records no origin.
+
+**Test method:** `ComponentTemplateControllerV4Test` — `` `SYS-112 create from a template stores its id and version` `` (1),
+`` `SYS-112 template dry run stores nothing` `` (4);
+`ProfileOnCreateTest` — `` `SYS-112 create with a profile stores its id and no version` `` (2),
+`` `SYS-112 create without a profile stores no origin` `` (3),
+`` `SYS-112 a profile id longer than 255 characters is stored as the origin` `` (2);
+`FlywayValidatePostgresStartupTest` — `` `SYS-112 a long origin id is stored by the Flyway schema` `` (2);
+`ComponentOriginTest` — `` `SYS-112 profile origin has no version` `` (2),
+`` `SYS-112 template origin has id and version` `` (1), `` `SYS-112 blank origin id is rejected` ``.
+
+### SYS-113: The v4 detail returns the origin
+
+**Priority:** High
+**Test layer:** integration-test
+**Status:** ✅ Tested
+
+**Description:**
+The v4 component detail includes `origin`: `{ "type": "PROFILE", "id": <profile id>, "version": null }`
+for a profile, `{ "type": "COMPONENT_TEMPLATE", "id": <template id>, "version": <version> }` for a
+template, and `null` when the component has no origin. The v1, v2 and v3 responses do not change.
+
+**Acceptance criteria:**
+1. `GET /rest/api/4/components/{id}` for a component created from template `client-solution` at
+   version 3 returns `origin` `{ "type": "COMPONENT_TEMPLATE", "id": "client-solution", "version": 3 }`.
+2. A component created with a profile returns `origin` of type `PROFILE` with `version: null`.
+3. A component with no origin returns `origin: null`.
+
+**Test method:** `ComponentTemplateControllerV4Test` — `` `SYS-113 template created component returns its origin` `` (1);
+`ProfileOnCreateTest` — `` `SYS-113 profile created component returns its origin` `` (2),
+`` `SYS-113 component without an origin returns null` `` (3).
+
+### SYS-114: No request sets or changes the origin
+
+**Priority:** High
+**Test layer:** integration-test
+**Status:** ✅ Tested
+
+**Description:**
+An `origin` field in a create or update body is ignored, and an update keeps the stored origin.
+
+**Acceptance criteria:**
+1. `POST /rest/api/4/components` carrying an `origin` and no `profile` creates a component with no
+   origin.
+2. Updating a component created from template `client-solution` at version 3, with or without an
+   `origin` in the body, leaves its origin as `client-solution` at version 3.
+
+**Test method:** `ProfileOnCreateTest` — `` `SYS-114 origin in a create body is ignored` `` (1);
+`ComponentTemplateControllerV4Test` — `` `SYS-114 update keeps the origin` `` (2).
+
+### SYS-115: Component templates — `crs-list` options and max-selection
+
+**Priority:** High
+**Test layer:** unit + integration-test
+**Status:** ✅ Tested
+
+**Motivation:**
+A `crs-list` parameter offered its whole list, so a template could not limit the choice, such as
+exactly one of two solution labels.
+
+**Description:**
+- A `crs-list` parameter may set `options`, the values of its list it allows, and `max-selection`,
+  for the `labels` list only.
+- Options of `build-systems` and `escrow-generation` are checked on load against the list. A blank
+  or repeated option, an empty `options`, a default outside the options and a default over
+  `max-selection` fail the template.
+- `labels` options are not checked on load. Every dry run and create checks them against the labels
+  dictionary, and a missing one is a template problem.
+- A dry run or create rejects a value outside the options (P6, and no P7) and more than
+  `max-selection` values (P9). An option missing from the dictionary passes the parameter checks and
+  is reported as a template problem.
+- Describe returns the options as `values`, in configured order, and `maxSelection`.
+- A `crs-list` without `options` and `max-selection` behaves as before.
+
+**Acceptance criteria:**
+1. `options` and `max-selection` load on a `labels` parameter; without them both are absent.
+2. `labels` options are not checked on load.
+3. An option outside a static list, a blank, empty or repeated option, `max-selection` on a
+   single-value list, and a default outside the options or over `max-selection` are failed with a
+   problem naming the key.
+4. A value outside the options is P6 only; more than `max-selection` values is P9; an option
+   missing from the dictionary passes the parameter checks.
+5. A `labels` option missing from the dictionary is a template problem on the fields using the
+   parameter, and nothing commits.
+6. Describe returns `values` in configured order and `maxSelection`.
+
+**Test method:** `TemplateCrsListParserTest` — `` `SYS-115 options and max-selection on labels` `` (1),
+`` `SYS-115 crs-list without options` `` (1), `` `SYS-115 labels options not checked on load` `` (2),
+`` `SYS-115 option outside static list` `` (3), `` `SYS-115 max-selection on single-value list` `` (3),
+`` `SYS-115 empty options` `` (3), `` `SYS-115 blank option` `` (3), `` `SYS-115 repeated option` `` (3),
+`` `SYS-115 default outside options` `` (3), `` `SYS-115 default over max-selection` `` (3);
+`ParameterCheckerTest` — `` `SYS-115 crs-list value outside options` `` (4),
+`` `SYS-115 option missing from dictionary passes` `` (4), `` `SYS-115 crs-list over max-selection` `` (4);
+`TemplateDryRunTest` — `` `SYS-115 chosen labels option missing from dictionary` `` (5),
+`` `SYS-115 unchosen labels option missing from dictionary` `` (5);
+`ComponentTemplateControllerV4Test` — `` `SYS-115 describe crs-list options` `` (6).
+
+### SYS-116: A v4 edit of the hotfix version format is what builds resolve
+
+**Priority:** High
+**Test layer:** integration-test
+**Status:** ✅ Tested
+
+**Motivation:**
+The hotfix version format of a component is stored on the BASE configuration row and per-range
+override rows. The v4 editor showed and wrote a separate component-level copy, which the resolver
+consulted only when the BASE value was null. On an imported component the BASE value is set, so
+an edit in the editor never reached builds, and hotfix builds failed their build-number check
+against a format the editor no longer showed.
+
+**Description:**
+- The top-level `jiraHotfixVersionFormat` of the v4 component detail, create and update is the
+  BASE row value. A v4 create or update writes the BASE row.
+- On create and update, an omitted or `null` value leaves the stored format unchanged; an empty or
+  whitespace value clears it; any other value is stored verbatim.
+- v1–v3 resolve the BASE value for versions outside a hotfix override range and the override value
+  inside it. A null-clear override still clears inside its range.
+- Applies to components whose effective source is the database.
+
+**Acceptance criteria:**
+1. On a component imported with a non-null BASE hotfix version format, a v4 update of
+   `jiraHotfixVersionFormat` is returned by the v2 Jira component and drives `hotfixVersion` of the
+   v2 detailed version, for a version outside the override range.
+2. Inside an override range the override value is still returned.
+3. An empty or whitespace value clears the format; `null` and an omitted field leave it unchanged.
+4. V15 moves the component-level value onto BASE by the decision table of the
+   `editor-reads-what-resolver-reads` design.
+5. V16 drops the component-level column and keeps the BASE column; while a non-blank value is still in
+   the component column (written by a binary before 3.3.1 after a rollback), V16 fails, names the
+   components and drops nothing.
+
+**Test method:** `HotfixVersionFormatEditTest` —
+`` `SYS-116 v4 edit of an imported hotfix version format is what v2 resolves` `` (1),
+`` `SYS-116 override range still wins after a v4 edit of BASE` `` (2),
+`` `SYS-116 blank clears the hotfix version format and null leaves it unchanged` `` (3),
+`` `SYS-116 v4 create stores the hotfix version format on BASE and blank stores none` `` (3),
+`` `SYS-116 read-only and hidden policies apply to the BASE hotfix version format` `` (3),
+`` `SYS-116 v4 detail shows the BASE hotfix version format after V15` `` (1);
+`V15HotfixVersionFormatMigrationIntegrationTest` —
+`` `SYS-116 V15 moves the component hotfix version format to BASE by the decision table` `` (4),
+`` `SYS-116 V15 fails on a component with a hotfix version format but no BASE row` `` (4),
+`` `SYS-116 V15 keeps the BASE format over a blank component format` `` (4),
+`` `SYS-116 V16 drops the component hotfix version format column and keeps the BASE column` `` (5),
+`` `SYS-116 V16 fails while the component column still holds a hotfix version format` `` (5).
+
+### SYS-117: A value written through the v4 editor is what the readers return
+
+**Priority:** High
+**Test layer:** unit + integration-test
+**Status:** ✅ Tested
+
+**Motivation:**
+The v4 editor writes configuration rows that v1–v3, the as-code view and the v4 detail read back
+through different code paths. A value that one path stores and another path does not read, or
+reads as something else, shows the editor a value that builds do not use. SYS-116 was one such
+divergence; a guard is needed so that the next one fails a test instead of reaching builds.
+
+**Description:**
+- Every writable configuration path (`aspect.field` of `component_configurations`, and the marker
+  families) is classified. Non-configuration inputs and the v4-only `autoRelease` field are classified
+  with their reasons; the other v4 request bodies (supported-versions PUT, template create, TeamCity
+  checkout-layout sync) are excluded with theirs.
+- Reflection over the v4 component, configuration and override write request types, their nested
+  DTOs, the aspect request types and `SCALAR_ATTRIBUTE_PATHS` fails on any field the classification
+  does not cover. The other v4 request bodies outside that walk are excluded with their reasons.
+- The named scenarios write through the v4 HTTP API and read each reader they check over HTTP,
+  each call in its own transaction. A failing `scenario/step × reader` cell must be listed in
+  `editor-resolver-known-gaps.txt` with a TD entry; a listed cell that passes fails the test.
+- Out of scope for this requirement: a cell-by-cell driver over `path × operation × reader`,
+  Java/Maven build-parameter cells over RMS fixtures, and the Portal payload behaviour (covered in
+  the Portal repository). The driver and the RMS cells are tracked in TD-032.
+
+**Acceptance criteria:**
+1. A field added to a v4 write request type, or a scalar added to `SCALAR_ATTRIBUTE_PATHS`, without
+   a matrix classification fails the build.
+2. An imported component with a non-null BASE hotfix version format, edited through v4, returns the
+   new format on the v2 Jira component, the v2 detailed version and the as-code view.
+3. A null-clear override imported with the component survives an unrelated v4 edit, is read as
+   cleared inside its range, and is removed by a v4 delete.
+4. Versions inside, on the boundary of, outside and in a gap between hotfix override ranges resolve
+   the override or the BASE value as the range dictates.
+5. A Git-routed component's named reads do not change when DB components are written.
+6. A known gap without a matching `TD-NNN` file fails the test.
+
+**Test method:** `EditorResolverCompletenessTest` —
+`` `SYS-117 every field of a v4 write request type is classified` ``,
+`` `SYS-117 every aspect request field is a classified configuration path` ``,
+`` `SYS-117 scalar attribute paths and classified scalar paths are the same set` ``,
+`` `SYS-117 marker child fields map to classified marker paths` ``,
+`` `SYS-117 classifications do not overlap` ``,
+`` `SYS-117 every known gap references an existing TD entry` ``;
+`EditorResolverConsistencyTest` —
+`` `SYS-117 imported BASE then v4 edit reads back` ``,
+`` `SYS-117 BASE set, blank clear and null no-op read back` ``,
+`` `SYS-117 imported null-clear override survives an unrelated edit and is deleted` ``,
+`` `SYS-117 override ranges resolve inside, on the boundary, outside and in a gap` ``,
+`` `SYS-117 git-routed control does not change for named reads` ``.
+
+### SYS-120: Component flag `generateVulnerabilityIssues`
+
+**Priority:** Medium
+**Test layer:** unit + integration-test
+**Status:** ✅ Tested
+
+**Motivation:**
+The vulnerability automation generates Public Vulnerability issues only for components that need them.
+Every external component needs them; an internal component opts in.
+
+**Description:**
+- `components.generate_vulnerability_issues BOOLEAN NOT NULL DEFAULT false` (`V17__`): the stored
+  internal opt-in. Writes never change it for an external component.
+- Every API answers the effective value, `distributionExternal == true || stored opt-in`.
+- v4: `ComponentCreateRequest.generateVulnerabilityIssues` (absent = false), `ComponentUpdateRequest.generateVulnerabilityIssues`
+  (null = unchanged), `ComponentSummaryResponse` and `ComponentDetailResponse` carry the effective value;
+  `GET /components?generateVulnerabilityIssues=true|false` filters on the effective value (absent = both).
+- v1-v3: `Component.generateVulnerabilityIssues` is always serialized with the effective value. A DB component
+  reads it from the DB; a git component reads the component-level `distribution.external` that the Git loader stores on
+  its module (`EscrowModule.componentLevelExternal`).
+- Not part of the Groovy DSL. Changes of the stored opt-in are audited in the component history; the history records the
+  stored opt-in, not the effective value.
+- The component-level external flag decides; a Git-sourced component's per-version-range `external` does not change the answer.
+- Hidden by default: the shipped field-config sets `component.generateVulnerabilityIssues` to `visibility: hidden`, so a
+  write is stripped before the external rule runs. An environment enables the field in its field-config (visible,
+  editable). Reads are not affected: an external component answers `true` on v1-v4 whatever is written, and v1 always
+  carries the field.
+
+**Acceptance criteria:**
+1. An internal component answers `false` unless its opt-in is set.
+2. An external component answers `true` whatever is stored.
+3. An explicit `false` for an external component is rejected with `400` naming `generateVulnerabilityIssues`, on
+   create and on update, including an update whose request makes the component external.
+4. A `true` for an external component is accepted and leaves the stored opt-in unchanged.
+5. An internal component's opt-in round-trips `true` and `false`; a component that turns internal answers its
+   stored opt-in again.
+6. `?generateVulnerabilityIssues=` filters on the effective value.
+7. A change of the stored opt-in appears in the component history.
+8. v1-v3 answers the effective value for DB and git components, including find-by-artifact results.
+9. Existing components read `false` after `V17__`.
+11. A create from a template or a profile, and an import, store the opt-in as `false`; templates and profile rules cannot set it.
+10. Transitions of an external flag in one v4 request, for the stored opt-in:
+    - external to internal: the request's value is stored; with no value the internal default `false` is stored,
+      even when the opt-in was `true` before;
+    - external stays external: `true` or no value is no change, `false` is `400`;
+    - internal stays internal: the value given is stored, no value keeps the stored opt-in;
+    - internal to external: `false` is `400`; `true` or no value keeps the stored opt-in;
+    - a hidden field counts as no value, so the transition still resets; a reset to the default is not a user
+      change, so an `adminOnly` field does not reject it.
+
+**Test method:**
+`ComponentLevelExternalGitLoaderTest` (real loader): `SYS-120 external component with an internal open-ended range answers true`,
+`SYS-120 internal component with an external open-ended range answers false`, and the two first-range cases.
+`GenerateVulnerabilityIssuesV4Test` (`SYS-120 internal default is false`, `SYS-120 external component is always true`,
+`SYS-120 create rejects false for external`, `SYS-120 update rejects false for external`,
+`SYS-120 internal opt-in round trip`, `SYS-120 external keeps the stored opt-in while it lasts`,
+`SYS-120 external to internal without a value stores false`,
+`SYS-120 external to internal with true stores true`,
+`SYS-120 external to internal with false stores false`, `SYS-120 hidden field is stripped`,
+`SYS-120 adminOnly opt-in is enforced`, `SYS-120 v1 read sees an effective change at once`,
+`SYS-120 shipped default hides the write and v1 answers the effective value`,
+`SYS-120 hidden transition resets to false`, `SYS-120 adminOnly transition reset is not enforced`,
+`SYS-120 adminOnly transition true is enforced against the default`,
+`SYS-120 filter on the effective value`, `SYS-120 opt-in change is audited`);
+`V17GenerateVulnerabilityIssuesMigrationIntegrationTest` (`SYS-120 V17 adds generate_vulnerability_issues defaulting to false`);
+`GenerateVulnerabilityIssuesFlagsTest` (`SYS-120 no-db mode follows the external flag`,
+`SYS-120 db component reads the effective value from the DB`,
+`SYS-120 find-by-artifact git component reads the resolved model`, `SYS-120 generating keys are cached and evicted`,
+`SYS-120 adminOnly opt-in on create is enforced`);
+`ComponentTemplateControllerV4Test` (`SYS-120 template create from an external template is on and autoMerge off`);
+`CommandsTest` in `components-registry-cli` (`components list maps filter options to spec query params`, the
+`--generate-vulnerability-issues` filter); `OpenApiV4SpecTest` (committed `v4.json` matches the generated spec); `ComponentUnknownPropertyTest` in the client module
+(`SYS-120 client reads generateVulnerabilityIssues from a v1 answer`).
+
+### SYS-119: Automatic merge of no-impact fixes per component
+
+**Priority:** Medium
+**Test layer:** unit + integration-test
+**Status:** ✅ Tested
+
+**Motivation:**
+Automation may merge a dependency-fix pull request on its own only for components that allow it. A fix
+whose analysis finds an impact (a major upgrade, a downgrade, or a code change beyond versions) is never
+merged by automation, whatever the flag says. The release decision is governed by SYS-121, not by `autoRelease` (SYS-104).
+
+**Description:**
+- `components.auto_merge BOOLEAN NOT NULL DEFAULT false` (`V18__`). Meaning: automation may merge a
+  dependency-fix pull request whose analysis finds no impact once every check passes; `false`: a person merges.
+- v4: `ComponentCreateRequest.autoMerge` (default false), `ComponentUpdateRequest.autoMerge` (null = unchanged),
+  `ComponentSummaryResponse.autoMerge`, `ComponentDetailResponse.autoMerge`; `GET /components?autoMerge=true|false`
+  filters (absent = both).
+- Field-config path `component.autoMerge` (`visibility`, `editable`). A create request without the field stores `false`.
+  Hidden by default: the shipped field-config sets `visibility: hidden`, so a write is stripped; an environment enables
+  the field in its field-config (visible, editable). Reads are not affected by visibility: the value stays in the v4
+  responses and the list filter.
+- Not part of the Groovy DSL and not exposed on v1-v3. Changes are audited in the component history.
+
+**Acceptance criteria:**
+1. The flag defaults to `false` on create and on existing components.
+2. `true` is stored and read back in the detail and the summary; an update without the field leaves it unchanged.
+3. `?autoMerge=` filters exactly on the stored value.
+4. The flag does not change `autoRelease`.
+5. A field-config `hidden` value is stripped on create and on update; an `adminOnly` value rejects a non-admin change.
+6. A change of the flag appears in the component history.
+7. A create from a template or a profile, and an import, store `autoMerge` as `false`; templates and profile rules cannot set it.
+
+**Test method:**
+`V18AutoMergeMigrationIntegrationTest` (`SYS-119 V18 adds auto_merge defaulting to false`);
+`AutoMergeFlagV4Test` (`SYS-119 create default false and true`, `SYS-119 update`, `SYS-119 filter`,
+`SYS-119 independent of autoRelease`, `SYS-119 hidden field is stripped`, `SYS-119 adminOnly field is enforced`,
+`SYS-119 change is audited`, `SYS-119 shipped default hides the write`); `ComponentTemplateControllerV4Test` (the template create
+answers `autoMerge` false, `SYS-120 template create from an external template is on and autoMerge off`); `CommandsTest` in `components-registry-cli` (the `--auto-merge` filter).
+
+### SYS-121: Automatic release of no-impact fixes per component
+
+**Priority:** Medium
+**Test layer:** unit + integration-test
+**Status:** ✅ Tested
+
+**Motivation:**
+`autoRelease` (SYS-104) releases every build of the production branch automatically, a different consent. An owner
+may allow automation to release a version whose only changes are no-impact dependency fixes, and nothing else.
+
+**Description:**
+- `components.auto_release_no_impact BOOLEAN NOT NULL DEFAULT false` (`V19__`). Meaning: the owner allows automatic
+  release of a version whose only changes are no-impact dependency fixes; `false`: a person releases.
+- v4: `ComponentCreateRequest.autoReleaseNoImpact` (default false), `ComponentUpdateRequest.autoReleaseNoImpact`
+  (null = unchanged), `ComponentSummaryResponse.autoReleaseNoImpact`, `ComponentDetailResponse.autoReleaseNoImpact`;
+  `GET /components?autoReleaseNoImpact=true|false` filters (absent = both).
+- Field-config path `component.autoReleaseNoImpact`. Hidden by default: the shipped field-config sets `visibility: hidden`,
+  so a write is stripped; an environment enables the field in its field-config (visible, editable).
+- Independent of `autoRelease` (SYS-104). Not part of the Groovy DSL and not exposed on v1-v3. Changes are audited in the
+  component history.
+- A create from a template or a profile, and an import, store the flag as `false`.
+
+**Acceptance criteria:**
+1. The flag defaults to `false` on create and on existing components.
+2. `true` is stored and read back in the detail and the summary; an update without the field leaves it unchanged.
+3. `?autoReleaseNoImpact=` filters exactly on the stored value.
+4. The flag does not change `autoRelease`.
+5. With the shipped defaults a write is stripped; an `adminOnly` field rejects a non-admin change of the stored value.
+6. A change of the flag appears in the component history.
+7. A create from a template or a profile, and an import, store the flag as `false`; templates and profile rules cannot set it.
+8. A true flag appears in the as-code view.
+
+**Test method:**
+`V19AutoReleaseNoImpactMigrationIntegrationTest` (`SYS-121 V19 adds auto_release_no_impact defaulting to false`);
+`AutoReleaseNoImpactFlagV4Test` (`SYS-121 create default false and true`, `SYS-121 update`, `SYS-121 filter`,
+`SYS-121 independent of autoRelease`, `SYS-121 hidden field is stripped`, `SYS-121 adminOnly field is enforced`,
+`SYS-121 change is audited`, `SYS-121 shipped default hides the write`); `CommandsTest` in `components-registry-cli`
+(the `--auto-release-no-impact` filter); `AsCodeCompletenessTest` (the as-code view renders the stored value);
+`EditorResolverCompletenessTest` (the write types are classified); `OpenApiV4SpecTest` (committed `v4.json` matches).
+
+### SYS-118: The as-code view shows every stored parameter
+
+**Priority:** High
+**Test layer:** unit
+**Status:** ✅ Tested
+
+**Description:**
+- Every stored parameter of a component appears in the as-code view, FULL and RESOLVED, on BASE and
+  in a range override, whether or not the legacy Groovy DSL has a key for it.
+- A test walks the persistent fields and child collections of the component's entities by reflection,
+  sets each field and checks that the view changes. Fields not shown by name (links, timestamps, sort
+  orders, `origin`, the migration-owned component group, the version of a TeamCity project link) are
+  listed in the test with a reason.
+- Exception: `skipCommitCheck` is shown as `externalRegistry = "NOT_AVAILABLE"`, so a
+  `vcsExternalRegistry` stored together with it, which is not in effect, is not shown.
+
+**Acceptance criteria:**
+1. Every VCS root is shown with its `sourcePath` and `checkoutDirectory`; the row's
+   `buildWorkingDirectory` is shown in `vcsSettings`.
+2. In a range with its own `vcs.settings`, the roots and the build working directory are the range's.
+3. A range override that clears a list shows which one: an empty `vcsSettings`, `buildTools`, `maven`,
+   `fileUrl`, `docker`, `package` or `generic` block, or `requiredTools = []`.
+4. A single VCS root whose name is not `main` is shown with its name.
+5. A field or child collection added to these entities without being rendered or listed fails the build.
+6. An `ALL_EXCEPT_CLAIMED` ownership mapping shows `mode = ALL_EXCEPT_CLAIMED`.
+
+**Test method:** `ComponentCodeRendererTest` —
+`` `SYS-118 vcs roots render with their checkout layout` `` (1),
+`` `SYS-118 marker supplies the build working directory` `` (2),
+`` `SYS-118 empty vcs marker renders an empty block` `` (3),
+`` `SYS-118 single named vcs root keeps its name` `` (4);
+`AsCodeCompletenessTest` — `` `SYS-118 every empty marker is visible` `` (3),
+`` `SYS-118 every stored column is rendered or listed` `` (5, 6),
+`` `SYS-118 every scalar override is rendered` `` (5),
+`` `SYS-118 every child collection is covered` `` (5),
+`` `SYS-118 exclusions name existing columns` `` (5).
+
+### SYS-122: Distribution preview over a candidate override set
 
 **Priority:** High
 **Test layer:** unit + integration-test
@@ -4119,28 +4576,28 @@ unevaluableRanges }] }`. Children are not echoed: the caller sent them.
    (whitespace included).
 
 **Test method:** `DistributionPreviewTest` (unit) —
-`` `SYS-111 no override gives BASE on every distribution family` ``,
-`` `SYS-111 one matching override gives OVERRIDE and paths are independent` ``,
-`` `SYS-111 several matching overrides give CONFLICT` ``,
-`` `SYS-111 empty child list is a normal OVERRIDE` ``,
-`` `SYS-111 non-distribution entries are ignored` `` (1);
-`` `SYS-111 version outside coverage is unsupported` ``,
-`` `SYS-111 no restriction supports every version` ``,
-`` `SYS-111 unparseable supported range counts as covering` ``,
-`` `SYS-111 bounded base bounds coverage` ``,
-`` `SYS-111 version in coverage gap is unsupported` `` (2);
-`` `SYS-111 unparseable override range is listed and never matches` `` (3);
-`` `SYS-111 qualified version lies in range` `` (4);
-`` `SYS-111 omitted fields use saved state` ``,
-`` `SYS-111 present fields replace saved state` `` (5);
-`` `SYS-111 non-numeric version is rejected` `` (6);
-`` `SYS-111 ranges are echoed byte-for-byte` `` (7);
-shared helpers `` `SYS-111 overrideRangeContains` ``, `` `SYS-111 coverageRangeContains` ``,
-`` `SYS-111 isInCoverage` ``, `` `SYS-111 normalizeVersionRange` ``.
+`` `SYS-122 no override gives BASE on every distribution family` ``,
+`` `SYS-122 one matching override gives OVERRIDE and paths are independent` ``,
+`` `SYS-122 several matching overrides give CONFLICT` ``,
+`` `SYS-122 empty child list is a normal OVERRIDE` ``,
+`` `SYS-122 non-distribution entries are ignored` `` (1);
+`` `SYS-122 version outside coverage is unsupported` ``,
+`` `SYS-122 no restriction supports every version` ``,
+`` `SYS-122 unparseable supported range counts as covering` ``,
+`` `SYS-122 bounded base bounds coverage` ``,
+`` `SYS-122 version in coverage gap is unsupported` `` (2);
+`` `SYS-122 unparseable override range is listed and never matches` `` (3);
+`` `SYS-122 qualified version lies in range` `` (4);
+`` `SYS-122 omitted fields use saved state` ``,
+`` `SYS-122 present fields replace saved state` `` (5);
+`` `SYS-122 non-numeric version is rejected` `` (6);
+`` `SYS-122 ranges are echoed byte-for-byte` `` (7);
+shared helpers `` `SYS-122 overrideRangeContains` ``, `` `SYS-122 coverageRangeContains` ``,
+`` `SYS-122 isInCoverage` ``, `` `SYS-122 normalizeVersionRange` ``.
 `DistributionPreviewApiTest` (integration) —
-`` `SYS-111 preview evaluates candidate overrides` `` (1, 3, 7),
-`` `SYS-111 saved state agrees with distribution endpoint` `` (5),
-`` `SYS-111 candidate coverage replaces saved coverage` `` (2, 5),
-`` `SYS-111 non-numeric version is 400` ``, `` `SYS-111 missing version is 400` ``,
-`` `SYS-111 unknown component is 404` ``,
-`` `SYS-111 unauthenticated is 401` ``, `` `SYS-111 read permission is required and sufficient` `` (6).
+`` `SYS-122 preview evaluates candidate overrides` `` (1, 3, 7),
+`` `SYS-122 saved state agrees with distribution endpoint` `` (5),
+`` `SYS-122 candidate coverage replaces saved coverage` `` (2, 5),
+`` `SYS-122 non-numeric version is 400` ``, `` `SYS-122 missing version is 400` ``,
+`` `SYS-122 unknown component is 404` ``,
+`` `SYS-122 unauthenticated is 401` ``, `` `SYS-122 read permission is required and sufficient` `` (6).

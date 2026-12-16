@@ -1,5 +1,6 @@
 package org.octopusden.octopus.components.registry.server.dto.v4
 
+import io.swagger.v3.oas.annotations.media.Schema
 import java.time.Instant
 import java.util.UUID
 
@@ -29,6 +30,10 @@ data class ComponentDetailResponse(
     val archived: Boolean,
     val testComponent: Boolean = false,
     val autoRelease: Boolean = false,
+    val autoMerge: Boolean = false,
+    val autoReleaseNoImpact: Boolean = false,
+    // SYS-120: effective value (external components are always on).
+    val generateVulnerabilityIssues: Boolean = false,
     val solution: Boolean?,
     val parentComponentName: String?,
     val canBeParent: Boolean = false,
@@ -71,4 +76,9 @@ data class ComponentDetailResponse(
     val registeredBuildParameters: RegisteredBuildParametersDetail? = null,
     // Advisory messages about a successful write (e.g. the TeamCity build chain no longer matches); empty otherwise.
     val warnings: List<String> = emptyList(),
+    @field:Schema(
+        description = "The profile or component template the component was created from. Read-only: set at the create, never changed.",
+        nullable = true,
+    )
+    val origin: ComponentOriginResponse? = null,
 )

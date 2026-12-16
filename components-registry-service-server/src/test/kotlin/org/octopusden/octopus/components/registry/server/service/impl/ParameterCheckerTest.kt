@@ -39,7 +39,9 @@ fun crsList(
     list: TemplateList,
     required: Boolean = true,
     default: List<String> = emptyList(),
-) = TemplateParameter.CrsList(name, "Label of $name", null, required, list, default)
+    options: List<String>? = null,
+    maxSelection: Int? = null,
+) = TemplateParameter.CrsList(name, "Label of $name", null, required, list, options, maxSelection, default)
 
 fun person(
     name: String,
@@ -183,6 +185,36 @@ class ParameterCheckerTest {
             failedChecks(template, "BS" to listOf("ANT"), "ESCROW" to listOf("SOMETIMES")),
         )
         assertEquals(emptyList<Any>(), failedChecks(template, "BS" to listOf("GRADLE"), "ESCROW" to listOf("UNSUPPORTED")))
+    }
+
+    @Test
+    @DisplayName("SYS-115: P6: a crs-list value outside its options fails with P6 only, not P7; a crs-list without options still gets P7")
+    fun `SYS-115 crs-list value outside options`() {
+        val template = templateWith(crsList("SOLUTION", TemplateList.LABELS, options = listOf("ui", "helm")))
+
+        assertEquals(listOf("SOLUTION" to Check.P6_OPTION), failedChecks(template, "SOLUTION" to listOf("nosuchlabel")))
+        assertEquals(listOf("SOLUTION" to Check.P6_OPTION), failedChecks(template, "SOLUTION" to listOf("plugin")))
+        assertEquals(
+            listOf("EXTRA" to Check.P7_LIST_VALUE),
+            failedChecks(templateWith(crsList("EXTRA", TemplateList.LABELS)), "EXTRA" to listOf("plugin", "nosuchlabel")),
+        )
+    }
+
+    @Test
+    @DisplayName("SYS-115: P7 is skipped for an option missing from the dictionary: the template check reports it")
+    fun `SYS-115 option missing from dictionary passes`() {
+        val template = templateWith(crsList("SOLUTION", TemplateList.LABELS, options = listOf("ui", "helm")))
+
+        assertEquals(emptyList<Any>(), failedChecks(template, "SOLUTION" to listOf("helm")))
+    }
+
+    @Test
+    @DisplayName("SYS-115: P9: a crs-list over max-selection fails; at the limit it passes")
+    fun `SYS-115 crs-list over max-selection`() {
+        val template = templateWith(crsList("SOLUTION", TemplateList.LABELS, options = listOf("ui", "plugin"), maxSelection = 1))
+
+        assertEquals(listOf("SOLUTION" to Check.P9_MAX_SELECTION), failedChecks(template, "SOLUTION" to listOf("ui", "plugin")))
+        assertEquals(emptyList<Any>(), failedChecks(template, "SOLUTION" to listOf("ui")))
     }
 
     @Test

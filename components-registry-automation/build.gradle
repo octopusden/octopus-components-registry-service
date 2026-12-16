@@ -1,11 +1,8 @@
 import org.gradle.api.tasks.testing.logging.TestLogEvent
-import java.net.InetAddress
-import java.util.zip.CRC32
 
 plugins {
     id 'application'
     id 'com.gradleup.shadow'
-    id 'org.octopusden.octopus.oc-template'
 }
 
 group = 'org.octopusden.octopus.components.registry.automation'
@@ -24,141 +21,9 @@ dependencies {
     implementation("io.github.openfeign:feign-core:12.2")
 
     testImplementation("org.jetbrains.kotlin:kotlin-test")
-}
-
-ext {
-    def env = System.getenv()
-    dockerRegistry = env.getOrDefault("DOCKER_REGISTRY", properties["docker.registry"]).toString()
-    octopusGithubDockerRegistry = env.getOrDefault(
-            "OCTOPUS_GITHUB_DOCKER_REGISTRY", properties["octopus.github.docker.registry"]
-    ).toString()
-    okdActiveDeadlineSeconds = env.getOrDefault(
-            "OKD_ACTIVE_DEADLINE_SECONDS", properties["okd.active-deadline-seconds"]
-    ).toString()
-    okdProject = env.getOrDefault(
-            "OKD_PROJECT", properties["okd.project"]
-    ).toString()
-    okdClusterDomain = env.getOrDefault(
-            "OKD_CLUSTER_DOMAIN", properties["okd.cluster-domain"]
-    ).toString()
-    okdWebConsoleUrl = env.getOrDefault(
-            "OKD_WEB_CONSOLE_URL", properties["okd.web-console-url"]
-    ).toString()
-    authServerUrl = env.getOrDefault("AUTH_SERVER_URL", properties["auth-server.url"] ?: "").toString()
-    authServerRealm = env.getOrDefault("AUTH_SERVER_REALM", properties["auth-server.realm"] ?: "").toString()
-}
-
-def mandatoryProperties = [
-        "dockerRegistry",
-        "octopusGithubDockerRegistry",
-]
-
-def undefinedProperties = mandatoryProperties.findAll {
-    (project.ext[it] as String).isBlank()
-}
-
-if (!undefinedProperties.isEmpty()) {
-    throw new IllegalArgumentException(
-            "Start gradle build with" +
-                    (undefinedProperties.contains("dockerRegistry") ? " -Pdocker.registry=..." : "") +
-                    (undefinedProperties.contains("octopusGithubDockerRegistry") ? " -Poctopus.github.docker.registry=..." : "") +
-                    " or set env variable(s):" +
-                    (undefinedProperties.contains("dockerRegistry") ? " DOCKER_REGISTRY" : "") +
-                    (undefinedProperties.contains("octopusGithubDockerRegistry") ? " OCTOPUS_GITHUB_DOCKER_REGISTRY" : "")
-    )
-}
-
-// auth-server.* is only required when ocProcess/ocCreate actually run (OKD deploy).
-// Other tasks (this module's publish/ktlint, and unrelated modules like
-// :components-registry-service-server:build) don't trigger them, so the check is
-// lazy and scoped to ocProcess/ocCreate to avoid forcing the prop on every build.
-//
-// Note: `:components-registry-automation:test` depends on ocCreate (tasks.withType(Test)
-// below), so a root `./gradlew build`/`check` still requires the prop. That's
-// intentional — the automation's own test DOES deploy the pod — but run from the
-// root, not here.
-gradle.taskGraph.whenReady { graph ->
-    def needsAuthServer = graph.allTasks.any { t ->
-        t.project == project && (t.name == 'ocProcess' || t.name == 'ocCreate')
-    }
-    if (needsAuthServer) {
-        def authUndefined = ["authServerUrl", "authServerRealm"].findAll {
-            (project.ext[it] as String).isBlank()
-        }
-        if (!authUndefined.isEmpty()) {
-            throw new IllegalArgumentException(
-                    "OKD deploy requires auth-server config. Start gradle build with" +
-                            (authUndefined.contains("authServerUrl") ? " -Pauth-server.url=..." : "") +
-                            (authUndefined.contains("authServerRealm") ? " -Pauth-server.realm=..." : "") +
-                            " or set env variable(s):" +
-                            (authUndefined.contains("authServerUrl") ? " AUTH_SERVER_URL" : "") +
-                            (authUndefined.contains("authServerRealm") ? " AUTH_SERVER_REALM" : "") +
-                            ". The comp-reg pod uses these to build its JwtDecoder at startup."
-            )
-        }
-    }
-}
-
-def commonOkdParameters = [
-        "ACTIVE_DEADLINE_SECONDS": project.ext.get("okdActiveDeadlineSeconds"),
-        "DOCKER_REGISTRY"        : project.ext.get("dockerRegistry"),
-        "AUTH_SERVER_URL"        : project.ext.get("authServerUrl"),
-        "AUTH_SERVER_REALM"      : project.ext.get("authServerRealm")
-]
-
-ocTemplate {
-    workDir = layout.buildDirectory.dir("okd")
-    clusterDomain = project.ext.get("okdClusterDomain")
-    namespace = project.ext.get("okdProject")
-    prefix = "crs-auto"
-    projectVersion = project.version
-
-    def okdWebConsoleUrl = project.ext.get("okdWebConsoleUrl")
-
-    if (okdWebConsoleUrl instanceof String && okdWebConsoleUrl.trim()) {
-        webConsoleUrl.set(okdWebConsoleUrl)
-    }
-
-    service("comp-reg") {
-        templateFile = layout.projectDirectory.file("okd/components-registry.yaml")
-        def componentsRegistryWorkDir =
-                layout.projectDirectory
-                        .dir("src/test/resources/components-registry")
-                        .asFile
-                        .absolutePath
-        parameters.set(
-                commonOkdParameters + [
-                        "COMPONENTS_REGISTRY_SERVICE_VERSION"    : project.version,
-
-                        "AGGREGATOR_GROOVY_CONTENT"              :
-                                file("${componentsRegistryWorkDir}/Aggregator.groovy").text,
-
-                        "DEFAULTS_GROOVY_CONTENT"                :
-                                file("${componentsRegistryWorkDir}/Defaults.groovy").text,
-
-                        "TEST_COMPONENTS_GROOVY_CONTENT"         :
-                                file("${componentsRegistryWorkDir}/TestComponents.groovy").text,
-
-                        "DEPENDENCY1_COPYRIGHT"                 :
-                                file("${componentsRegistryWorkDir}/copyrights/dependency1-copyright").text,
-
-                        "DEPENDENCY2_COPYRIGHT"                 :
-                                file("${componentsRegistryWorkDir}/copyrights/dependency2-copyright").text,
-
-                        "EE_CLIENT_SPECIFIC_COMPONENT_COPYRIGHT":
-                                file("${componentsRegistryWorkDir}/copyrights/ee-client-specific-component-copyright").text,
-
-                        "EE_COMPONENT_COPYRIGHT"                 :
-                                file("${componentsRegistryWorkDir}/copyrights/ee-component-copyright").text,
-
-                        "APPLICATION_TEST_CONTENT"               :
-                                layout.projectDirectory
-                                        .file("data/components-registry-service.yaml")
-                                        .asFile
-                                        .text
-                ]
-        )
-    }
+    // Postgres for the CRS fat jar that ApplicationTest starts; same Testcontainers version as the server.
+    testImplementation(platform("org.testcontainers:testcontainers-bom:1.21.4"))
+    testImplementation("org.testcontainers:postgresql")
 }
 
 application {
@@ -179,10 +44,6 @@ tasks.register("zipMetarunners", Zip) {
     }
 }
 
-tasks.named("ocCreate") {
-    dependsOn(":components-registry-service-server:dockerPushImage")
-}
-
 // A `java` that always fails, put first on the test JVM's PATH. ApplicationTest must start the
 // CLI with the test's own JVM; if it fell back to `java` from PATH (Java 8 on EL8 agents), the
 // tests would fail here on every agent instead of only on some.
@@ -200,16 +61,18 @@ exit 97
     }
 }
 
+// ApplicationTest starts the CRS fat jar of the server module (same mechanism as its integrationTest).
+evaluationDependsOn(':components-registry-service-server')
+
 tasks.withType(Test) {
-    dependsOn ocCreate, shadowJar, pathJavaTrap
+    dependsOn shadowJar, pathJavaTrap, ':components-registry-service-server:bootJar'
     environment "PATH", pathJavaTrapDir.get().asFile.absolutePath + File.pathSeparator + System.getenv("PATH")
-    systemProperties["test.components-registry-service-host"] = ocTemplate.getOkdHost("comp-reg")
     systemProperties["jar"] = shadowJar.archiveFile.get().asFile.absolutePath
+    systemProperties["fatJar.path"] = project(':components-registry-service-server').tasks.getByName('bootJar').archiveFile.get().asFile.absolutePath
     useJUnitPlatform()
     testLogging {
         events TestLogEvent.FAILED, TestLogEvent.PASSED, TestLogEvent.SKIPPED
     }
-    finalizedBy ocLogs, ocDelete
 }
 
 configurations {

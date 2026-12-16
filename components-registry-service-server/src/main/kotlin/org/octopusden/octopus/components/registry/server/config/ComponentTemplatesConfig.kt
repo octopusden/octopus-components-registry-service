@@ -36,7 +36,7 @@ class ComponentTemplatesConfig {
             parameterChecker,
             lists,
             { adminConfig.componentDefaults.templateDefaults() },
-            componentManagementService::createComponent,
+            { request, origin -> componentManagementService.createComponent(request, origin) },
             transactionManager,
         )
 }
