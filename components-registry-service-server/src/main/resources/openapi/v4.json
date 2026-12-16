@@ -1024,7 +1024,13 @@
             },
             "type" : "array"
           },
+          "autoMerge" : {
+            "type" : "boolean"
+          },
           "autoRelease" : {
+            "type" : "boolean"
+          },
+          "autoReleaseNoImpact" : {
             "type" : "boolean"
           },
           "baseConfiguration" : {
@@ -1060,6 +1066,9 @@
               "$ref" : "#/components/schemas/DocLinkRequest"
             },
             "type" : "array"
+          },
+          "generateVulnerabilityIssues" : {
+            "type" : "boolean"
           },
           "group" : {
             "$ref" : "#/components/schemas/ComponentGroupRequest"
@@ -1161,7 +1170,13 @@
             },
             "type" : "array"
           },
+          "autoMerge" : {
+            "type" : "boolean"
+          },
           "autoRelease" : {
+            "type" : "boolean"
+          },
+          "autoReleaseNoImpact" : {
             "type" : "boolean"
           },
           "canBeParent" : {
@@ -1203,6 +1218,9 @@
               "$ref" : "#/components/schemas/DocLinkResponse"
             },
             "type" : "array"
+          },
+          "generateVulnerabilityIssues" : {
+            "type" : "boolean"
           },
           "group" : {
             "$ref" : "#/components/schemas/ComponentGroupResponse"
@@ -1303,10 +1321,13 @@
         "required" : [
           "archived",
           "artifactIds",
+          "autoMerge",
           "autoRelease",
+          "autoReleaseNoImpact",
           "canBeParent",
           "configurations",
           "docs",
+          "generateVulnerabilityIssues",
           "id",
           "labels",
           "name",
@@ -1537,7 +1558,13 @@
           "archived" : {
             "type" : "boolean"
           },
+          "autoMerge" : {
+            "type" : "boolean"
+          },
           "autoRelease" : {
+            "type" : "boolean"
+          },
+          "autoReleaseNoImpact" : {
             "type" : "boolean"
           },
           "buildSystem" : {
@@ -1551,6 +1578,9 @@
           },
           "displayName" : {
             "type" : "string"
+          },
+          "generateVulnerabilityIssues" : {
+            "type" : "boolean"
           },
           "id" : {
             "format" : "uuid",
@@ -1612,8 +1642,11 @@
         },
         "required" : [
           "archived",
+          "autoMerge",
           "autoRelease",
+          "autoReleaseNoImpact",
           "canBeParent",
+          "generateVulnerabilityIssues",
           "id",
           "labels",
           "name",
@@ -1799,7 +1832,13 @@
             },
             "type" : "array"
           },
+          "autoMerge" : {
+            "type" : "boolean"
+          },
           "autoRelease" : {
+            "type" : "boolean"
+          },
+          "autoReleaseNoImpact" : {
             "type" : "boolean"
           },
           "baseConfiguration" : {
@@ -1847,6 +1886,9 @@
               "$ref" : "#/components/schemas/FieldOverrideUpsertRequest"
             },
             "type" : "array"
+          },
+          "generateVulnerabilityIssues" : {
+            "type" : "boolean"
           },
           "group" : {
             "$ref" : "#/components/schemas/ComponentGroupRequest"
@@ -10806,6 +10848,30 @@
           {
             "in" : "query",
             "name" : "autoRelease",
+            "required" : false,
+            "schema" : {
+              "type" : "boolean"
+            }
+          },
+          {
+            "in" : "query",
+            "name" : "autoMerge",
+            "required" : false,
+            "schema" : {
+              "type" : "boolean"
+            }
+          },
+          {
+            "in" : "query",
+            "name" : "autoReleaseNoImpact",
+            "required" : false,
+            "schema" : {
+              "type" : "boolean"
+            }
+          },
+          {
+            "in" : "query",
+            "name" : "generateVulnerabilityIssues",
             "required" : false,
             "schema" : {
               "type" : "boolean"

@@ -12,7 +12,8 @@
         "version": "1.0",
         "componentOwner": "",
         "releaseManager": null,
-        "distribution": null
+        "distribution": null,
+        "generateVulnerabilityIssues": true
       }
     },
     {
@@ -27,7 +28,8 @@
         "version": "1.0",
         "componentOwner": "",
         "releaseManager": null,
-        "distribution": null
+        "distribution": null,
+        "generateVulnerabilityIssues": true
       }
     },
     {

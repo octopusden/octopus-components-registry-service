@@ -18,6 +18,17 @@ refresh it with `./gradlew :components-registry-service-server:generateOpenApiDo
 
 ## Unreleased
 
+- **`autoReleaseNoImpact` component flag (SYS-121).** v4 create/update field (default `false`), summary/detail field and
+  `?autoReleaseNoImpact=` list filter; not in the DSL or v1-v3. It is the owner's consent for automatic release of a
+  version whose only changes are no-impact dependency fixes; `autoRelease` (SYS-104) is unchanged.
+- **`autoMerge` component flag (SYS-119).** v4 create/update field (default `false`), summary/detail field and
+  `?autoMerge=` list filter; not in the DSL or v1-v3. It lets automation merge a dependency-fix pull request
+  with no impact once every check passes; `autoRelease` is unchanged.
+- **`generateVulnerabilityIssues` component flag (SYS-120).** v4 create and update take the field; the
+  summary and detail answer the effective value, which is `true` for every external component.
+  `GET /components?generateVulnerabilityIssues=` filters on the effective value. An explicit `false` for an
+  external component is a `400`; a `true` is accepted and leaves the stored internal opt-in unchanged. v1-v3
+  `Component` gains `generateVulnerabilityIssues` (always present, effective value); the field is not in the DSL.
 - **`403` of `POST /admin/service-events` and `POST /component-templates/{id}/components` now declares
   its body.** The spec documents the `ErrorResponse` the service already returned: `errorMessage`, plus
   `errorCode` where set (the ingest 403 sends `forbidden`, the component-templates 403 sends none).

@@ -122,6 +122,14 @@ class ComponentEntity(
     var testComponent: Boolean = false,
     @Column(name = "auto_release", nullable = false)
     var autoRelease: Boolean = false,
+    // SYS-120: the internal opt-in. Readers use effectiveGenerateVulnerabilityIssues().
+    @Column(name = "generate_vulnerability_issues", nullable = false)
+    var generateVulnerabilityIssues: Boolean = false,
+    @Column(name = "auto_merge", nullable = false)
+    var autoMerge: Boolean = false,
+    // SYS-121: the owner's consent for automatic release of no-impact fixes. Not SYS-104's autoRelease.
+    @Column(name = "auto_release_no_impact", nullable = false)
+    var autoReleaseNoImpact: Boolean = false,
     @Column(name = "solution")
     var solution: Boolean? = null,
     // Batched via the class-level @BatchSize on the TARGET entities (ComponentEntity for
@@ -212,6 +220,9 @@ class ComponentEntity(
     @BatchSize(size = BATCH_FETCH_SIZE)
     var systemJunctions: MutableList<ComponentSystemEntity> = mutableListOf(),
 ) {
+    /** SYS-120: an external component is always on; an internal one answers its stored opt-in. */
+    fun effectiveGenerateVulnerabilityIssues(): Boolean = distributionExternal == true || generateVulnerabilityIssues
+
     /** Ordered release-manager usernames (first = primary). */
     fun releaseManagerUsernames(): List<String> = releaseManagers.sortedBy { it.sortOrder }.map { it.username }
 

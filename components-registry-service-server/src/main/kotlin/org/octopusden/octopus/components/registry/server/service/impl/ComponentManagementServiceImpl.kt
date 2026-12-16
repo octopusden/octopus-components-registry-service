@@ -350,6 +350,8 @@ class ComponentManagementServiceImpl(
         // rejected up-front; an absent field lets server defaults apply. Runs BEFORE the
         // value validators below so an INVALID value on a non-editable field surfaces the
         // editability error (403/422), not a value-400 — the gate must win the ordering.
+        // generateVulnerabilityIssues is the exception: its editability check runs later, in
+        // applyGenerateVulnerabilityIssues, because it depends on the stored external flag.
         enforceEditabilityOnCreate(request)
         validateCreateScalars(request, baseConfigRequest, normalizedKey, buildSystemValue)
         // vcsEntries[].repositoryType / packages[].packageType are validated
@@ -395,6 +397,8 @@ class ComponentManagementServiceImpl(
                 archived = request.archived,
                 testComponent = request.testComponent,
                 autoRelease = request.autoRelease && !fieldConfigService.isHidden(AUTO_RELEASE_FIELD),
+                autoMerge = request.autoMerge && !fieldConfigService.isHidden(AUTO_MERGE_FIELD),
+                autoReleaseNoImpact = request.autoReleaseNoImpact && !fieldConfigService.isHidden(AUTO_RELEASE_NO_IMPACT_FIELD),
                 solution = stripIfHidden("component.solution", request.solution),
                 parentComponent = parent,
                 // R1: group = migration-derived aggregator membership only; never assigned via API.
@@ -415,6 +419,8 @@ class ComponentManagementServiceImpl(
                 distributionExplicit = stripIfHidden("component.distributionExplicit", request.distributionExplicit),
                 distributionExternal = stripIfHidden("component.distributionExternal", request.distributionExternal),
             )
+        val givenGvi = if (fieldConfigService.isHidden(GVI_FIELD)) null else request.generateVulnerabilityIssues
+        applyGenerateVulnerabilityIssues(entity, givenGvi, wasExternal = false, isCreate = true)
 
         // Per-component child collections (cascade = ALL on these — flushed with the parent)
         // Ordered multi-value people — the accessor canonicalizes (trim → drop
@@ -473,7 +479,7 @@ class ComponentManagementServiceImpl(
         validateCrossComponentIntegrity(saved)
         validateArtifactOwnershipIfChanged(saved) // self-skips when the create carried no ownership
         validateTestComponentReferences(saved)
-        if (saved.testComponent) testComponentFlags?.evictAfterCommit()
+        if (saved.testComponent || saved.effectiveGenerateVulnerabilityIssues()) testComponentFlags?.evictAfterCommit()
 
         // M:N junctions (no cascade — see ComponentEntity kdoc convention) must be
         // persisted via their own repositories AFTER the parent has an assigned id.
@@ -736,6 +742,7 @@ class ComponentManagementServiceImpl(
         val oldSecurityChampions = entity.securityChampionUsernames()
         val oldExplicit = entity.distributionExplicit
         val oldExternal = entity.distributionExternal
+        val oldGenerateVulnerabilityIssues = entity.generateVulnerabilityIssues
         // CRS-C / Q13: snapshot the flag + effective BASE build system BEFORE the patch so the
         // WHISKEY exclusion is CHANGE-based. A full-form combined Save echoes the whole slice, so a
         // grandfathered skipCommitCheck=true + WHISKEY row (admitted by the import bridge with a
@@ -781,6 +788,8 @@ class ComponentManagementServiceImpl(
         request.archived?.let { entity.archived = it }
         request.testComponent?.let { entity.testComponent = it }
         request.autoRelease?.let { if (!fieldConfigService.isHidden(AUTO_RELEASE_FIELD)) entity.autoRelease = it }
+        request.autoMerge?.let { if (!fieldConfigService.isHidden(AUTO_MERGE_FIELD)) entity.autoMerge = it }
+        request.autoReleaseNoImpact?.let { if (!fieldConfigService.isHidden(AUTO_RELEASE_NO_IMPACT_FIELD)) entity.autoReleaseNoImpact = it }
         val flaggedNow = !oldTestComponent && entity.testComponent
         val unflaggedNow = oldTestComponent && !entity.testComponent
         // Flagging, or renaming a flagged component, must keep the key inside the configured patterns.
@@ -829,6 +838,9 @@ class ComponentManagementServiceImpl(
         request.distributionExternal?.let {
             if (!fieldConfigService.isHidden("component.distributionExternal")) entity.distributionExternal = it
         }
+        // A hidden field is stripped: the value counts as not given, so a transition still resets to the default.
+        val givenGvi = if (fieldConfigService.isHidden(GVI_FIELD)) null else request.generateVulnerabilityIssues
+        applyGenerateVulnerabilityIssues(entity, givenGvi, wasExternal = oldExternal == true, isCreate = false)
         // Multi-value system membership is written through `syncSystems` below,
         // after the parent flush — the @OneToMany `systemJunctions` has no
         // cascade (same convention as labels). `canonicalizedSystems` already
@@ -1049,7 +1061,12 @@ class ComponentManagementServiceImpl(
         val reverseCheck = saved.testComponent && (flaggedNow || isRename)
         val forwardCheck = !saved.testComponent && (parentCheck != null || docChecks.isNotEmpty())
         val flaggedKeysChanged = flaggedNow || unflaggedNow || (isRename && saved.testComponent)
-        if (flaggedKeysChanged) testComponentFlags?.evictAfterCommit()
+        // SYS-120: the effective-value set moves with the external flag, the opt-in and the key.
+        val generatingChanged =
+            oldExternal != entity.distributionExternal ||
+                oldGenerateVulnerabilityIssues != entity.generateVulnerabilityIssues ||
+                isRename
+        if (flaggedKeysChanged || generatingChanged) testComponentFlags?.evictAfterCommit()
         if (reverseCheck || forwardCheck) {
             validateTestComponentReferences(
                 saved,
@@ -2568,6 +2585,8 @@ class ComponentManagementServiceImpl(
         request.clientCode?.let { enforceFieldEditable("component.clientCode", it, entity.clientCode) }
         request.solution?.let { enforceFieldEditable("component.solution", it, entity.solution) }
         request.autoRelease?.let { enforceFieldEditable(AUTO_RELEASE_FIELD, it, entity.autoRelease) }
+        request.autoMerge?.let { enforceFieldEditable(AUTO_MERGE_FIELD, it, entity.autoMerge) }
+        request.autoReleaseNoImpact?.let { enforceFieldEditable(AUTO_RELEASE_NO_IMPACT_FIELD, it, entity.autoReleaseNoImpact) }
         request.copyright?.let { enforceFieldEditable("component.copyright", it, entity.copyright) }
         request.releasesInDefaultBranch?.let {
             enforceFieldEditable("component.releasesInDefaultBranch", it, entity.releasesInDefaultBranch)
@@ -2657,6 +2676,8 @@ class ComponentManagementServiceImpl(
         request.clientCode?.let { enforceFieldEditable("component.clientCode", it, null) }
         request.solution?.let { enforceFieldEditable("component.solution", it, null) }
         if (request.autoRelease) enforceFieldEditable(AUTO_RELEASE_FIELD, true, null)
+        if (request.autoMerge) enforceFieldEditable(AUTO_MERGE_FIELD, true, null)
+        if (request.autoReleaseNoImpact) enforceFieldEditable(AUTO_RELEASE_NO_IMPACT_FIELD, true, null)
         request.copyright?.let { enforceFieldEditable("component.copyright", it, null) }
         request.releasesInDefaultBranch?.let { enforceFieldEditable("component.releasesInDefaultBranch", it, null) }
         request.jiraDisplayName?.let { enforceFieldEditable("component.jiraDisplayName", it, null) }
@@ -3599,6 +3620,43 @@ class ComponentManagementServiceImpl(
     }
 
     /**
+     * SYS-120: the stored opt-in of a write, after the patch. An external component is always on: an explicit
+     * false is rejected (400, prefixed with the field), and a true or no value leaves the stored opt-in as it
+     * was. A component that turns internal in this request takes the request's value, or the internal default
+     * (false) when the request carries none: the portal turns its switch off with External, so a true sent then
+     * is the user's choice. An internal component that stays internal takes the value given and keeps the
+     * stored opt-in when none is given. Changes are subject to the field's editability (adminOnly).
+     */
+    private fun applyGenerateVulnerabilityIssues(
+        entity: ComponentEntity,
+        requested: Boolean?,
+        wasExternal: Boolean,
+        isCreate: Boolean,
+    ) {
+        val external = entity.distributionExternal == true
+        // A true on an external component changes nothing. Any other value given is gated by the field's editability
+        // first (422/403), so a non-editable field wins over the external rule's 400. Against what is it a change?
+        // On create: against nothing. On a component that is external after the request: against its effective value
+        // (true). On a transition to internal: against the default it resets to. Otherwise: the stored opt-in.
+        if (requested != null && !(external && requested)) {
+            val current =
+                when {
+                    isCreate -> null
+                    external -> true
+                    wasExternal -> false
+                    else -> entity.generateVulnerabilityIssues
+                }
+            enforceFieldEditable(GVI_FIELD, requested, current)
+        }
+        if (external) {
+            require(requested != false) { "generateVulnerabilityIssues: always on for external components" }
+            return
+        }
+        // A transition to internal with no value resets to the default; the reset is not a user change.
+        entity.generateVulnerabilityIssues = requested ?: if (wasExternal) false else entity.generateVulnerabilityIssues
+    }
+
+    /**
      * A test component's key must match a configured name pattern
      * (`components-registry.test-components.name-patterns`, SYS-099) — 400, prefixed with [field].
      * Unflagged components are not checked.
@@ -4522,8 +4580,26 @@ class ComponentManagementServiceImpl(
         filter.autoRelease?.let { autoRelease ->
             spec = spec.and(Specification { root, _, cb -> cb.equal(root.get<Boolean>("autoRelease"), autoRelease) })
         }
+        filter.autoMerge?.let { autoMerge ->
+            spec = spec.and(Specification { root, _, cb -> cb.equal(root.get<Boolean>("autoMerge"), autoMerge) })
+        }
+        filter.autoReleaseNoImpact?.let { autoReleaseNoImpact ->
+            spec = spec.and(Specification { root, _, cb -> cb.equal(root.get<Boolean>("autoReleaseNoImpact"), autoReleaseNoImpact) })
+        }
         filter.testComponent?.let { testComponent ->
             spec = spec.and(Specification { root, _, cb -> cb.equal(root.get<Boolean>("testComponent"), testComponent) })
+        }
+        // SYS-120: on the effective value. distributionExternal is nullable, so it is coalesced to false first.
+        filter.generateVulnerabilityIssues?.let { on ->
+            spec =
+                spec.and(
+                    Specification { root, _, cb ->
+                        val external = cb.isTrue(cb.coalesce(root.get<Boolean>("distributionExternal"), false))
+                        val optIn = cb.isTrue(root.get<Boolean>("generateVulnerabilityIssues"))
+                        val effective = cb.or(external, optIn)
+                        if (on) effective else cb.not(effective)
+                    },
+                )
         }
         // OR across selected owners — a component matches when its scalar
         // componentOwner column equals any of the listed values. No JOIN
@@ -4812,6 +4888,9 @@ class ComponentManagementServiceImpl(
             "archived" to entity.archived,
             "testComponent" to entity.testComponent,
             "autoRelease" to entity.autoRelease,
+            "autoMerge" to entity.autoMerge,
+            "autoReleaseNoImpact" to entity.autoReleaseNoImpact,
+            "generateVulnerabilityIssues" to entity.generateVulnerabilityIssues,
             "solution" to entity.solution,
             "parentComponentName" to entity.parentComponent?.componentKey,
             "canBeParent" to entity.canBeParent,
@@ -5045,6 +5124,9 @@ class ComponentManagementServiceImpl(
         private val log = org.slf4j.LoggerFactory.getLogger(ComponentManagementServiceImpl::class.java)
 
         private const val AUTO_RELEASE_FIELD = "component.autoRelease"
+        private const val AUTO_MERGE_FIELD = "component.autoMerge"
+        private const val AUTO_RELEASE_NO_IMPACT_FIELD = "component.autoReleaseNoImpact"
+        private const val GVI_FIELD = "component.generateVulnerabilityIssues"
         private const val FIELD_COMPONENT_JIRA_HOTFIX_VERSION_FORMAT = "component.jiraHotfixVersionFormat"
 
         // SYS-101 `involvesRoles` values.

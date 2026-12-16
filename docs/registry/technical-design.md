@@ -151,6 +151,13 @@ GET    /rest/api/4/components/as-code/search?q=&regex=&archived=&limit=&maxMatch
             compared with the index's; a mismatch, or an index older than 5 min, rebuilds it.
 ```
 
+- **Auto merge (SYS-119):** `components.auto_merge` is a plain v4 flag like `auto_release`, with no derivation and no
+  TeamCity part; the field-config path `component.autoMerge` governs it. v4 only: no v1-v3 field, no DSL.
+- **Auto release of no-impact fixes (SYS-121):** `components.auto_release_no_impact` is a plain v4 flag, like `auto_merge`, with the field-config path `component.autoReleaseNoImpact` (hidden by default). It is separate from `auto_release` (SYS-104), which the TeamCity resync may turn on.
+- **Generate vulnerability issues (SYS-120):** `components.generate_vulnerability_issues` is the internal opt-in;
+  every v4 reader answers `distribution_external OR opt-in` (§6.9 covers v1-v3). The external transition rules
+  for create and update are in the SYS-120 requirement.
+
 #### Field Version Overrides
 ```
 POST   /rest/api/4/components/{id}/field-overrides
@@ -511,6 +518,11 @@ after commit of a v4 write that flips the flag or renames a flagged component, o
 flags one); Git-sourced and no-db → the `test-component` label of the resolved DSL model. A single
 DTO costs one source lookup (as routing already does) and a set membership; a list costs one bulk
 source read. Staleness bound across pods: 30 s after a change made on another pod.
+
+The same advice and source split carry `generateVulnerabilityIssues` (SYS-120). For a DB-sourced component the
+value is the effective one, `distribution_external OR opt-in`, from a second cached key set with the same TTL and
+eviction points (`findGenerateVulnerabilityIssueKeys`). A git-sourced DTO takes the external flag of its
+distribution; a find-by-artifact result, which carries no distribution, takes it from the resolved model.
 
 ### 6.10 TeamCity checkout layout Diff/Sync (ONB-002)
 Two jobs that reconcile a component's VCS checkout layout (ADR-022: Checkout Directory, Source Path,

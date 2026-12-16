@@ -109,6 +109,9 @@
 | SYS-114 | No request sets or changes the origin: an `origin` in a create or update body is ignored, and an update keeps the stored origin                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | High | integration-test | ✅ Tested |
 | SYS-115 | Component templates: a `crs-list` parameter may set `options` (the values of its list it allows) and, for `labels` only, `max-selection`. Options of `build-systems` and `escrow-generation` are checked on load; a blank or repeated option, a default outside the options and a default over `max-selection` fail the template. `labels` options are checked by every dry run, a missing one being a template problem. A dry run or create rejects a value outside the options (P6) and more than `max-selection` values (P9). Describe returns the options as `values`, in configured order, and `maxSelection` | High | unit + integration-test | ✅ Tested |
 | SYS-117 | Write→read consistency of the v4 editor: a value written through v4 is returned by the readers the named scenarios check (v2 Jira component, v2 detailed version, as-code FULL and resolved, v4 detail), read over HTTP after a fresh persistence context. Every writable configuration path is classified, and the write request types are checked by reflection for unclassified fields. The named scenarios are read over HTTP; divergences are listed in `editor-resolver-known-gaps.txt` with a TD entry | High | unit + integration-test | ✅ Tested |
+| SYS-120 | Component flag `generateVulnerabilityIssues`: stored internal opt-in (`V17__`), effective value (`external \|\| opt-in`) on v4 and v1-v3; external components always on (explicit false is 400); `?generateVulnerabilityIssues=` filter; audited | Medium | unit + integration-test | ✅ Tested |
+| SYS-119 | Component flag `autoMerge` (default false), v4 only: create/update, summary/detail, `?autoMerge=` filter, field-config visibility/editability; no v1-v3 or DSL; audited | Medium | unit + integration-test | ✅ Tested |
+| SYS-121 | Component flag `autoReleaseNoImpact` (default false), v4 only: the owner's consent for automatic release of a version with no-impact dependency fixes only (not SYS-104's `autoRelease`); create/update, summary/detail, `?autoReleaseNoImpact=` filter, hidden by default in the shipped field-config; no v1-v3 or DSL; audited | Medium | unit + integration-test | ✅ Tested |
 | SYS-118 | The as-code view shows every stored parameter of a component, FULL and RESOLVED, on BASE and in range overrides; a column or child collection that is neither rendered nor listed with a reason fails the build | High | unit | ✅ Tested |
 
 ---
@@ -4297,6 +4300,159 @@ divergence; a guard is needed so that the next one fails a test instead of reach
 `` `SYS-117 imported null-clear override survives an unrelated edit and is deleted` ``,
 `` `SYS-117 override ranges resolve inside, on the boundary, outside and in a gap` ``,
 `` `SYS-117 git-routed control does not change for named reads` ``.
+
+### SYS-120: Component flag `generateVulnerabilityIssues`
+
+**Priority:** Medium
+**Test layer:** unit + integration-test
+**Status:** ✅ Tested
+
+**Motivation:**
+The vulnerability automation generates Public Vulnerability issues only for components that need them.
+Every external component needs them; an internal component opts in.
+
+**Description:**
+- `components.generate_vulnerability_issues BOOLEAN NOT NULL DEFAULT false` (`V17__`): the stored
+  internal opt-in. Writes never change it for an external component.
+- Every API answers the effective value, `distributionExternal == true || stored opt-in`.
+- v4: `ComponentCreateRequest.generateVulnerabilityIssues` (absent = false), `ComponentUpdateRequest.generateVulnerabilityIssues`
+  (null = unchanged), `ComponentSummaryResponse` and `ComponentDetailResponse` carry the effective value;
+  `GET /components?generateVulnerabilityIssues=true|false` filters on the effective value (absent = both).
+- v1-v3: `Component.generateVulnerabilityIssues` is always serialized with the effective value. A DB component
+  reads it from the DB; a git component reads the component-level `distribution.external` that the Git loader stores on
+  its module (`EscrowModule.componentLevelExternal`).
+- Not part of the Groovy DSL. Changes of the stored opt-in are audited in the component history; the history records the
+  stored opt-in, not the effective value.
+- The component-level external flag decides; a Git-sourced component's per-version-range `external` does not change the answer.
+- Hidden by default: the shipped field-config sets `component.generateVulnerabilityIssues` to `visibility: hidden`, so a
+  write is stripped before the external rule runs. An environment enables the field in its field-config (visible,
+  editable). Reads are not affected: an external component answers `true` on v1-v4 whatever is written, and v1 always
+  carries the field.
+
+**Acceptance criteria:**
+1. An internal component answers `false` unless its opt-in is set.
+2. An external component answers `true` whatever is stored.
+3. An explicit `false` for an external component is rejected with `400` naming `generateVulnerabilityIssues`, on
+   create and on update, including an update whose request makes the component external.
+4. A `true` for an external component is accepted and leaves the stored opt-in unchanged.
+5. An internal component's opt-in round-trips `true` and `false`; a component that turns internal answers its
+   stored opt-in again.
+6. `?generateVulnerabilityIssues=` filters on the effective value.
+7. A change of the stored opt-in appears in the component history.
+8. v1-v3 answers the effective value for DB and git components, including find-by-artifact results.
+9. Existing components read `false` after `V17__`.
+11. A create from a template or a profile, and an import, store the opt-in as `false`; templates and profile rules cannot set it.
+10. Transitions of an external flag in one v4 request, for the stored opt-in:
+    - external to internal: the request's value is stored; with no value the internal default `false` is stored,
+      even when the opt-in was `true` before;
+    - external stays external: `true` or no value is no change, `false` is `400`;
+    - internal stays internal: the value given is stored, no value keeps the stored opt-in;
+    - internal to external: `false` is `400`; `true` or no value keeps the stored opt-in;
+    - a hidden field counts as no value, so the transition still resets; a reset to the default is not a user
+      change, so an `adminOnly` field does not reject it.
+
+**Test method:**
+`ComponentLevelExternalGitLoaderTest` (real loader): `SYS-120 external component with an internal open-ended range answers true`,
+`SYS-120 internal component with an external open-ended range answers false`, and the two first-range cases.
+`GenerateVulnerabilityIssuesV4Test` (`SYS-120 internal default is false`, `SYS-120 external component is always true`,
+`SYS-120 create rejects false for external`, `SYS-120 update rejects false for external`,
+`SYS-120 internal opt-in round trip`, `SYS-120 external keeps the stored opt-in while it lasts`,
+`SYS-120 external to internal without a value stores false`,
+`SYS-120 external to internal with true stores true`,
+`SYS-120 external to internal with false stores false`, `SYS-120 hidden field is stripped`,
+`SYS-120 adminOnly opt-in is enforced`, `SYS-120 v1 read sees an effective change at once`,
+`SYS-120 shipped default hides the write and v1 answers the effective value`,
+`SYS-120 hidden transition resets to false`, `SYS-120 adminOnly transition reset is not enforced`,
+`SYS-120 adminOnly transition true is enforced against the default`,
+`SYS-120 filter on the effective value`, `SYS-120 opt-in change is audited`);
+`V17GenerateVulnerabilityIssuesMigrationIntegrationTest` (`SYS-120 V17 adds generate_vulnerability_issues defaulting to false`);
+`GenerateVulnerabilityIssuesFlagsTest` (`SYS-120 no-db mode follows the external flag`,
+`SYS-120 db component reads the effective value from the DB`,
+`SYS-120 find-by-artifact git component reads the resolved model`, `SYS-120 generating keys are cached and evicted`,
+`SYS-120 adminOnly opt-in on create is enforced`);
+`ComponentTemplateControllerV4Test` (`SYS-120 template create from an external template is on and autoMerge off`);
+`CommandsTest` in `components-registry-cli` (`components list maps filter options to spec query params`, the
+`--generate-vulnerability-issues` filter); `OpenApiV4SpecTest` (committed `v4.json` matches the generated spec); `ComponentUnknownPropertyTest` in the client module
+(`SYS-120 client reads generateVulnerabilityIssues from a v1 answer`).
+
+### SYS-119: Automatic merge of no-impact fixes per component
+
+**Priority:** Medium
+**Test layer:** unit + integration-test
+**Status:** ✅ Tested
+
+**Motivation:**
+Automation may merge a dependency-fix pull request on its own only for components that allow it. A fix
+whose analysis finds an impact (a major upgrade, a downgrade, or a code change beyond versions) is never
+merged by automation, whatever the flag says. The release decision is governed by SYS-121, not by `autoRelease` (SYS-104).
+
+**Description:**
+- `components.auto_merge BOOLEAN NOT NULL DEFAULT false` (`V18__`). Meaning: automation may merge a
+  dependency-fix pull request whose analysis finds no impact once every check passes; `false`: a person merges.
+- v4: `ComponentCreateRequest.autoMerge` (default false), `ComponentUpdateRequest.autoMerge` (null = unchanged),
+  `ComponentSummaryResponse.autoMerge`, `ComponentDetailResponse.autoMerge`; `GET /components?autoMerge=true|false`
+  filters (absent = both).
+- Field-config path `component.autoMerge` (`visibility`, `editable`). A create request without the field stores `false`.
+  Hidden by default: the shipped field-config sets `visibility: hidden`, so a write is stripped; an environment enables
+  the field in its field-config (visible, editable). Reads are not affected by visibility: the value stays in the v4
+  responses and the list filter.
+- Not part of the Groovy DSL and not exposed on v1-v3. Changes are audited in the component history.
+
+**Acceptance criteria:**
+1. The flag defaults to `false` on create and on existing components.
+2. `true` is stored and read back in the detail and the summary; an update without the field leaves it unchanged.
+3. `?autoMerge=` filters exactly on the stored value.
+4. The flag does not change `autoRelease`.
+5. A field-config `hidden` value is stripped on create and on update; an `adminOnly` value rejects a non-admin change.
+6. A change of the flag appears in the component history.
+7. A create from a template or a profile, and an import, store `autoMerge` as `false`; templates and profile rules cannot set it.
+
+**Test method:**
+`V18AutoMergeMigrationIntegrationTest` (`SYS-119 V18 adds auto_merge defaulting to false`);
+`AutoMergeFlagV4Test` (`SYS-119 create default false and true`, `SYS-119 update`, `SYS-119 filter`,
+`SYS-119 independent of autoRelease`, `SYS-119 hidden field is stripped`, `SYS-119 adminOnly field is enforced`,
+`SYS-119 change is audited`, `SYS-119 shipped default hides the write`); `ComponentTemplateControllerV4Test` (the template create
+answers `autoMerge` false, `SYS-120 template create from an external template is on and autoMerge off`); `CommandsTest` in `components-registry-cli` (the `--auto-merge` filter).
+
+### SYS-121: Automatic release of no-impact fixes per component
+
+**Priority:** Medium
+**Test layer:** unit + integration-test
+**Status:** ✅ Tested
+
+**Motivation:**
+`autoRelease` (SYS-104) releases every build of the production branch automatically, a different consent. An owner
+may allow automation to release a version whose only changes are no-impact dependency fixes, and nothing else.
+
+**Description:**
+- `components.auto_release_no_impact BOOLEAN NOT NULL DEFAULT false` (`V19__`). Meaning: the owner allows automatic
+  release of a version whose only changes are no-impact dependency fixes; `false`: a person releases.
+- v4: `ComponentCreateRequest.autoReleaseNoImpact` (default false), `ComponentUpdateRequest.autoReleaseNoImpact`
+  (null = unchanged), `ComponentSummaryResponse.autoReleaseNoImpact`, `ComponentDetailResponse.autoReleaseNoImpact`;
+  `GET /components?autoReleaseNoImpact=true|false` filters (absent = both).
+- Field-config path `component.autoReleaseNoImpact`. Hidden by default: the shipped field-config sets `visibility: hidden`,
+  so a write is stripped; an environment enables the field in its field-config (visible, editable).
+- Independent of `autoRelease` (SYS-104). Not part of the Groovy DSL and not exposed on v1-v3. Changes are audited in the
+  component history.
+- A create from a template or a profile, and an import, store the flag as `false`.
+
+**Acceptance criteria:**
+1. The flag defaults to `false` on create and on existing components.
+2. `true` is stored and read back in the detail and the summary; an update without the field leaves it unchanged.
+3. `?autoReleaseNoImpact=` filters exactly on the stored value.
+4. The flag does not change `autoRelease`.
+5. With the shipped defaults a write is stripped; an `adminOnly` field rejects a non-admin change of the stored value.
+6. A change of the flag appears in the component history.
+7. A create from a template or a profile, and an import, store the flag as `false`; templates and profile rules cannot set it.
+8. A true flag appears in the as-code view.
+
+**Test method:**
+`V19AutoReleaseNoImpactMigrationIntegrationTest` (`SYS-121 V19 adds auto_release_no_impact defaulting to false`);
+`AutoReleaseNoImpactFlagV4Test` (`SYS-121 create default false and true`, `SYS-121 update`, `SYS-121 filter`,
+`SYS-121 independent of autoRelease`, `SYS-121 hidden field is stripped`, `SYS-121 adminOnly field is enforced`,
+`SYS-121 change is audited`, `SYS-121 shipped default hides the write`); `CommandsTest` in `components-registry-cli`
+(the `--auto-release-no-impact` filter); `AsCodeCompletenessTest` (the as-code view renders the stored value);
+`EditorResolverCompletenessTest` (the write types are classified); `OpenApiV4SpecTest` (committed `v4.json` matches).
 
 ### SYS-118: The as-code view shows every stored parameter
 
