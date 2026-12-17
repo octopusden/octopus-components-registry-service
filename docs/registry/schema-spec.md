@@ -248,7 +248,7 @@ Per-(component, version_range) typed rows; the spine of Model A'.
 | `updated_at` | TIMESTAMP WITH TIME ZONE | NOT NULL DEFAULT now() | |
 
 Constraints:
-- `UNIQUE (component_id, version_range, overridden_attribute)` (does NOT enforce single RANGE_PRESENCE per (component, range) — NULLs are distinct under Postgres `NULLS DISTINCT`; the partial index below covers that)
+- `UNIQUE (component_id, version_range, overridden_attribute)`, `DEFERRABLE INITIALLY DEFERRED` since V20 so one request can move rows through each other's ranges; a real duplicate fails at commit (does NOT enforce single RANGE_PRESENCE per (component, range) — NULLs are distinct under Postgres `NULLS DISTINCT`; the partial index below covers that)
 - Partial `UNIQUE INDEX uq_component_configurations_one_base ON component_configurations(component_id) WHERE row_type = 'BASE'`
 - Partial `UNIQUE INDEX uq_component_configurations_one_range_presence ON component_configurations(component_id, version_range) WHERE row_type = 'RANGE_PRESENCE'`
 - Positive taxonomy CHECK pairing `row_type` with `overridden_attribute` (NULL-safe — written as `A OR B OR C` rather than `NOT X OR y IN (...)` to avoid SQL UNKNOWN-passes-CHECK semantics)

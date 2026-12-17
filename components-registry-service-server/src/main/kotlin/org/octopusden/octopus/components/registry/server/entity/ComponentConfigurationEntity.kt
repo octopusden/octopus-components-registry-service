@@ -178,6 +178,9 @@ class ComponentConfigurationEntity(
     @OneToMany(mappedBy = "componentConfiguration", cascade = [CascadeType.ALL], orphanRemoval = true, fetch = FetchType.LAZY)
     @BatchSize(size = BATCH_FETCH_SIZE)
     var genericArtifacts: MutableList<DistributionGenericArtifactEntity> = mutableListOf(),
+    // REMOVE is needed although the FK has ON DELETE CASCADE: a junction row already loaded in the session
+    // still references the removed configuration, and Hibernate fails at flush with TransientObjectException.
+    // A path must not sync a row's tools and remove that row in the same transaction.
     @OneToMany(mappedBy = "componentConfiguration", cascade = [CascadeType.REMOVE], fetch = FetchType.LAZY)
     @BatchSize(size = BATCH_FETCH_SIZE)
     var requiredToolJunctions: MutableList<ComponentRequiredToolEntity> = mutableListOf(),

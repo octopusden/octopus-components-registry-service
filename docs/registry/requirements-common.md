@@ -2780,6 +2780,13 @@ are rejected with 400 ("Scalar override value is null"); giving a null row a rea
 13. Two entries without `id` for one attribute and range, against one existing row → 400 (one existing row is
     claimed at most once).
 14. A hidden override re-sent without `id` keeps its row and id; the incoming value is ignored → 200.
+15. One PATCH moves override A to a range that another row of the request frees, creates a row on A's old range,
+    and keeps B → 200; three rows with the right ids, ranges and values; the version rises by exactly one.
+16. One PATCH moves override A onto the range of override B, which is omitted → 200; B is deleted in the same
+    transaction; the version rises by exactly one.
+17. One PATCH that swaps two override ranges by id → 400; each row is validated against the other at its old range.
+18. The override key is DEFERRABLE INITIALLY DEFERRED (V20); two rows with the same key in one transaction fail the
+    commit with `DataIntegrityViolationException` (the type mapped to 409).
 
 **Test method:** `ComponentFieldOverridesPatchTest` —
 `SYS-065 unchanged composite echo plus new override is accepted`,
@@ -2798,7 +2805,12 @@ are rejected with 400 ("Scalar override value is null"); giving a null row a rea
 `SYS-065 entry without id with a spaced range updates the override`;
 `ComponentRoundTripV4Test` — `SYS-065 field overrides re-sent without ids keep their ids`,
 `SYS-065 two id-less entries for one existing override range are rejected with bad request`;
-`FieldConfigEnforcementIntegrationTest` — `SYS-065 hidden override re-sent without id keeps its row`.
+`FieldConfigEnforcementIntegrationTest` — `SYS-065 hidden override re-sent without id keeps its row`;
+`ComponentFieldOverridesPatchTest` — `SYS-065 one PATCH moves an override onto a range freed by another row in the same request`,
+`SYS-065 one PATCH moves an override onto the range of an omitted row`,
+`SYS-065 swapping two override ranges by id in one PATCH is rejected`;
+`ComponentConfigurationUniqueKeyTest` — `SYS-065 override key is deferrable and checked at commit`,
+`SYS-065 a real duplicate override key is refused at commit`.
 
 ---
 
@@ -2838,6 +2850,13 @@ three behave identically.
    non-editable override gives (422) on all three write paths: a single-override PATCH, a component PATCH
    with the override's id, and a component PATCH without it. The stored tools are unchanged.
 9. The same tools re-sent in another order on a non-editable override are not a change → 2xx.
+10. BASE `baseConfiguration.requiredTools` follows `build.requiredTools` in field-config: changed tools on a
+    non-editable field → 422; on an adminOnly field without admin rights → 403; the stored tools stay. The same
+    tools in another order → 2xx. On a hidden field the incoming list is ignored and the stored tools stay.
+    On create, a non-empty list on a non-editable field → 422; an empty or absent list → 201; on a hidden field
+    the list is ignored → 201. Only `requiredTools` is gated this way; the other BASE lists are not.
+11. Moving a required-tools override onto a range another row of the same PATCH frees → 200, three rows, version +1.
+12. The same tools re-sent in another order on an override write no audit row (the snapshot compares the tools as a sorted list).
 
 **Test methods:** `Sys067JunctionSyncPreservesExistingTest` (H2) —
 `SYS-067 adding a label preserves the existing labels`,
@@ -2853,7 +2872,16 @@ three behave identically.
 `SYS-067 changed required tools on a non-editable override are rejected on a single-override PATCH`,
 `SYS-067 changed required tools on a non-editable override are rejected on a component PATCH with the id`,
 `SYS-067 changed required tools on a non-editable override are rejected on a component PATCH without the id`,
-`SYS-067 an unchanged required-tools list echoed in another order is accepted on a non-editable override`.
+`SYS-067 an unchanged required-tools list echoed in another order is accepted on a non-editable override`,
+`SYS-067 changed base required tools on a non-editable field are rejected`,
+`SYS-067 changed base required tools on an adminOnly field are forbidden for a non-admin`,
+`SYS-067 base required tools echoed in another order are accepted on a non-editable field`,
+`SYS-067 base required tools on a hidden field are ignored`,
+`SYS-067 create with base required tools on a non-editable field is rejected`,
+`SYS-067 create with empty base required tools on a non-editable field is accepted`,
+`SYS-067 create with base required tools on a hidden field is ignored`;
+`ComponentFieldOverridesPatchTest` — `SYS-067 one PATCH moves a required-tools override onto a range freed by another row in the same request`;
+`FieldOverrideAuditTest` — `SYS-050 required tools echoed in another order write no audit row`.
 
 ### SYS-085: TC validation — repeated-run persistence
 
