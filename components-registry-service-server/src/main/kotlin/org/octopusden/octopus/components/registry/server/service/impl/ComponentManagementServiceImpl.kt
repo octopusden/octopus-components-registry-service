@@ -915,7 +915,7 @@ class ComponentManagementServiceImpl(
         request.docs?.let { reqs ->
             // Reconcile in place, like teamcityProjects above: a clear() + re-insert would insert rows
             // that equal the unchanged ones before the orphan deletes run, hitting the unique key.
-            val desired = reqs.map { it.docComponentKey to it.majorVersion }
+            val desired = reqs.map { it.docComponentKey to it.majorVersion }.distinct()
             val desiredSet = desired.toSet()
             entity.docLinks.removeAll { (it.docComponentKey to it.majorVersion) !in desiredSet }
             desired.forEachIndexed { index, (docKey, majorVersion) ->
