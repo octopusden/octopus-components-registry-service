@@ -737,6 +737,69 @@ class ComponentTemplateControllerV4Test {
             .andExpect(jsonPath("$.configurations[0].vcsEntries[0].vcsPath").value(vcsPath))
     }
 
+    @Suppress("UNCHECKED_CAST")
+    private fun withSourcePath(sourcePath: String) =
+        standaloneTemplate().apply {
+            (at("fields.baseConfiguration")["vcsEntries"] as List<MutableMap<String, Any>>).single()["sourcePath"] = sourcePath
+        }
+
+    @Test
+    @DisplayName("SYS-122: a component created from a template with a sourcePath has it on the VCS entry")
+    fun `SYS-122 template sets the source path`() {
+        configure(withSourcePath("plugins/{{ PLUGIN_CODE | lower }}"))
+        val code = pluginCode()
+
+        components(body(pluginCode = code), dryRun = false)
+            .andExpect(status().isCreated)
+            .andExpect(jsonPath("$.configurations[0].vcsEntries[0].sourcePath").value("plugins/${code.lowercase()}"))
+    }
+
+    @Test
+    @DisplayName("SYS-122: a sourcePath breaking the Source Path rules is a problem on that field naming its parameters")
+    fun `SYS-122 invalid source path is a problem on the field`() {
+        configure(withSourcePath("{{ PLUGIN_NAME }}"))
+        val before = counts()
+
+        listOf(true to status().isOk, false to status().isUnprocessableEntity).forEach { (dryRun, expected) ->
+            components(body(), dryRun = dryRun)
+                .andExpect(expected)
+                .andExpect(jsonPath("$.valid").value(false))
+                .andExpect(jsonPath("$.problems[0].fields", contains("baseConfiguration.vcsEntries[0].sourcePath")))
+                .andExpect(jsonPath("$.problems[0].parameters", contains("PLUGIN_NAME")))
+                .andExpect(jsonPath("$.problems[0].message", startsWith("vcsEntries[0].sourcePath:")))
+        }
+
+        assertEquals(before, counts())
+    }
+
+    @Test
+    @DisplayName("SYS-122: a repeated repository and Source Path is a problem on the entry's sourcePath and vcsPath")
+    @Suppress("UNCHECKED_CAST")
+    fun `SYS-122 repeated source path names both fields`() {
+        configure(
+            withSourcePath("services/api").apply {
+                val first = (at("fields.baseConfiguration")["vcsEntries"] as List<MutableMap<String, Any>>).single()
+                val repeat =
+                    linkedMapOf(
+                        "vcsPath" to first["vcsPath"],
+                        "tag" to "ui-1",
+                        "checkoutDirectory" to "ui",
+                        "sourcePath" to "services/api",
+                    )
+                at("fields.baseConfiguration")["vcsEntries"] = listOf(first, repeat)
+            },
+        )
+
+        components(body(), dryRun = false)
+            .andExpect(status().isUnprocessableEntity)
+            .andExpect(
+                jsonPath(
+                    "$.problems[0].fields",
+                    contains("baseConfiguration.vcsEntries[1].sourcePath", "baseConfiguration.vcsEntries[1].vcsPath"),
+                ),
+            ).andExpect(jsonPath("$.problems[0].message", startsWith("vcsEntries[1].sourcePath:")))
+    }
+
     @Test
     @DisplayName("overrides: a path the template does not list answers 400 naming it")
     fun notOverridable() {

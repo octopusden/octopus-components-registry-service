@@ -36,7 +36,8 @@ object TemplateFields {
      * Free text of any VCS entry, its index written without leading zeros. Only the first entry's `vcsPath`,
      * `branch` and `tag` are rule paths ([CreateRequestPaths.PATHS]); the rest are for templates only.
      */
-    private val VCS_ENTRY_FIELD = Regex("""baseConfiguration\.vcsEntries\[(0|[1-9]\d*)]\.(vcsPath|branch|tag|checkoutDirectory)""")
+    private val VCS_ENTRY_FIELD =
+        Regex("""baseConfiguration\.vcsEntries\[(0|[1-9]\d*)]\.(vcsPath|branch|tag|checkoutDirectory|sourcePath)""")
 
     val KINDS: Map<String, TemplateFieldKind> =
         (CreateRequestPaths.PATHS + BUILD_WORKING_DIRECTORY).associateWith { TemplateFieldKind.FREE_TEXT } +

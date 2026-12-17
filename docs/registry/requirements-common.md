@@ -102,7 +102,7 @@
 | SYS-107 | Component templates: a template may set the first Maven artifact's `extension` and `classifier` next to its `groupPattern`/`artifactPattern`; both render (with `{{ }}` parameters) into the create request, and a template that sets neither sends neither. A template setting either without both `groupPattern` and `artifactPattern` is failed on load with a problem naming the qualifier. Profile `rules` may name `baseConfiguration.mavenArtifacts[0].extension` and `.classifier` | High | unit-test | ✅ Tested |
 | SYS-108 | v4 `artifactIds` REPLACE may re-send the component's current ownership ranges even without a configuration row (DSL-migrated ownership-only blocks); request ranges match the base, current ownership ranges and configuration ranges ignoring whitespace, store the stored form, and prefer the ownership spelling; a range that is none of these is rejected with 400 naming it                                                                                                          | High | unit + integration-test | ✅ Tested |
 | SYS-109 | Cross-component ownership uniqueness compares a base (`ALL_VERSIONS`) mapping only where it is in force: the component's supported versions minus its own per-range override ranges (range subtraction with exact bracket inclusivity, composite ranges and whitespace after a comma, in the registry's numeric version order); an unparseable range keeps the unsubtracted ranges                                                                                                                       | High | unit + integration-test | ✅ Tested |
-| SYS-110 | Component templates: a template may set any number of VCS entries (`baseConfiguration.vcsEntries[i]`: `vcsPath`, `branch`, `tag`, `checkoutDirectory`) and `baseConfiguration.buildWorkingDirectory`, rendered into the create request in index order; only the first entry takes the `component-defaults` branch and tag. With more than one entry, a gap in the indexes is failed on load with one problem naming the first missing entry, and a template missing any entry's `vcsPath`, or a `checkoutDirectory` after the first, is failed on load with a problem naming it; so is a first-entry `checkoutDirectory` without a build working directory. An entry after the first that renders empty keeps its place, and the dry run reports its empty `vcsPath`. A checkout layout failure of the create names the template field, and a field that rendered empty names its parameters. Profile `rules` still name only the first entry's `vcsPath`, `branch` and `tag` | High | unit-test | ✅ Tested |
+| SYS-110 | Component templates: a template may set any number of VCS entries (`baseConfiguration.vcsEntries[i]`: `vcsPath`, `branch`, `tag`, `checkoutDirectory`, and `sourcePath` as SYS-122 says) and `baseConfiguration.buildWorkingDirectory`, rendered into the create request in index order; only the first entry takes the `component-defaults` branch and tag. With more than one entry, a gap in the indexes is failed on load with one problem naming the first missing entry, and a template missing any entry's `vcsPath`, or a `checkoutDirectory` after the first, is failed on load with a problem naming it; so is a first-entry `checkoutDirectory` without a build working directory. An entry after the first that renders empty keeps its place, and the dry run reports its empty `vcsPath`. A checkout layout failure of the create names the template field, and a field that rendered empty names its parameters. Profile `rules` still name only the first entry's `vcsPath`, `branch` and `tag` | High | unit-test | ✅ Tested |
 | SYS-111 | An ownership-uniqueness 409 explains the conflict in plain words: what each component claims (all artifacts of the group, all not claimed by others, or the `group:artifactId` list), the versions (`all versions` instead of `(,0),[0,)`), and a fix hint that resolves that pairing (ALL vs ALL: narrow both or move one to another group). The `uniqueness violation: groupId/artifactId ownership` prefix and `UNIQUENESS_VIOLATION` code are unchanged                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | High | unit-test | ✅ Tested |
 | SYS-112 | A create records the component's origin: the component template's id and version for a create from a template, the profile's id (no version) for a create naming a non-blank `profile`, nothing otherwise and on a dry run; the origin stays as recorded when the profile or template later changes or is removed                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | High | unit + integration-test | ✅ Tested |
 | SYS-113 | The v4 component detail returns `origin`: `{type: PROFILE, id, version: null}`, `{type: COMPONENT_TEMPLATE, id, version}`, or `null` when there is none; v1, v2 and v3 responses do not change                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | High | integration-test | ✅ Tested |
@@ -113,6 +113,7 @@
 | SYS-119 | Component flag `autoMerge` (default false), v4 only: create/update, summary/detail, `?autoMerge=` filter, field-config visibility/editability; no v1-v3 or DSL; audited | Medium | unit + integration-test | ✅ Tested |
 | SYS-121 | Component flag `autoReleaseNoImpact` (default false), v4 only: the owner's consent for automatic release of a version with no-impact dependency fixes only (not SYS-104's `autoRelease`); create/update, summary/detail, `?autoReleaseNoImpact=` filter, hidden by default in the shipped field-config; no v1-v3 or DSL; audited | Medium | unit + integration-test | ✅ Tested |
 | SYS-118 | The as-code view shows every stored parameter of a component, FULL and RESOLVED, on BASE and in range overrides; a column or child collection that is neither rendered nor listed with a reason fails the build | High | unit | ✅ Tested |
+| SYS-122 | Component templates: a template may set `baseConfiguration.vcsEntries[i].sourcePath` of any entry as free text with `{{ }}` parameters and filters, like `vcsPath`; it is rendered into the entry's Source Path, may be listed in `overridable`, and is never required. A rendered value breaking the ADR-022 Source Path rules is a dry-run problem on that field naming its parameters; a repeated repository and Source Path is a problem on the entry's `sourcePath` and `vcsPath` | High | unit + integration-test | ✅ Tested |
 
 ---
 
@@ -3983,7 +3984,7 @@ its own directory. A template could set only the first entry, so such a componen
 created from a template.
 
 **Description:**
-- A template may set `vcsPath`, `branch`, `tag` and `checkoutDirectory` of
+- A template may set `vcsPath`, `branch`, `tag`, `checkoutDirectory` and `sourcePath` (SYS-122) of
   any `fields.baseConfiguration.vcsEntries[i]`, `i` written without leading zeros, and
   `fields.baseConfiguration.buildWorkingDirectory`. They are rendered like the other fields, so they
   may use `{{ }}` parameters. The create request gets every entry up to the last index set, in index
@@ -4002,9 +4003,8 @@ created from a template.
   the build working directory: a template that sets the first without filling the second is failed
   on load with a problem naming `baseConfiguration.buildWorkingDirectory`.
 - A checkout layout failure of the create (`vcsEntries[<i>].checkoutDirectory: …`,
-  `buildWorkingDirectory: …`) is attributed to the template field it names; a template sets no
-  `sourcePath`, so a `vcsEntries[<i>].sourcePath: …` failure (an entry repeating an earlier entry's
-  repository) is attributed to that entry's `vcsPath`. A problem on a field
+  `vcsEntries[<i>].sourcePath: …`, `buildWorkingDirectory: …`) is attributed to the template field it
+  names (SYS-122 for `sourcePath`). A problem on a field
   that rendered empty names the parameters the field is built from.
 - These paths are template fields only: profile `rules` still name only the first entry's `vcsPath`,
   `branch` and `tag`.
@@ -4029,8 +4029,7 @@ created from a template.
    naming it; with one, the template loads live.
 10. Every VCS entry field and the build working directory are template free text and not rule paths
     (beyond the first entry's `vcsPath`, `branch`, `tag`), and an override of one takes one value.
-11. A checkout layout failure of the create is attributed to the template path it names; a
-    `sourcePath` failure to that entry's `vcsPath`.
+11. A checkout layout failure of the create is attributed to the template path it names.
 12. A VCS entry whose `vcsPath` rendered empty is a dry-run problem naming the field and the
     parameters it is built from; a create failure on a field that rendered empty names them too.
 
@@ -4049,7 +4048,7 @@ created from a template.
 `` `SYS-110 every checkout directory with a build working directory is live` `` (9),
 `` `SYS-110 template-only vcs paths` `` (10);
 `ParameterCheckerTest` — `` `SYS-110 vcs override takes one value` `` (10);
-`CreateFailureFieldsTest` — `` `SYS-110 vcs layout failures are attributed` `` (11);
+`CreateFailureFieldsTest` — `` `SYS-110 vcs layout failures are attributed` `` (11), for the `checkoutDirectory` and `buildWorkingDirectory` failures;
 `TemplateProblemsTest` — `` `SYS-110 empty vcs path is a problem` `` (12),
 `` `SYS-110 failure on an empty field names its parameters` `` (12);
 `TemplateDryRunTest` — `` `SYS-110 dry run reports an empty vcs path` `` (12).
@@ -4490,3 +4489,64 @@ may allow automation to release a version whose only changes are no-impact depen
 `` `SYS-118 every scalar override is rendered` `` (5),
 `` `SYS-118 every child collection is covered` `` (5),
 `` `SYS-118 exclusions name existing columns` `` (5).
+
+### SYS-122: Component templates — VCS entry Source Path
+
+**Priority:** High
+**Test layer:** unit + integration-test
+**Status:** ✅ Tested
+
+**Motivation:**
+A VCS entry has a Source Path (ADR-022): the directory inside the repository that belongs to the
+component. A template for a component that checks out a shared repository needs to set it, so that
+the created component is complete without a manual edit afterwards.
+
+**Description:**
+- A template may set `fields.baseConfiguration.vcsEntries[i].sourcePath` of any entry, `i` written
+  without leading zeros, as free text. It is rendered like `vcsPath`, so it may use `{{ }}` parameters
+  and filters, and it is not a profile rule path.
+- The renderer passes it into the entry's `sourcePath`; a value that rendered empty leaves the Source
+  Path unset (the whole repository). The create trims it.
+- It is loaded as the other VCS entry fields are: the indexes set run from 0 without a gap, a large
+  index costs nothing, and an index too large for a number is failed as for any template list. It is
+  never required, and an entry that sets only `sourcePath` is an entry set, so with more than one
+  entry, or a build system that needs VCS, it needs its `vcsPath` (and, after the first, its
+  `checkoutDirectory`) as any entry does. Any other key of a VCS entry is still failed on load.
+- It may be listed in `overridable`; an override takes one value.
+- The rendered value is checked by the create's checkout layout rules (ADR-022): at most 255
+  characters, relative, `/`-separated, segments matching `^[A-Za-z0-9._-]+$`, none `.` or `..`. The
+  dry run reports a failure as a problem on that entry's `sourcePath`, naming the parameters it is
+  built from. A fixed value that breaks the rules is found by the dry run, not on load.
+- An entry repeating an earlier entry's repository and Source Path is a problem on that entry's
+  `sourcePath` and `vcsPath`; when the template does not set `sourcePath`, on its `vcsPath` alone.
+  A `sourcePath` that rendered empty is not named: the problem then names the `vcsPath` and its
+  parameters only.
+
+**Acceptance criteria:**
+1. A template with `vcsEntries[N].sourcePath` on every entry loads live, and the create request
+   carries each value on the matching entry; a filter and text around a parameter work.
+2. A component created from it has the Source Path on the matching VCS entry.
+3. A value breaking the Source Path rules is a dry-run problem on `…vcsEntries[N].sourcePath` naming
+   its parameters, and nothing is created.
+4. `sourcePath` in `overridable` works, and its override replaces the template value.
+5. An unknown key of a VCS entry is failed on load; so is an index with a leading zero.
+6. A template that sets no `sourcePath` loads live, and the entries it renders carry none.
+7. A repeated repository and Source Path is a problem on `sourcePath` and `vcsPath` when the template
+   sets `sourcePath`, and on `vcsPath` alone when it does not.
+8. A `sourcePath` index too large for a number is failed as for any template list; with more than one
+   entry, an entry that sets only a `sourcePath` is failed for its missing `vcsPath` and
+   `checkoutDirectory`.
+9. A `sourcePath` that renders empty leaves the entry's Source Path unset.
+
+**Test method:** `TemplateVcsEntriesTest` — `` `SYS-122 template-only source path` `` (1),
+`` `SYS-122 source path index too large` `` (8), `` `SYS-122 source path alone is an entry` `` (8),
+`` `SYS-122 every vcs entry with a source path is live` `` (1, 6), `` `SYS-122 source path is overridable` `` (4),
+`` `SYS-122 other vcs entry keys are failed on load` `` (5);
+`TemplateRendererTest` — `` `SYS-122 source path reaches the request` `` (1, 4),
+`` `SYS-122 empty source path is unset` `` (9),
+`` `SYS-122 template without source path sends none` `` (6);
+`CreateFailureFieldsTest` — `` `SYS-122 source path failures are attributed` `` (3, 7);
+`TemplateProblemsTest` — `` `SYS-122 source path failure names its parameters` `` (3, 7);
+`ComponentTemplateControllerV4Test` — `` `SYS-122 template sets the source path` `` (2),
+`` `SYS-122 invalid source path is a problem on the field` `` (3),
+`` `SYS-122 repeated source path names both fields` `` (7).

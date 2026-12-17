@@ -21,8 +21,14 @@ object CreateFailureFields {
     /** The checkout layout errors name the base configuration field without its `baseConfiguration.` prefix. */
     private val VCS_LAYOUT = Regex("""^(vcsEntries\[\d+]\.\w+|buildWorkingDirectory): """)
 
-    /** A template sets no source path, so a source path failure is an entry with the same repository as an earlier one. */
     private val SOURCE_PATH = Regex("""\.sourcePath$""")
+
+    /**
+     * An entry repeating an earlier entry's repository and source path: its message goes on with the earlier entry's label,
+     * where a length or format message starts with the length or the quoted value, so a value cannot pass for it.
+     * The creator fixes it through the entry's `vcsPath` as well.
+     */
+    private val REPEATED_REPOSITORY = Regex("""^vcsEntries\[\d+]\.sourcePath: VCS root \d+ """)
 
     /** Field-config sections, as editability messages name them, to the create-request path they sit under. */
     private val SECTIONS =
@@ -58,8 +64,10 @@ object CreateFailureFields {
         UNIQUENESS.firstOrNull { message.startsWith(it.first) }?.let { return it.second }
         EDITABILITY.find(message)?.let { match -> return editable(match.groupValues[1]) }
         VCS_LAYOUT.find(message)?.let { match ->
-            val path = "baseConfiguration.${match.groupValues[1]}".replace(SOURCE_PATH, ".vcsPath")
-            return listOf(path).filter { TemplateFields.kind(it) != null }
+            val field = match.groupValues[1]
+            val repeated = REPEATED_REPOSITORY.containsMatchIn(message)
+            val paths = listOfNotNull(field, field.replace(SOURCE_PATH, ".vcsPath").takeIf { repeated })
+            return paths.map { "baseConfiguration.$it" }.filter { TemplateFields.kind(it) != null }
         }
         val field = LEADING_FIELD.find(message)?.groupValues?.get(1) ?: return emptyList()
         return ALIASES[field] ?: listOfNotNull(field.takeIf { it in TemplateFields.KINDS })
