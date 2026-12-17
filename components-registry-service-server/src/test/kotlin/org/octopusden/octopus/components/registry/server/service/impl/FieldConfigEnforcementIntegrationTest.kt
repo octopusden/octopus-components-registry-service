@@ -691,6 +691,49 @@ class FieldConfigEnforcementIntegrationTest {
         }
     }
 
+    @Test
+    @DisplayName("SYS-065: a hidden override re-sent without id keeps its row and id; the incoming value is ignored")
+    fun `SYS-065 hidden override re-sent without id keeps its row`() {
+        val created = createOwnedByBob(technical = false)
+        val id = created["id"].asText()
+        val overrideId =
+            objectMapper
+                .readTree(
+                    mvc
+                        .perform(
+                            post("/rest/api/4/components/$id/field-overrides")
+                                .with(adminJwt())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("""{"overriddenAttribute":"jira.technical","versionRange":"[1.0,2.0)","value":true}"""),
+                        ).andExpect(status().isCreated)
+                        .andReturn()
+                        .response.contentAsString,
+                )["id"]
+                .asText()
+
+        withFieldConfig(mapOf("jira" to mapOf("technical" to mapOf("visibility" to "hidden")))) {
+            val version = getComponent(id)["version"].asLong()
+            patchRaw(
+                adminJwt(),
+                id,
+                """{"version":$version,"fieldOverrides":[{"overriddenAttribute":"jira.technical",""" +
+                    """"versionRange":"[1.0,2.0)","value":false}]}""",
+            ).andExpect(status().is2xxSuccessful)
+
+            val overrides =
+                objectMapper.readTree(
+                    mvc
+                        .perform(get("/rest/api/4/components/$id/field-overrides").with(adminJwt()))
+                        .andExpect(status().isOk)
+                        .andReturn()
+                        .response.contentAsString,
+                )
+            assertEquals(1, overrides.size(), "the hidden row must not be deleted or duplicated")
+            assertEquals(overrideId, overrides[0]["id"].asText())
+            assertEquals(true, overrides[0]["value"].asBoolean(), "a hidden field's incoming value is ignored")
+        }
+    }
+
     // Finding 4 — create people-list gating.
 
     @Test
@@ -919,6 +962,107 @@ class FieldConfigEnforcementIntegrationTest {
             // "no-such-parent" would otherwise 404 on lookup if the set were not stripped.
             patchRaw(adminJwt(), id, """{"version":$version,"clearParent":true,"parentComponentName":"no-such-parent"}""")
                 .andExpect(status().is2xxSuccessful)
+        }
+    }
+
+    // ---- build.requiredTools: the tool list is the override's value, so a change is gated like any other ----
+
+    private fun addRequiredToolsOverride(
+        id: String,
+        tools: List<String>,
+    ): String {
+        val response =
+            mvc
+                .perform(
+                    post("/rest/api/4/components/$id/field-overrides")
+                        .with(adminJwt())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                            """{"overriddenAttribute":"build.requiredTools","versionRange":"[1.0,2.0)",""" +
+                                """"markerChildren":{"requiredTools":${objectMapper.writeValueAsString(tools)}}}""",
+                        ),
+                ).andExpect(status().isCreated)
+                .andReturn()
+                .response.contentAsString
+        return objectMapper.readTree(response)["id"].asText()
+    }
+
+    private fun storedRequiredTools(id: String): List<String> =
+        getComponent(id)["configurations"]
+            .first { it["overriddenAttribute"].asText() == "build.requiredTools" }["requiredTools"]
+            .map { it.asText() }
+
+    @Test
+    @DisplayName("SYS-067: changed required tools on a non-editable override are rejected (422) on a single-override PATCH")
+    fun `SYS-067 changed required tools on a non-editable override are rejected on a single-override PATCH`() {
+        val id = createOwnedByBob()["id"].asText()
+        val overrideId = addRequiredToolsOverride(id, listOf("maven"))
+
+        withFieldConfig(mapOf("build" to mapOf("requiredTools" to mapOf("editable" to "none")))) {
+            mvc
+                .perform(
+                    patch("/rest/api/4/components/$id/field-overrides/$overrideId")
+                        .with(adminJwt())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""{"markerChildren":{"requiredTools":["gradle"]}}"""),
+                ).andExpect(status().isUnprocessableEntity)
+            assertEquals(listOf("maven"), storedRequiredTools(id))
+        }
+    }
+
+    @Test
+    @DisplayName("SYS-067: changed required tools on a non-editable override are rejected (422) on a component PATCH with the id")
+    fun `SYS-067 changed required tools on a non-editable override are rejected on a component PATCH with the id`() {
+        val id = createOwnedByBob()["id"].asText()
+        val overrideId = addRequiredToolsOverride(id, listOf("maven"))
+
+        withFieldConfig(mapOf("build" to mapOf("requiredTools" to mapOf("editable" to "none")))) {
+            val version = getComponent(id)["version"].asLong()
+            patchRaw(
+                adminJwt(),
+                id,
+                """{"version":$version,"fieldOverrides":[{"id":"$overrideId","overriddenAttribute":"build.requiredTools",""" +
+                    """"versionRange":"[1.0,2.0)","markerChildren":{"requiredTools":["gradle"]}}]}""",
+            ).andExpect(status().isUnprocessableEntity)
+            assertEquals(listOf("maven"), storedRequiredTools(id))
+        }
+    }
+
+    @Test
+    @DisplayName("SYS-067: changed required tools on a non-editable override are rejected (422) on a component PATCH without the id")
+    fun `SYS-067 changed required tools on a non-editable override are rejected on a component PATCH without the id`() {
+        val id = createOwnedByBob()["id"].asText()
+        addRequiredToolsOverride(id, listOf("maven"))
+
+        withFieldConfig(mapOf("build" to mapOf("requiredTools" to mapOf("editable" to "none")))) {
+            val version = getComponent(id)["version"].asLong()
+            patchRaw(
+                adminJwt(),
+                id,
+                """{"version":$version,"fieldOverrides":[{"overriddenAttribute":"build.requiredTools",""" +
+                    """"versionRange":"[1.0,2.0)","markerChildren":{"requiredTools":["gradle"]}}]}""",
+            ).andExpect(status().isUnprocessableEntity)
+            assertEquals(listOf("maven"), storedRequiredTools(id))
+        }
+    }
+
+    @Test
+    @DisplayName("SYS-067: an unchanged required-tools list echoed in another order on a non-editable override is accepted")
+    fun `SYS-067 an unchanged required-tools list echoed in another order is accepted on a non-editable override`() {
+        val id = createOwnedByBob()["id"].asText()
+        val overrideId = addRequiredToolsOverride(id, listOf("maven", "ant"))
+        val stored = storedRequiredTools(id)
+
+        withFieldConfig(mapOf("build" to mapOf("requiredTools" to mapOf("editable" to "none")))) {
+            val version = getComponent(id)["version"].asLong()
+            val reversed = objectMapper.writeValueAsString(stored.reversed())
+            patchRaw(
+                adminJwt(),
+                id,
+                """{"version":$version,"fieldOverrides":[{"id":"$overrideId","overriddenAttribute":"build.requiredTools",""" +
+                    """"versionRange":"[1.0,2.0)","markerChildren":{"requiredTools":$reversed}}]}""",
+            ).andExpect(status().is2xxSuccessful)
+            assertEquals(stored.toSet(), storedRequiredTools(id).toSet())
         }
     }
 }
