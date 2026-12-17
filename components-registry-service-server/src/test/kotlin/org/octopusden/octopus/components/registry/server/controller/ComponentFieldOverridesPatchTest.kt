@@ -300,6 +300,37 @@ class ComponentFieldOverridesPatchTest : PostgresV4TestBase() {
 
     // ── helpers ────────────────────────────────────────────────────────────
 
+    @Test
+    @DisplayName("SYS-065: an entry without id that matches an override's attribute and range updates it in place")
+    fun `SYS-065 entry without id updates the override with the same attribute and range`() {
+        val id = newComponent()
+        val overrideId = seedOverride(id, "build.javaVersion", "[1.0,2.0)", "11")
+        patchComponent(
+            id,
+            """"fieldOverrides":[{"overriddenAttribute":"build.javaVersion","versionRange":"[1.0,2.0)","value":"17"}]""",
+        )
+        val overrides = listFieldOverrides(id)
+        assertEquals(1, overrides.size)
+        assertEquals(overrideId, overrides[0]["id"].asText(), "the existing row is updated, not replaced")
+        assertEquals("17", overrides[0]["value"].asText(), "the new value must be persisted")
+    }
+
+    @Test
+    @DisplayName("SYS-065: an entry without id whose range has extra whitespace matches the stored range and updates it")
+    fun `SYS-065 entry without id with a spaced range updates the override`() {
+        val id = newComponent()
+        val overrideId = seedOverride(id, "build.javaVersion", "[1.0,2.0)", "11")
+        patchComponent(
+            id,
+            """"fieldOverrides":[{"overriddenAttribute":"build.javaVersion","versionRange":"[1.0, 2.0)","value":"17"}]""",
+        )
+        val overrides = listFieldOverrides(id)
+        assertEquals(1, overrides.size)
+        assertEquals(overrideId, overrides[0]["id"].asText(), "the range is normalised, so the existing row is updated")
+        assertEquals("[1.0,2.0)", overrides[0]["versionRange"].asText())
+        assertEquals("17", overrides[0]["value"].asText())
+    }
+
     /** Seed a composite (multi-segment) `vcs.settings` MARKER row directly via the repository — the
      *  public POST rejects composites, so a legacy DSL-imported composite can only be created here. */
     private fun seedCompositeMarker(

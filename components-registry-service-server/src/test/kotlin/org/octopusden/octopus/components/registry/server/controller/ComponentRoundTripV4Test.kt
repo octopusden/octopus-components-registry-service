@@ -163,6 +163,8 @@ class ComponentRoundTripV4Test : PostgresV4TestBase() {
           "releaseManager": ["rm-one-$sfx", "rm-two-$sfx"],
           "securityChampion": ["sc-one-$sfx", "sc-two-$sfx"],
           "copyright": "Example Copyright $sfx",
+          "parentComponentName": "rt-parent-$sfx",
+          "jiraHotfixVersionFormat": "rt-hf-$sfx",
           "releasesInDefaultBranch": true,
           "labels": ["rt-label-a-$sfx", "rt-label-b-$sfx"],
           "jiraDisplayName": "RT display $sfx",
@@ -209,7 +211,7 @@ class ComponentRoundTripV4Test : PostgresV4TestBase() {
             },
             "vcsEntries": [
               {"vcsPath": "ssh://git@example.org/rt/$sfx-main.git", "branch": "main", "tag": "rt-main-$sfx",
-               "repositoryType": "GIT", "sourcePath": "src"},
+               "hotfixBranch": "rt-hotfix-$sfx", "repositoryType": "GIT", "sourcePath": "src"},
               {"vcsPath": "ssh://git@example.org/rt/$sfx-aux.git", "branch": "develop", "tag": "rt-aux-$sfx",
                "repositoryType": "GIT", "checkoutDirectory": "aux"}
             ],
@@ -233,9 +235,11 @@ class ComponentRoundTripV4Test : PostgresV4TestBase() {
               {"path": "releases/rt/$sfx/a.tar.gz"},
               {"path": "releases/rt/$sfx/b.tar.gz"}
             ],
+            "buildWorkingDirectory": "sub/build",
             "requiredTools": ["ant", "cmake"],
             "buildToolBeans": [
-              {"beanType": "oracleDatabase", "toolType": "ORA", "settingsProperty": "oracle.prop", "versionPattern": "[11,)"},
+              {"beanType": "oracleDatabase", "toolType": "ORA", "settingsProperty": "oracle.prop", "versionPattern": "[11,)",
+               "edition": "EE"},
               {"beanType": "odbc", "versionPattern": "[1,)"}
             ]
           }
@@ -285,7 +289,10 @@ class ComponentRoundTripV4Test : PostgresV4TestBase() {
         )
 
     /** Creates a bare component; doc links must reference components that exist. */
-    private fun createDocComponent(docName: String) {
+    private fun createDocComponent(
+        docName: String,
+        canBeParent: Boolean = false,
+    ) {
         val result =
             mvc
                 .perform(
@@ -293,7 +300,7 @@ class ComponentRoundTripV4Test : PostgresV4TestBase() {
                         .with(adminJwt())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(
-                            """{"name":"$docName","componentOwner":"owner1",""" +
+                            """{"name":"$docName","componentOwner":"owner1","canBeParent":$canBeParent,""" +
                                 """"group":{"groupKey":"org.example.test","isFake":false},""" +
                                 """"baseConfiguration":{"build":{"buildSystem":"MAVEN"}}}""",
                         ),
@@ -305,6 +312,7 @@ class ComponentRoundTripV4Test : PostgresV4TestBase() {
     private fun seed(): JsonNode {
         createDocComponent("rt-doc-a-$sfx")
         createDocComponent("rt-doc-b-$sfx")
+        createDocComponent("rt-parent-$sfx", canBeParent = true)
         val created =
             mvc
                 .perform(
@@ -334,6 +342,23 @@ class ComponentRoundTripV4Test : PostgresV4TestBase() {
                         ),
                 ).andReturn()
         assertTrue(seeded.response.status in 200..299, "seed overrides failed: ${seeded.response.contentAsString}")
+        // An artifactIds row with a version range must match an existing configuration range, so it is
+        // added after the overrides exist. A present artifactIds array replaces the whole list: send all rows.
+        val withRange =
+            mvc
+                .perform(
+                    patch("/rest/api/4/components/$id")
+                        .with(adminJwt())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                            """{"version":${getComponent(id)["version"].asLong()},"artifactIds":[""" +
+                                """{"groupPattern":"org.example.rt.$sfx","mode":"EXPLICIT","artifactTokens":["rt-art-a-$sfx"]},""" +
+                                """{"groupPattern":"org.example.rt2.$sfx","mode":"EXPLICIT","artifactTokens":["rt-art-b-$sfx"]},""" +
+                                """{"versionRange":"[1.0,2.0)","groupPattern":"org.example.rt.$sfx","mode":"EXPLICIT",""" +
+                                """"artifactTokens":["rt-art-c-$sfx","rt-art-d-$sfx"]}]}""",
+                        ),
+                ).andReturn()
+        assertTrue(withRange.response.status in 200..299, "seed artifactIds range failed: ${withRange.response.contentAsString}")
         val detail = getComponent(id)
         assertCollectionsPopulated(detail)
         return detail
@@ -349,6 +374,18 @@ class ComponentRoundTripV4Test : PostgresV4TestBase() {
         assertTrue(base["build"]["buildSystem"].isTextual, "BASE build.buildSystem must be set")
         assertTrue(base["escrow"]["generation"].isTextual, "BASE escrow.generation must be set")
         assertTrue(base["jira"]["projectKey"].isTextual, "BASE jira.projectKey must be set")
+        assertEquals("rt-hotfix-$sfx", base["vcsEntries"].firstOrNull { it["hotfixBranch"].isTextual }?.get("hotfixBranch")?.asText())
+        assertEquals("EE", base["buildToolBeans"].firstOrNull { it["edition"].isTextual }?.get("edition")?.asText())
+        assertEquals("sub/build", base["buildWorkingDirectory"].asText(), "BASE buildWorkingDirectory must be set")
+        assertEquals("rt-hf-$sfx", detail["jiraHotfixVersionFormat"].asText(), "jiraHotfixVersionFormat must be set")
+        assertEquals("rt-parent-$sfx", detail["parentComponentName"].asText(), "parentComponentName must be set")
+        val ranged = detail["artifactIds"].first { it["versionRange"].asText() == "[1.0,2.0)" }
+        assertEquals("[1.0,2.0)", ranged["versionRange"].asText())
+        assertEquals(
+            listOf("rt-art-c-$sfx", "rt-art-d-$sfx"),
+            ranged["artifactTokens"].map { it.asText() },
+            "both tokens of the ranged artifactIds mapping must be present",
+        )
 
         val overrides = detail["configurations"].filter { it["rowType"].asText() != "BASE" }
         assertTrue(overrides.any { it["rowType"].asText() == "SCALAR_OVERRIDE" }, "at least one scalar override is required")
@@ -600,13 +637,18 @@ class ComponentRoundTripV4Test : PostgresV4TestBase() {
     }
 
     @Test
-    @DisplayName("d-all: PATCH fieldOverrides back without ids (delete + re-add) -> 200 and the second GET equals the first")
-    fun `patch field overrides without ids round-trips`() {
+    @DisplayName("SYS-065: PATCH fieldOverrides back without ids -> 200, the second GET equals the first, and the override ids are kept")
+    fun `SYS-065 field overrides re-sent without ids keep their ids`() {
         val id = seed()["id"].asText()
         val first = getComponent(id)
         patchComponent(id, overridesOnlyPatch(first, keepId = { false }))
-        assertRoundTrip(first, getComponent(id))
+        val second = getComponent(id)
+        assertRoundTrip(first, second)
+        assertEquals(overrideIds(first), overrideIds(second), "rows are updated in place, not deleted and re-created")
     }
+
+    private fun overrideIds(detail: JsonNode): List<String> =
+        detail["configurations"].filter { it["rowType"].asText() != "BASE" }.map { it["id"].asText() }.sorted()
 
     @ParameterizedTest(name = "e: PATCH all overrides except {0}, which is omitted -> 200 and the GET equals the first minus that row")
     @ValueSource(strings = ["build.javaVersion", "vcs.settings", "build.requiredTools"])
@@ -618,8 +660,8 @@ class ComponentRoundTripV4Test : PostgresV4TestBase() {
     }
 
     @Test
-    @DisplayName("f: DELETE the build.requiredTools override -> 2xx and the GET equals the first minus that row")
-    fun `deleting the required tools override removes exactly that row`() {
+    @DisplayName("SYS-067: DELETE the build.requiredTools override -> 2xx and the GET equals the first minus that row")
+    fun `SYS-067 deleting the required tools override removes exactly that row`() {
         val id = seed()["id"].asText()
         val first = getComponent(id)
         val overrideId = first["configurations"].first { it["overriddenAttribute"].asText() == "build.requiredTools" }["id"].asText()
@@ -629,8 +671,8 @@ class ComponentRoundTripV4Test : PostgresV4TestBase() {
     }
 
     @Test
-    @DisplayName("g: two id-less entries for one existing range -> 400 (one existing row is claimed at most once)")
-    fun `two id-less entries for one existing override range are rejected with bad request`() {
+    @DisplayName("SYS-065: two id-less entries for one existing range -> 400 (one existing row is claimed at most once)")
+    fun `SYS-065 two id-less entries for one existing override range are rejected with bad request`() {
         val id = seed()["id"].asText()
         val first = getComponent(id)
         val row = first["configurations"].first { it["overriddenAttribute"].asText() == "build.javaVersion" }

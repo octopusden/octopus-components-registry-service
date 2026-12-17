@@ -322,7 +322,7 @@ class V4WriteValidationTest : PostgresV4TestBase() {
         val body =
             """
             {
-              "name": "validation-test-comp-mvn-ok",
+              "name": "validation-test-comp-mvn-ok-${UUID.randomUUID().toString().take(8)}",
               "componentOwner": "owner1",
               "group": {"groupKey": "org.example.test", "isFake": false},
               "baseConfiguration": {

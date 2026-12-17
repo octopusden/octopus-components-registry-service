@@ -8,6 +8,7 @@ import org.springframework.http.MediaType
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import java.util.UUID
 
 /**
  * V4-MKR-001..V4-MKR-003: V4 API tests for the `build.buildTools` MARKER.
@@ -24,6 +25,8 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
  *  - `ComponentManagementServiceImpl` applyMarkerChildren / rejectExtraneousMarkerFields
  */
 class BuildToolBeansMarkerV4Test : PostgresV4TestBase() {
+    private val suffix = UUID.randomUUID().toString().take(8)
+
     private fun createComponent(name: String): String {
         val body =
             """{"name": "$name",""" +
@@ -53,7 +56,7 @@ class BuildToolBeansMarkerV4Test : PostgresV4TestBase() {
             "and buildToolBeans populated in response",
     )
     fun v4mkr001_validBuildToolsMarker_returns2xx() {
-        val id = createComponent("btb-marker-v4-test-001")
+        val id = createComponent("btb-marker-v4-test-001-$suffix")
         val payload =
             """
             {
@@ -94,7 +97,7 @@ class BuildToolBeansMarkerV4Test : PostgresV4TestBase() {
             "(exactly-one-non-null MarkerChildrenPayload contract)",
     )
     fun v4mkr002_conflictingMarkerFields_returns400() {
-        val id = createComponent("btb-marker-v4-test-002")
+        val id = createComponent("btb-marker-v4-test-002-$suffix")
         val payload =
             """
             {
@@ -129,7 +132,7 @@ class BuildToolBeansMarkerV4Test : PostgresV4TestBase() {
             "(edition is Oracle-only constraint)",
     )
     fun v4mkr003_nonOracleWithEdition_returns400() {
-        val id = createComponent("btb-marker-v4-test-003")
+        val id = createComponent("btb-marker-v4-test-003-$suffix")
         val payload =
             """
             {
