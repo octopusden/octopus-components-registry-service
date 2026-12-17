@@ -2,6 +2,7 @@ package org.octopusden.octopus.components.registry.server.controller
 
 import com.fasterxml.jackson.databind.ObjectMapper
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
@@ -89,6 +90,11 @@ class DocLinksPatchTest {
 
     private fun docKeys(id: String): List<String> = readNode(id)["docs"].map { it["docComponentKey"].asText() }
 
+    private fun responseDocKeys(result: ResultActions): List<String> =
+        objectMapper
+            .readTree(result.andExpect(status().isOk).andReturn().response.contentAsString)["docs"]
+            .map { it["docComponentKey"].asText() }
+
     private fun docsJson(vararg keys: String): String =
         keys.joinToString(",", "[", "]") { """{"docComponentKey":"$it","majorVersion":"1.0"}""" }
 
@@ -153,8 +159,35 @@ class DocLinksPatchTest {
     fun patch_reorderDocs_ok() {
         val s = sfx()
         val (id, a, b) = seed(s, "dlp-doc-a-$s", "dlp-doc-b-$s")
-        patchDocs(id, docsJson(b, a)).andExpect(status().isOk)
+        assertEquals(listOf(b, a), responseDocKeys(patchDocs(id, docsJson(b, a))))
         assertEquals(listOf(b, a), docKeys(id))
+    }
+
+    @Test
+    @DisplayName("PATCH docs [A, B, A] with a repeated key keeps the first occurrence → docs [A, B]")
+    fun patch_duplicateDocInRequest_keepsFirstOccurrence() {
+        val s = sfx()
+        val (id, a, b) = seed(s, "dlp-doc-a-$s")
+        assertEquals(listOf(a, b), responseDocKeys(patchDocs(id, docsJson(a, b, a))))
+        assertEquals(listOf(a, b), docKeys(id))
+    }
+
+    @Test
+    @DisplayName("PATCH re-sending a doc with null major version unchanged → 200, one null-version link")
+    fun patch_unchangedNullMajorDoc_withOtherFieldChange_ok() {
+        val s = sfx()
+        val a = "dlp-doc-a-$s"
+        createOk("""{"name":"$a","baseConfiguration":{"build":{"buildSystem":"MAVEN"}}}""")
+        val id =
+            createOk(
+                """{"name":"dlp-$s","docs":[{"docComponentKey":"$a"}],"baseConfiguration":{"build":{"buildSystem":"MAVEN"}}}""",
+            )
+        patchDocs(id, """[{"docComponentKey":"$a"}]""", ""","displayName":"dlp-$s renamed display"""")
+            .andExpect(status().isOk)
+        val docs = readNode(id)["docs"]
+        assertEquals(1, docs.size())
+        assertEquals(a, docs[0]["docComponentKey"].asText())
+        assertTrue(docs[0]["majorVersion"]?.isNull ?: true)
     }
 
     companion object {
