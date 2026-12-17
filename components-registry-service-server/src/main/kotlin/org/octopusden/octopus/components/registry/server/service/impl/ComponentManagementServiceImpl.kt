@@ -1571,10 +1571,12 @@ class ComponentManagementServiceImpl(
      * are out of scope: never updated or deleted, and a client echo of one (by id)
      * is preserved as a no-op.
      *
-     * Known limitation (shared with sequential standalone updates): a single
-     * request that SWAPS two existing rows' ranges on the same attribute is
-     * rejected, because each update validates against the other row still at its
-     * old range. Such a swap must be done in two saves (or delete + create).
+     * Moving a row onto a range that another row of the request frees (or that an omitted row
+     * still holds) is accepted: the unique key is DEFERRED to commit (V20), and the omitted row is
+     * deleted in the same transaction. Known limitation (shared with sequential standalone
+     * updates): a request that SWAPS two existing rows' ranges on the same attribute is rejected
+     * by the in-memory disjoint-range check, because each update validates against the other row
+     * still at its old range. Such a swap must be done in two saves (or delete + create).
      */
     private fun applyFieldOverrideDesiredSet(
         component: ComponentEntity,
@@ -1690,7 +1692,7 @@ class ComponentManagementServiceImpl(
 
     /**
      * An id-less entry repeating an existing row's attribute and range is that row: creating it
-     * would hit the unique key, because the old row is only deleted at flush. Returns [desired]
+     * would be rejected as overlapping the row that is still in the collection. Returns [desired]
      * in the same order, with such entries given the matched row's id.
      */
     private fun resolveOverrideIds(
