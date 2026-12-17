@@ -333,7 +333,7 @@ class ComponentFieldOverridesPatchTest : PostgresV4TestBase() {
 
     @Test
     @DisplayName("SYS-065: one PATCH moves an override to a free range (a new row on A's old range, B kept) → 200")
-    fun `SYS-065 one PATCH moves an override onto a range freed by another row in the same request`() {
+    fun `SYS-065 one PATCH moves an override to a free range and a new row takes its old range`() {
         val id = newComponent()
         val a = seedOverride(id, "build.javaVersion", "[1.0,2.0)", "11")
         val b = seedOverride(id, "build.javaVersion", "[2.0,3.0)", "12")
@@ -354,6 +354,39 @@ class ComponentFieldOverridesPatchTest : PostgresV4TestBase() {
         assertEquals("[1.0,2.0)", created["versionRange"].asText())
         assertEquals("17", created["value"].asText())
         assertEquals(before + 1, currentVersion(id), "one PATCH bumps the version by exactly one")
+    }
+
+    @Test
+    @DisplayName("SYS-065: a move onto a range left by an EARLIER entry is accepted (200); the reverse order is rejected (400)")
+    fun `SYS-065 a move onto a range left by an earlier entry is accepted and the reverse order is rejected`() {
+        fun seedPair(): Pair<String, Pair<String, String>> {
+            val id = newComponent()
+            val a = seedOverride(id, "build.javaVersion", "[1.0,2.0)", "11")
+            val b = seedOverride(id, "build.javaVersion", "[2.0,3.0)", "12")
+            return id to (a to b)
+        }
+        val (id, ab) = seedPair()
+        val (a, b) = ab
+        patchComponent(
+            id,
+            """"fieldOverrides":[""" +
+                """{"id":"$a","overriddenAttribute":"build.javaVersion","versionRange":"[3.0,4.0)","value":"11"},""" +
+                """{"id":"$b","overriddenAttribute":"build.javaVersion","versionRange":"[1.0,2.0)","value":"12"}""" +
+                "]",
+        )
+        val rows = listFieldOverrides(id)
+        assertEquals("[3.0,4.0)", rows.single { it["id"].asText() == a }["versionRange"].asText())
+        assertEquals("[1.0,2.0)", rows.single { it["id"].asText() == b }["versionRange"].asText())
+
+        val (reversedId, reversedPair) = seedPair()
+        val (ra, rb) = reversedPair
+        patchComponentExpectingBadRequest(
+            reversedId,
+            """"fieldOverrides":[""" +
+                """{"id":"$rb","overriddenAttribute":"build.javaVersion","versionRange":"[1.0,2.0)","value":"12"},""" +
+                """{"id":"$ra","overriddenAttribute":"build.javaVersion","versionRange":"[3.0,4.0)","value":"11"}""" +
+                "]",
+        )
     }
 
     @Test
@@ -391,7 +424,7 @@ class ComponentFieldOverridesPatchTest : PostgresV4TestBase() {
 
     @Test
     @DisplayName("SYS-067: one PATCH moves a build.requiredTools override and creates a new row on its old range → 200")
-    fun `SYS-067 one PATCH moves a required-tools override onto a range freed by another row in the same request`() {
+    fun `SYS-067 one PATCH moves a required-tools override to a free range and a new row takes its old range`() {
         val id = newComponent()
         val a = seedRequiredTools(id, "[1.0,2.0)", listOf("maven"))
         val b = seedRequiredTools(id, "[2.0,3.0)", listOf("gradle"))

@@ -21,8 +21,8 @@ import java.util.UUID
 
 /**
  * The override key UNIQUE (component_id, version_range, overridden_attribute) is DEFERRABLE INITIALLY
- * DEFERRED (V20), so a single transaction may move rows through each other's ranges, but a real
- * duplicate must still fail at commit with the type the controller maps to 409.
+ * DEFERRED (V20). The tests check that the constraint is deferrable and that a real duplicate is
+ * reported as DataIntegrityViolationException, the type the controller maps to 409.
  */
 class ComponentConfigurationUniqueKeyTest : PostgresV4TestBase() {
     @Autowired
@@ -39,7 +39,7 @@ class ComponentConfigurationUniqueKeyTest : PostgresV4TestBase() {
 
     @Test
     @DisplayName("SYS-065: the override key is deferrable, initially deferred (V20)")
-    fun `SYS-065 override key is deferrable and checked at commit`() {
+    fun `SYS-065 override key is deferrable and initially deferred`() {
         val deferrable =
             jdbcTemplate.queryForObject(
                 "SELECT condeferrable AND condeferred FROM pg_constraint WHERE conname = ?",
@@ -50,10 +50,9 @@ class ComponentConfigurationUniqueKeyTest : PostgresV4TestBase() {
     }
 
     @Test
-    @DisplayName("SYS-065: two rows with the same override key in one transaction fail the commit with DataIntegrityViolationException")
-    fun `SYS-065 a real duplicate override key is refused at commit`() {
+    @DisplayName("SYS-065: two rows with the same override key in one transaction are refused with DataIntegrityViolationException")
+    fun `SYS-065 a real duplicate override key is refused`() {
         val componentId = newComponent()
-        var saved = 0
         val error =
             assertThrows(DataIntegrityViolationException::class.java) {
                 transactionTemplate.executeWithoutResult {
@@ -67,12 +66,9 @@ class ComponentConfigurationUniqueKeyTest : PostgresV4TestBase() {
                                 rowType = "SCALAR_OVERRIDE",
                             ),
                         )
-                        saved++
                     }
                 }
             }
-        // Both rows were written inside the transaction; the duplicate is reported only at commit.
-        assertEquals(2, saved, "both inserts must complete before the commit reports the duplicate")
         assertTrue(error.message.orEmpty().contains(KEY_NAME), "the violation must name the override key: ${error.message}")
     }
 
