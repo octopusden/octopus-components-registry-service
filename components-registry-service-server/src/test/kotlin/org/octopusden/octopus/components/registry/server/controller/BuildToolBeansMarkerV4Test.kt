@@ -18,11 +18,6 @@ import java.util.UUID
  *    (MarkerChildrenPayload exactly-one-non-null contract)
  *  - V4-MKR-003: POST with `beanType="cProduct"` and `edition` non-null → 400
  *    (Oracle-only edition constraint)
- *
- * Tests are intentionally RED until Commit 8 adds:
- *  - `BuildToolBeanRequest` DTO + `MarkerChildrenPayload.buildToolBeans` field
- *  - V4Mappers `toMarkerChildrenPayload()` BUILD_TOOLS branch
- *  - `ComponentManagementServiceImpl` applyMarkerChildren / rejectExtraneousMarkerFields
  */
 class BuildToolBeansMarkerV4Test : PostgresV4TestBase() {
     private val suffix = UUID.randomUUID().toString().take(8)

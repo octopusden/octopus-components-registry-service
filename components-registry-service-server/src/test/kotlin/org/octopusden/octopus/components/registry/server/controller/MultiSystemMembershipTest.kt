@@ -179,7 +179,7 @@ class MultiSystemMembershipTest : PostgresV4TestBase() {
 
         val listBody =
             mvc
-                .perform(get("/rest/api/4/components").with(viewerJwt()).param("size", "200"))
+                .perform(get("/rest/api/4/components").with(viewerJwt()).param("system", first))
                 .andExpect(status().isOk)
                 .andReturn()
                 .response.contentAsString
