@@ -912,9 +912,27 @@ class ComponentManagementServiceImpl(
             val keptProjectIds = entity.versionLines.map { it.teamcityProject.projectId }.toSet()
             addTeamcityProjects(entity, desiredProjectIds.filterNot { it in keptProjectIds })
         }
-        request.docs?.let {
-            entity.docLinks.clear()
-            addDocLinks(entity, it.map { req -> req.docComponentKey to req.majorVersion })
+        request.docs?.let { reqs ->
+            // Reconcile in place, like teamcityProjects above: a clear() + re-insert would insert rows
+            // that equal the unchanged ones before the orphan deletes run, hitting the unique key.
+            val desired = reqs.map { it.docComponentKey to it.majorVersion }
+            val desiredSet = desired.toSet()
+            entity.docLinks.removeAll { (it.docComponentKey to it.majorVersion) !in desiredSet }
+            desired.forEachIndexed { index, (docKey, majorVersion) ->
+                val existing = entity.docLinks.firstOrNull { it.docComponentKey == docKey && it.majorVersion == majorVersion }
+                if (existing != null) {
+                    existing.sortOrder = index
+                } else {
+                    entity.docLinks.add(
+                        ComponentDocLinkEntity(
+                            component = entity,
+                            docComponentKey = docKey,
+                            majorVersion = majorVersion,
+                            sortOrder = index,
+                        ),
+                    )
+                }
+            }
         }
 
         // Base configuration patch (scalars + cascaded child collections only)
