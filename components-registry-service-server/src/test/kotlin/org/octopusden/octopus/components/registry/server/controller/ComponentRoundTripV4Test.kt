@@ -14,6 +14,7 @@ import org.octopusden.octopus.components.registry.server.mapper.MarkerAttributes
 import org.octopusden.octopus.components.registry.server.support.PostgresV4TestBase
 import org.octopusden.octopus.components.registry.server.support.adminJwt
 import org.springframework.http.MediaType
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
@@ -627,5 +628,50 @@ class ComponentRoundTripV4Test : PostgresV4TestBase() {
         val first = getComponent(id)
         patchComponent(id, overridesOnlyPatch(first, keepId = { true }, omit = attr))
         assertRoundTrip(withoutOverride(first, attr), getComponent(id))
+    }
+
+    @Test
+    @DisplayName("f: DELETE the build.requiredTools override -> 2xx and the GET equals the first minus that row")
+    fun `deleting the required tools override removes exactly that row`() {
+        val id = seed()["id"].asText()
+        val first = getComponent(id)
+        val overrideId = first["configurations"].first { it["overriddenAttribute"].asText() == "build.requiredTools" }["id"].asText()
+        val result = mvc.perform(delete("/rest/api/4/components/$id/field-overrides/$overrideId").with(adminJwt())).andReturn()
+        assertTrue(result.response.status in 200..299, "DELETE failed with ${result.response.status}: ${result.response.contentAsString}")
+        assertRoundTrip(withoutOverride(first, "build.requiredTools"), getComponent(id))
+    }
+
+    @Test
+    @DisplayName("g: two id-less entries for one existing range -> 400 (one existing row is claimed at most once)")
+    fun `two id-less entries for one existing override range are rejected with bad request`() {
+        val id = seed()["id"].asText()
+        val first = getComponent(id)
+        val row = first["configurations"].first { it["overriddenAttribute"].asText() == "build.javaVersion" }
+        val entry =
+            objectMapper.createObjectNode().apply {
+                put("overriddenAttribute", "build.javaVersion")
+                replace("versionRange", row["versionRange"])
+                replace("value", row.path("build").path("javaVersion"))
+            }
+        val body =
+            objectMapper.createObjectNode().apply {
+                replace("version", first["version"])
+                replace(
+                    "fieldOverrides",
+                    objectMapper.createArrayNode().apply {
+                        add(entry)
+                        add(entry.deepCopy())
+                    },
+                )
+            }
+        val result =
+            mvc
+                .perform(
+                    patch("/rest/api/4/components/$id")
+                        .with(adminJwt())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body.toString()),
+                ).andReturn()
+        assertEquals(400, result.response.status, result.response.contentAsString)
     }
 }
