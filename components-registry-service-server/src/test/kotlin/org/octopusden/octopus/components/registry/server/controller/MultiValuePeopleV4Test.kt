@@ -1,68 +1,32 @@
 package org.octopusden.octopus.components.registry.server.controller
 
 import com.fasterxml.jackson.databind.JsonNode
-import com.fasterxml.jackson.databind.ObjectMapper
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.DisplayName
-import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.Timeout
-import org.octopusden.cloud.commons.security.client.AuthServerClient
-import org.octopusden.octopus.components.registry.server.ComponentRegistryServiceApplication
 import org.octopusden.octopus.components.registry.server.repository.AuditLogRepository
+import org.octopusden.octopus.components.registry.server.support.PostgresV4TestBase
 import org.octopusden.octopus.components.registry.server.support.adminJwt
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc
-import org.springframework.boot.test.context.SpringBootTest
-import org.springframework.boot.test.mock.mockito.MockBean
 import org.springframework.data.domain.PageRequest
 import org.springframework.http.MediaType
-import org.springframework.test.annotation.DirtiesContext
-import org.springframework.test.context.ActiveProfiles
-import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
-import java.nio.file.Paths
 import java.util.UUID
 
 /**
- * End-to-end (HTTP → service → Hibernate → H2 → service → HTTP) coverage for the
+ * End-to-end (HTTP → service → Hibernate → PostgreSQL → service → HTTP) coverage for the
  * v4 multi-value `releaseManager` / `securityChampion` write paths:
  *   - create canonicalization (trim → drop blank → keep-first dedupe),
  *   - PATCH replace-whole-list, explicit empty-list clear, null = no-touch,
  *   - reorder preserved,
  *   - PATCH audit composes the comma-joined value (scalarAuditMap join path).
  */
-@AutoConfigureMockMvc
-@SpringBootTest(
-    webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-    classes = [ComponentRegistryServiceApplication::class],
-)
-@ActiveProfiles("common", "ft-db")
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
-@Timeout(120)
-@Tag("integration")
-class MultiValuePeopleV4Test {
-    @MockBean
-    @Suppress("UnusedPrivateProperty")
-    private lateinit var authServerClient: AuthServerClient
-
-    @Autowired
-    private lateinit var mvc: MockMvc
-
-    @Autowired
-    private lateinit var objectMapper: ObjectMapper
-
+class MultiValuePeopleV4Test : PostgresV4TestBase() {
     @Autowired
     private lateinit var auditLogRepository: AuditLogRepository
-
-    init {
-        val testResourcesPath =
-            Paths.get(MultiValuePeopleV4Test::class.java.getResource("/expected-data")!!.toURI()).parent
-        System.setProperty("COMPONENTS_REGISTRY_SERVICE_TEST_DATA_DIR", testResourcesPath.toString())
-    }
 
     private fun uniqueName(prefix: String) = "${prefix.lowercase().replace('_', '-')}-${UUID.randomUUID().toString().take(8)}"
 
@@ -163,7 +127,7 @@ class MultiValuePeopleV4Test {
         val created = create(uniqueName("rmsc_notouch"), releaseManager = listOf("alice", "bob"))
         val id = created["id"].asText()
         // PATCH a different field; releaseManager absent => null => don't touch.
-        patchComponent(id, created["version"].asLong(), mapOf("displayName" to "Renamed"))
+        patchComponent(id, created["version"].asLong(), mapOf("displayName" to "Renamed-${UUID.randomUUID()}"))
         assertEquals(listOf("alice", "bob"), getComponent(id).stringList("releaseManager"))
     }
 

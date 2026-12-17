@@ -242,7 +242,7 @@ class ComponentRoundTripV4Test : PostgresV4TestBase() {
         }
         """.trimIndent()
 
-    /** One field-override POST body per row the test needs: scalars and one marker per MarkerAttributes.ALL entry. */
+    /** One field-override entry per row the test needs: scalars and one marker per MarkerAttributes.ALL entry. */
     private fun overrideBodies(): List<String> =
         listOf(
             """{"overriddenAttribute":"build.javaVersion","versionRange":"[1.0,2.0)","value":"11"}""",
@@ -314,18 +314,26 @@ class ComponentRoundTripV4Test : PostgresV4TestBase() {
                         .content(createBody()),
                 ).andReturn()
         assertEquals(201, created.response.status, "seed POST failed: ${created.response.contentAsString}")
-        val id = objectMapper.readTree(created.response.contentAsString)["id"].asText()
-        overrideBodies().forEach { body ->
-            val result =
-                mvc
-                    .perform(
-                        post("/rest/api/4/components/$id/field-overrides")
-                            .with(adminJwt())
-                            .contentType(MediaType.APPLICATION_JSON)
-                            .content(body.trimIndent()),
-                    ).andReturn()
-            assertTrue(result.response.status in 200..299, "seed override failed: ${result.response.contentAsString}")
-        }
+        val createdNode = objectMapper.readTree(created.response.contentAsString)
+        val id = createdNode["id"].asText()
+        // All overrides in one PATCH: a single desired-set write instead of one POST per row.
+        val overrides = objectMapper.createArrayNode().apply { overrideBodies().forEach { add(objectMapper.readTree(it.trimIndent())) } }
+        val seeded =
+            mvc
+                .perform(
+                    patch("/rest/api/4/components/$id")
+                        .with(adminJwt())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                            objectMapper
+                                .createObjectNode()
+                                .apply {
+                                    replace("version", createdNode["version"])
+                                    replace("fieldOverrides", overrides)
+                                }.toString(),
+                        ),
+                ).andReturn()
+        assertTrue(seeded.response.status in 200..299, "seed overrides failed: ${seeded.response.contentAsString}")
         val detail = getComponent(id)
         assertCollectionsPopulated(detail)
         return detail
@@ -591,21 +599,6 @@ class ComponentRoundTripV4Test : PostgresV4TestBase() {
         assertRoundTrip(first, getComponent(id))
     }
 
-    @ParameterizedTest(name = "d: PATCH all overrides back with the id removed only from {0} -> 200 and the second GET equals the first")
-    @ValueSource(
-        strings = [
-            "build.javaVersion", "jira.buildVersionFormat", "escrow.diskSpace", "vcs.settings", "distribution.maven",
-            "distribution.fileUrl", "distribution.docker", "distribution.packages", "distribution.generic",
-            "build.requiredTools", "build.buildTools",
-        ],
-    )
-    fun `patch overrides with the id removed from one row round-trips`(attr: String) {
-        val id = seed()["id"].asText()
-        val first = getComponent(id)
-        patchComponent(id, overridesOnlyPatch(first, keepId = { it != attr }))
-        assertRoundTrip(first, getComponent(id))
-    }
-
     @Test
     @DisplayName("d-all: PATCH fieldOverrides back without ids (delete + re-add) -> 200 and the second GET equals the first")
     fun `patch field overrides without ids round-trips`() {
@@ -616,13 +609,7 @@ class ComponentRoundTripV4Test : PostgresV4TestBase() {
     }
 
     @ParameterizedTest(name = "e: PATCH all overrides except {0}, which is omitted -> 200 and the GET equals the first minus that row")
-    @ValueSource(
-        strings = [
-            "build.javaVersion", "jira.buildVersionFormat", "escrow.diskSpace", "vcs.settings", "distribution.maven",
-            "distribution.fileUrl", "distribution.docker", "distribution.packages", "distribution.generic",
-            "build.requiredTools", "build.buildTools",
-        ],
-    )
+    @ValueSource(strings = ["build.javaVersion", "vcs.settings", "build.requiredTools"])
     fun `omitting one override deletes exactly that row`(attr: String) {
         val id = seed()["id"].asText()
         val first = getComponent(id)

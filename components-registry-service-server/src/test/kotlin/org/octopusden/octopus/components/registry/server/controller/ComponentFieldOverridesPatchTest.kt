@@ -1,33 +1,22 @@
 package org.octopusden.octopus.components.registry.server.controller
 
 import com.fasterxml.jackson.databind.JsonNode
-import com.fasterxml.jackson.databind.ObjectMapper
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.DisplayName
-import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.Timeout
-import org.octopusden.cloud.commons.security.client.AuthServerClient
-import org.octopusden.octopus.components.registry.server.ComponentRegistryServiceApplication
 import org.octopusden.octopus.components.registry.server.entity.ComponentConfigurationEntity
 import org.octopusden.octopus.components.registry.server.entity.VcsSettingsEntryEntity
 import org.octopusden.octopus.components.registry.server.repository.ComponentConfigurationRepository
 import org.octopusden.octopus.components.registry.server.repository.ComponentRepository
+import org.octopusden.octopus.components.registry.server.support.PostgresV4TestBase
 import org.octopusden.octopus.components.registry.server.support.adminJwt
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc
-import org.springframework.boot.test.context.SpringBootTest
-import org.springframework.boot.test.mock.mockito.MockBean
 import org.springframework.http.MediaType
-import org.springframework.test.annotation.DirtiesContext
-import org.springframework.test.context.ActiveProfiles
-import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
-import java.nio.file.Paths
 import java.util.UUID
 
 /**
@@ -40,40 +29,15 @@ import java.util.UUID
  * Applied in the same transaction as the component update; import-managed
  * markers (group-artifact-pattern) are out of scope and preserved.
  *
- * Integration test (ft-db = H2 + auto-migrate): drives the real V4 PATCH and
+ * Integration test (PostgreSQL, PostgresV4TestBase): drives the real V4 PATCH and
  * reads overrides back through the field-override list API.
  */
-@AutoConfigureMockMvc
-@SpringBootTest(
-    webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-    classes = [ComponentRegistryServiceApplication::class],
-)
-@ActiveProfiles("common", "ft-db")
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
-@Timeout(180)
-@Tag("integration")
-class ComponentFieldOverridesPatchTest {
-    @MockBean
-    @Suppress("UnusedPrivateProperty")
-    private lateinit var authServerClient: AuthServerClient
-
-    @Autowired
-    private lateinit var mvc: MockMvc
-
-    @Autowired
-    private lateinit var objectMapper: ObjectMapper
-
+class ComponentFieldOverridesPatchTest : PostgresV4TestBase() {
     @Autowired
     private lateinit var configurationRepository: ComponentConfigurationRepository
 
     @Autowired
     private lateinit var componentRepository: ComponentRepository
-
-    init {
-        val testResourcesPath =
-            Paths.get(ComponentFieldOverridesPatchTest::class.java.getResource("/expected-data")!!.toURI()).parent
-        System.setProperty("COMPONENTS_REGISTRY_SERVICE_TEST_DATA_DIR", testResourcesPath.toString())
-    }
 
     @Test
     @DisplayName("PATCH fieldOverrides=[create] adds a new override in the same request")
@@ -96,7 +60,7 @@ class ComponentFieldOverridesPatchTest {
         val id = newComponent()
         seedOverride(id, "build.buildFilePath", "[1.0,2.0)", "FileA")
         // A component-only PATCH (no fieldOverrides key) must not wipe overrides.
-        patchComponent(id, """"displayName":"Renamed"""")
+        patchComponent(id, """"displayName":"Renamed-${UUID.randomUUID()}"""")
         assertEquals(1, listFieldOverrides(id).size, "overrides must survive a fieldOverrides-absent PATCH")
     }
 
@@ -132,12 +96,14 @@ class ComponentFieldOverridesPatchTest {
     fun `patch component field and overrides together`() {
         val id = newComponent()
         val before = currentVersion(id)
+        val displayName = "Combined-${UUID.randomUUID()}"
         patchComponent(
             id,
-            """"displayName":"Combined","fieldOverrides":[{"overriddenAttribute":"build.buildFilePath","versionRange":"[1.0,2.0)","value":"FileA"}]""",
+            """"displayName":"$displayName",""" +
+                """"fieldOverrides":[{"overriddenAttribute":"build.buildFilePath","versionRange":"[1.0,2.0)","value":"FileA"}]""",
         )
         val detail = getComponent(id)
-        assertEquals("Combined", detail["displayName"].asText())
+        assertEquals(displayName, detail["displayName"].asText())
         assertEquals(1, listFieldOverrides(id).size)
         assertEquals(before + 1, detail["version"].asLong(), "one combined PATCH must bump the version exactly once")
     }
