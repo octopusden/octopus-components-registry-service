@@ -485,7 +485,8 @@ class ComponentManagementServiceImpl(
         // persisted via their own repositories AFTER the parent has an assigned id.
         syncLabels(saved.id!!, canonicalizedLabels)
         syncSystems(saved.id!!, canonicalizedSystems)
-        val baseRequiredTools = baseConfigRequest.requiredTools
+        val baseRequiredTools =
+            baseConfigRequest.requiredTools?.takeUnless { fieldConfigService.isHidden("build.requiredTools") }
         if (baseRequiredTools != null) syncRequiredTools(baseConfig.id!!, baseRequiredTools)
 
         // Refresh in-memory junction collections so the response DTO reflects the
@@ -947,7 +948,7 @@ class ComponentManagementServiceImpl(
             request.baseConfiguration?.let { patch ->
                 val base = ensureBase()
                 applyBaseConfigurationPatch(base, patch)
-                base.takeIf { patch.requiredTools != null }
+                base.takeIf { patch.requiredTools != null && !fieldConfigService.isHidden("build.requiredTools") }
             }
         // SYS-116: the hotfix version format lives on BASE; blank clears.
         request.jiraHotfixVersionFormat?.let {
@@ -2706,6 +2707,14 @@ class ComponentManagementServiceImpl(
             b.systemProperties?.let { enforceFieldEditable("build.systemProperties", it, base?.systemProperties) }
             b.buildTasks?.let { enforceFieldEditable("build.buildTasks", it, base?.buildTasks) }
         }
+        // Compared as sets: the same tools in another order are not a change.
+        request.baseConfiguration?.requiredTools?.let {
+            enforceFieldEditable(
+                "build.requiredTools",
+                it.toSet(),
+                (base?.requiredToolJunctions?.map { j -> j.toolName } ?: emptyList()).toSet(),
+            )
+        }
         request.baseConfiguration?.escrow?.let { e ->
             e.providedDependencies?.let { enforceFieldEditable("escrow.providedDependencies", it, base?.escrowProvidedDependencies) }
             e.reusable?.let { enforceFieldEditable("escrow.reusable", it, base?.escrowReusable) }
@@ -2793,6 +2802,10 @@ class ComponentManagementServiceImpl(
             e.gradleExcludeConfigurations?.let { enforceFieldEditable("escrow.gradleExcludeConfigurations", it, null) }
             e.gradleIncludeTestConfigurations?.let { enforceFieldEditable("escrow.gradleIncludeTestConfigurations", it, null) }
             e.buildTask?.let { enforceFieldEditable("escrow.buildTask", it, null) }
+        }
+        // An empty list is no value, so only a non-empty list on a non-editable field is refused.
+        request.baseConfiguration?.requiredTools?.takeIf { it.isNotEmpty() }?.let {
+            enforceFieldEditable("build.requiredTools", it.toSet(), null)
         }
     }
 
