@@ -90,10 +90,15 @@ class DocLinksPatchTest {
 
     private fun docKeys(id: String): List<String> = readNode(id)["docs"].map { it["docComponentKey"].asText() }
 
-    private fun responseDocKeys(result: ResultActions): List<String> =
-        objectMapper
-            .readTree(result.andExpect(status().isOk).andReturn().response.contentAsString)["docs"]
-            .map { it["docComponentKey"].asText() }
+    private fun responseDocKeys(result: ResultActions): List<String> {
+        val body =
+            result
+                .andExpect(status().isOk)
+                .andReturn()
+                .response.contentAsString
+        val node = objectMapper.readTree(body)
+        return node["docs"].map { it["docComponentKey"].asText() }
+    }
 
     private fun docsJson(vararg keys: String): String =
         keys.joinToString(",", "[", "]") { """{"docComponentKey":"$it","majorVersion":"1.0"}""" }
