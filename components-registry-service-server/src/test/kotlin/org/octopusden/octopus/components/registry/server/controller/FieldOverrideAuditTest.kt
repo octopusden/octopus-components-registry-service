@@ -77,6 +77,27 @@ class FieldOverrideAuditTest : PostgresV4TestBase() {
     }
 
     @Test
+    @DisplayName("SYS-050: the same required tools sent in another order is no change and writes no audit row")
+    fun `SYS-050 required tools echoed in another order write no audit row`() {
+        val id = createComponent("sys050tools-${UUID.randomUUID().toString().take(8)}")
+        val overrideId =
+            createFieldOverride(
+                id,
+                """{"overriddenAttribute":"build.requiredTools","versionRange":"[1.0,2.0)",""" +
+                    """"markerChildren":{"requiredTools":["maven","ant"]}}""",
+            )
+        val afterCreate = updateRowCount(id)
+
+        patchFieldOverride(id, overrideId, """{"markerChildren":{"requiredTools":["ant","maven"]}}""")
+
+        assertEquals(
+            afterCreate,
+            updateRowCount(id),
+            "the same tools in another order must not add an audit row, got ${historyActions(id)}",
+        )
+    }
+
+    @Test
     @DisplayName("SYS-054: field-override audit rows expose the resolved componentKey, not just the UUID entityId")
     fun `SYS-054 field-override audit rows expose the resolved componentKey, not just the UUID entityId`() {
         val name = "sys050key-${UUID.randomUUID().toString().take(8)}"

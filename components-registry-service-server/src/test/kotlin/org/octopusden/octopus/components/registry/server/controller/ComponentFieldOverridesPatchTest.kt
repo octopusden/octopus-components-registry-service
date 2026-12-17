@@ -331,6 +331,114 @@ class ComponentFieldOverridesPatchTest : PostgresV4TestBase() {
         assertEquals("17", overrides[0]["value"].asText())
     }
 
+    @Test
+    @DisplayName("SYS-065: one PATCH moves an override to a free range (a new row on A's old range, B kept) → 200")
+    fun `SYS-065 one PATCH moves an override onto a range freed by another row in the same request`() {
+        val id = newComponent()
+        val a = seedOverride(id, "build.javaVersion", "[1.0,2.0)", "11")
+        val b = seedOverride(id, "build.javaVersion", "[2.0,3.0)", "12")
+        val before = currentVersion(id)
+        patchComponent(
+            id,
+            """"fieldOverrides":[""" +
+                """{"id":"$a","overriddenAttribute":"build.javaVersion","versionRange":"[3.0,4.0)","value":"11"},""" +
+                """{"overriddenAttribute":"build.javaVersion","versionRange":"[1.0,2.0)","value":"17"},""" +
+                """{"id":"$b","overriddenAttribute":"build.javaVersion","versionRange":"[2.0,3.0)","value":"12"}""" +
+                "]",
+        )
+        val rows = listFieldOverrides(id)
+        assertEquals(3, rows.size, "A, B and the new row on A's old range must all be stored: $rows")
+        assertEquals("[3.0,4.0)", rows.single { it["id"].asText() == a }["versionRange"].asText())
+        assertEquals("[2.0,3.0)", rows.single { it["id"].asText() == b }["versionRange"].asText())
+        val created = rows.single { it["id"].asText() !in setOf(a, b) }
+        assertEquals("[1.0,2.0)", created["versionRange"].asText())
+        assertEquals("17", created["value"].asText())
+        assertEquals(before + 1, currentVersion(id), "one PATCH bumps the version by exactly one")
+    }
+
+    @Test
+    @DisplayName("SYS-065: one PATCH moves an override onto the range of a row it omits (the omitted row is deleted) → 200")
+    fun `SYS-065 one PATCH moves an override onto the range of an omitted row`() {
+        val id = newComponent()
+        val a = seedOverride(id, "build.javaVersion", "[1.0,2.0)", "11")
+        seedOverride(id, "build.javaVersion", "[2.0,3.0)", "12")
+        val before = currentVersion(id)
+        patchComponent(
+            id,
+            """"fieldOverrides":[{"id":"$a","overriddenAttribute":"build.javaVersion","versionRange":"[2.0,3.0)","value":"11"}]""",
+        )
+        val rows = listFieldOverrides(id)
+        assertEquals(1, rows.size, "B is omitted, so it is deleted: $rows")
+        assertEquals(a, rows[0]["id"].asText(), "A is updated in place")
+        assertEquals("[2.0,3.0)", rows[0]["versionRange"].asText())
+        assertEquals(before + 1, currentVersion(id), "one PATCH bumps the version by exactly one")
+    }
+
+    @Test
+    @DisplayName("SYS-065: one PATCH that swaps two override ranges by id is rejected (400); each row validates against the other")
+    fun `SYS-065 swapping two override ranges by id in one PATCH is rejected`() {
+        val id = newComponent()
+        val a = seedOverride(id, "build.javaVersion", "[1.0,2.0)", "11")
+        val b = seedOverride(id, "build.javaVersion", "[2.0,3.0)", "12")
+        patchComponentExpectingBadRequest(
+            id,
+            """"fieldOverrides":[""" +
+                """{"id":"$a","overriddenAttribute":"build.javaVersion","versionRange":"[2.0,3.0)","value":"11"},""" +
+                """{"id":"$b","overriddenAttribute":"build.javaVersion","versionRange":"[1.0,2.0)","value":"12"}""" +
+                "]",
+        )
+    }
+
+    @Test
+    @DisplayName("SYS-067: one PATCH moves a build.requiredTools override and creates a new row on its old range → 200")
+    fun `SYS-067 one PATCH moves a required-tools override onto a range freed by another row in the same request`() {
+        val id = newComponent()
+        val a = seedRequiredTools(id, "[1.0,2.0)", listOf("maven"))
+        val b = seedRequiredTools(id, "[2.0,3.0)", listOf("gradle"))
+        val before = currentVersion(id)
+        patchComponent(
+            id,
+            """"fieldOverrides":[""" +
+                """{"id":"$a","overriddenAttribute":"build.requiredTools","versionRange":"[3.0,4.0)",""" +
+                """"markerChildren":{"requiredTools":["maven"]}},""" +
+                """{"overriddenAttribute":"build.requiredTools","versionRange":"[1.0,2.0)",""" +
+                """"markerChildren":{"requiredTools":["gradle"]}},""" +
+                """{"id":"$b","overriddenAttribute":"build.requiredTools","versionRange":"[2.0,3.0)",""" +
+                """"markerChildren":{"requiredTools":["gradle"]}}""" +
+                "]",
+        )
+        val rows = listFieldOverrides(id).filter { it["overriddenAttribute"].asText() == "build.requiredTools" }
+        assertEquals(3, rows.size, "A, B and the new row on A's old range must all be stored: $rows")
+        assertEquals("[3.0,4.0)", rows.single { it["id"].asText() == a }["versionRange"].asText())
+        assertEquals("[2.0,3.0)", rows.single { it["id"].asText() == b }["versionRange"].asText())
+        val created = rows.single { it["id"].asText() !in setOf(a, b) }
+        assertEquals("[1.0,2.0)", created["versionRange"].asText())
+        val storedTools =
+            getComponent(id)["configurations"].single { it["id"].asText() == created["id"].asText() }["requiredTools"]
+        assertEquals(listOf("gradle"), storedTools.map { it.asText() })
+        assertEquals(before + 1, currentVersion(id), "one PATCH bumps the version by exactly one")
+    }
+
+    private fun seedRequiredTools(
+        componentId: String,
+        range: String,
+        tools: List<String>,
+    ): String {
+        val body = mvc
+            .perform(
+                post("/rest/api/4/components/$componentId/field-overrides")
+                    .with(adminJwt())
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(
+                        """{"overriddenAttribute":"build.requiredTools","versionRange":"$range",""" +
+                            """"markerChildren":{"requiredTools":${objectMapper.writeValueAsString(tools)}}}""",
+                    ),
+            ).andExpect(status().isCreated)
+            .andReturn()
+            .response.contentAsString
+        return objectMapper.readTree(body)["id"].asText()
+    }
+
     /** Seed a composite (multi-segment) `vcs.settings` MARKER row directly via the repository — the
      *  public POST rejects composites, so a legacy DSL-imported composite can only be created here. */
     private fun seedCompositeMarker(

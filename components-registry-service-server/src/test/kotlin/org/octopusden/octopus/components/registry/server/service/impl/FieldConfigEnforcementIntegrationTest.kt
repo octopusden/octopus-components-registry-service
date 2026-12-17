@@ -1065,4 +1065,132 @@ class FieldConfigEnforcementIntegrationTest {
             assertEquals(stored.toSet(), storedRequiredTools(id).toSet())
         }
     }
+
+    // ── BASE build.requiredTools (baseConfiguration.requiredTools) follows the field-config ──
+
+    private fun setBaseTools(
+        id: String,
+        tools: List<String>,
+    ) {
+        val version = getComponent(id)["version"].asLong()
+        patchRaw(
+            adminJwt(),
+            id,
+            """{"version":$version,"baseConfiguration":{"requiredTools":${objectMapper.writeValueAsString(tools)}}}""",
+        ).andExpect(status().isOk)
+    }
+
+    private fun storedBaseTools(id: String): List<String> =
+        getComponent(id)["configurations"]
+            .first { it["rowType"].asText() == "BASE" }["requiredTools"]
+            .map { it.asText() }
+
+    @Test
+    @DisplayName("SYS-067: changed BASE required tools on a non-editable field are rejected (422) and the tools stay")
+    fun `SYS-067 changed base required tools on a non-editable field are rejected`() {
+        val id = createOwnedByBob()["id"].asText()
+        setBaseTools(id, listOf("maven"))
+
+        withFieldConfig(mapOf("build" to mapOf("requiredTools" to mapOf("editable" to "none")))) {
+            val version = getComponent(id)["version"].asLong()
+            patchRaw(
+                adminJwt(),
+                id,
+                """{"version":$version,"baseConfiguration":{"requiredTools":["gradle"]}}""",
+            ).andExpect(status().isUnprocessableEntity)
+            assertEquals(listOf("maven"), storedBaseTools(id))
+        }
+    }
+
+    @Test
+    @DisplayName("SYS-067: changed BASE required tools on an adminOnly field are forbidden (403) without admin rights")
+    fun `SYS-067 changed base required tools on an adminOnly field are forbidden for a non-admin`() {
+        val id = createOwnedByBob()["id"].asText()
+        setBaseTools(id, listOf("maven"))
+
+        withFieldConfig(mapOf("build" to mapOf("requiredTools" to mapOf("editable" to "adminOnly")))) {
+            val version = getComponent(id)["version"].asLong()
+            patchRaw(
+                editorJwt(),
+                id,
+                """{"version":$version,"baseConfiguration":{"requiredTools":["gradle"]}}""",
+            ).andExpect(status().isForbidden)
+            assertEquals(listOf("maven"), storedBaseTools(id))
+        }
+    }
+
+    @Test
+    @DisplayName("SYS-067: BASE required tools echoed in another order on a non-editable field are accepted (2xx)")
+    fun `SYS-067 base required tools echoed in another order are accepted on a non-editable field`() {
+        val id = createOwnedByBob()["id"].asText()
+        setBaseTools(id, listOf("maven", "ant"))
+
+        withFieldConfig(mapOf("build" to mapOf("requiredTools" to mapOf("editable" to "none")))) {
+            val version = getComponent(id)["version"].asLong()
+            patchRaw(
+                adminJwt(),
+                id,
+                """{"version":$version,"baseConfiguration":{"requiredTools":["ant","maven"]}}""",
+            ).andExpect(status().is2xxSuccessful)
+            assertEquals(setOf("maven", "ant"), storedBaseTools(id).toSet())
+        }
+    }
+
+    @Test
+    @DisplayName("SYS-067: BASE required tools on a hidden field are ignored: the incoming list is dropped, the stored tools stay")
+    fun `SYS-067 base required tools on a hidden field are ignored`() {
+        val id = createOwnedByBob()["id"].asText()
+        setBaseTools(id, listOf("maven"))
+
+        withFieldConfig(mapOf("build" to mapOf("requiredTools" to mapOf("visibility" to "hidden")))) {
+            val version = getComponent(id)["version"].asLong()
+            patchRaw(
+                adminJwt(),
+                id,
+                """{"version":$version,"baseConfiguration":{"requiredTools":["gradle"]}}""",
+            ).andExpect(status().is2xxSuccessful)
+            assertEquals(listOf("maven"), storedBaseTools(id))
+        }
+    }
+
+    @Test
+    @DisplayName("SYS-067: a create with BASE required tools on a non-editable field is rejected (422)")
+    fun `SYS-067 create with base required tools on a non-editable field is rejected`() {
+        withFieldConfig(mapOf("build" to mapOf("requiredTools" to mapOf("editable" to "none")))) {
+            adminPost(
+                """{"name":"crsb-${UUID.randomUUID().toString().take(8)}","componentOwner":"bob",""" +
+                    """"group":{"groupKey":"org.example.test","isFake":false},""" +
+                    """"baseConfiguration":{"build":{"buildSystem":"MAVEN"},"requiredTools":["maven"]}}""",
+            ).andExpect(status().isUnprocessableEntity)
+        }
+    }
+
+    @Test
+    @DisplayName("SYS-067: a create with an empty BASE required-tools list on a non-editable field is accepted (201)")
+    fun `SYS-067 create with empty base required tools on a non-editable field is accepted`() {
+        withFieldConfig(mapOf("build" to mapOf("requiredTools" to mapOf("editable" to "none")))) {
+            adminPost(
+                """{"name":"crsb-${UUID.randomUUID().toString().take(8)}","componentOwner":"bob",""" +
+                    """"group":{"groupKey":"org.example.test","isFake":false},""" +
+                    """"baseConfiguration":{"build":{"buildSystem":"MAVEN"},"requiredTools":[]}}""",
+            ).andExpect(status().isCreated)
+        }
+    }
+
+    @Test
+    @DisplayName("SYS-067: a create with BASE required tools on a hidden field is accepted and the list is ignored (201)")
+    fun `SYS-067 create with base required tools on a hidden field is ignored`() {
+        withFieldConfig(mapOf("build" to mapOf("requiredTools" to mapOf("visibility" to "hidden")))) {
+            val body =
+                adminPost(
+                    """{"name":"crsb-${UUID.randomUUID().toString().take(8)}","componentOwner":"bob",""" +
+                        """"group":{"groupKey":"org.example.test","isFake":false},""" +
+                        """"baseConfiguration":{"build":{"buildSystem":"MAVEN"},"requiredTools":["maven"]}}""",
+                ).andExpect(status().isCreated)
+                    .andReturn()
+                    .response.contentAsString
+            val id = objectMapper.readTree(body)["id"].asText()
+            assertEquals(emptyList<String>(), storedBaseTools(id))
+        }
+    }
 }
