@@ -1447,7 +1447,7 @@ class ComponentManagementServiceImpl(
         // override on a non-editable field. Snapshot-diff keeps it change-based across
         // both scalar and marker attributes — an unchanged echo leaves the snapshot
         // equal and is allowed (the transaction rolls back on the thrown 403/422).
-        val effectiveChange = fieldOverrideAuditSnapshot(row) != beforeSnapshot
+        val effectiveChange = overrideEffectivelyChanged(row, beforeSnapshot, pendingTools)
         if (effectiveChange) {
             enforceOverrideEditable(row.overriddenAttribute!!)
         }
@@ -1581,8 +1581,6 @@ class ComponentManagementServiceImpl(
         desired: List<FieldOverrideUpsertRequest>,
         rmsBuildsCache: MutableMap<String, List<RMSBuild>> = mutableMapOf(),
     ): FieldOverrideApplyPlan {
-        fun isImportManaged(row: ComponentConfigurationEntity) = row.rowType == "MARKER" && row.overriddenAttribute !in MarkerAttributes.ALL
-
         val existing = component.configurations.filter { it.rowType in fieldOverrideRowTypes }
         val byId = existing.mapNotNull { row -> row.id?.let { it to row } }.toMap()
 
@@ -1594,23 +1592,7 @@ class ComponentManagementServiceImpl(
                 )
             }
         }
-        // An id-less entry repeating an existing row's attribute and range is that row: creating it
-        // would hit the unique key, because the old row is only deleted at flush.
-        val claimedIds = desired.mapNotNullTo(mutableSetOf()) { it.id }
-        val resolved =
-            desired.map { d ->
-                if (d.id != null) return@map d
-                val match =
-                    existing.firstOrNull { row ->
-                        row.id != null &&
-                            row.id !in claimedIds &&
-                            !isImportManaged(row) &&
-                            row.overriddenAttribute == d.overriddenAttribute &&
-                            normalizeRange(row.versionRange) == normalizeRange(d.versionRange)
-                    } ?: return@map d
-                claimedIds += match.id!!
-                d.copy(id = match.id)
-            }
+        val resolved = resolveOverrideIds(existing, desired)
         val keepIds = resolved.mapNotNull { it.id }.toSet()
         val pendingTools = LinkedHashMap<ComponentConfigurationEntity, List<String>>()
 
@@ -1643,13 +1625,15 @@ class ComponentManagementServiceImpl(
             // Gate-before-validation: an INVALID range/value on a non-editable override
             // yields the editability error (403/422), not a value-400. A valid change is
             // still gated change-based by the snapshot diff below.
-            gatingEditabilityOnInvalidPayload(d.overriddenAttribute) {
-                withFieldOverrideIndex(j) { applyOverrideUpsertPayload(component, row, d, excludeOverrideId = row.id) }
-            }?.let { pendingTools[row] = it }
+            val pending =
+                gatingEditabilityOnInvalidPayload(d.overriddenAttribute) {
+                    withFieldOverrideIndex(j) { applyOverrideUpsertPayload(component, row, d, excludeOverrideId = row.id) }
+                }
+            pending?.let { pendingTools[row] = it }
             // CRS-B: gate any actual change (value / markerChildren / range) to an
             // override on a non-editable field; an unchanged echo (combined Save
-            // re-sends the whole set) leaves the snapshot equal and is left alone.
-            val effectiveChange = fieldOverrideAuditSnapshot(row) != before
+            // re-sends the whole set) leaves the override as it was and is left alone.
+            val effectiveChange = overrideEffectivelyChanged(row, before, pending)
             if (effectiveChange) {
                 enforceOverrideEditable(d.overriddenAttribute)
             }
@@ -1703,6 +1687,47 @@ class ComponentManagementServiceImpl(
         }
         return FieldOverrideApplyPlan(created, updated, deletedSnapshots, pendingTools)
     }
+
+    /**
+     * An id-less entry repeating an existing row's attribute and range is that row: creating it
+     * would hit the unique key, because the old row is only deleted at flush. Returns [desired]
+     * in the same order, with such entries given the matched row's id.
+     */
+    private fun resolveOverrideIds(
+        existing: List<ComponentConfigurationEntity>,
+        desired: List<FieldOverrideUpsertRequest>,
+    ): List<FieldOverrideUpsertRequest> {
+        val claimedIds = desired.mapNotNullTo(mutableSetOf()) { it.id }
+        return desired.map { d ->
+            if (d.id != null) return@map d
+            val match =
+                existing.firstOrNull { row ->
+                    row.id != null &&
+                        row.id !in claimedIds &&
+                        !isImportManaged(row) &&
+                        row.overriddenAttribute == d.overriddenAttribute &&
+                        normalizeRange(row.versionRange) == normalizeRange(d.versionRange)
+                } ?: return@map d
+            claimedIds += match.id!!
+            d.copy(id = match.id)
+        }
+    }
+
+    private fun isImportManaged(row: ComponentConfigurationEntity) =
+        row.rowType == "MARKER" && row.overriddenAttribute !in MarkerAttributes.ALL
+
+    /**
+     * Whether an override's effective value changed. A required-tools list is written only after the
+     * flush, so the audit snapshot alone misses a tools-only change: the pending list is compared with
+     * the stored tools as a set. An unchanged echo, in any order, is not a change.
+     */
+    private fun overrideEffectivelyChanged(
+        row: ComponentConfigurationEntity,
+        before: Map<String, Any?>,
+        pendingTools: List<String>?,
+    ): Boolean =
+        fieldOverrideAuditSnapshot(row) != before ||
+            (pendingTools != null && pendingTools.toSet() != row.requiredToolJunctions.map { it.toolName }.toSet())
 
     /**
      * Set [row]'s range/value/markerChildren to the desired state in [d]
