@@ -5164,7 +5164,8 @@ class ComponentManagementServiceImpl(
                 mapOf(
                     "versionRange" to resp.versionRange,
                     "value" to resp.value,
-                    "markerChildren" to resp.markerChildren,
+                    // requiredTools in junction load order, so the same set in another order must compare equal.
+                    "markerChildren" to resp.markerChildren?.let { it.copy(requiredTools = it.requiredTools?.sorted()) },
                 ),
         )
     }
