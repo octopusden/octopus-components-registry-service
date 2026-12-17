@@ -1594,7 +1594,24 @@ class ComponentManagementServiceImpl(
                 )
             }
         }
-        val keepIds = desired.mapNotNull { it.id }.toSet()
+        // An id-less entry repeating an existing row's attribute and range is that row: creating it
+        // would hit the unique key, because the old row is only deleted at flush.
+        val claimedIds = desired.mapNotNullTo(mutableSetOf()) { it.id }
+        val resolved =
+            desired.map { d ->
+                if (d.id != null) return@map d
+                val match =
+                    existing.firstOrNull { row ->
+                        row.id != null &&
+                            row.id !in claimedIds &&
+                            !isImportManaged(row) &&
+                            row.overriddenAttribute == d.overriddenAttribute &&
+                            normalizeRange(row.versionRange) == normalizeRange(d.versionRange)
+                    } ?: return@map d
+                claimedIds += match.id!!
+                d.copy(id = match.id)
+            }
+        val keepIds = resolved.mapNotNull { it.id }.toSet()
         val pendingTools = LinkedHashMap<ComponentConfigurationEntity, List<String>>()
 
         // 1) DELETE editable rows omitted from the desired set (orphanRemoval on flush).
@@ -1613,7 +1630,7 @@ class ComponentManagementServiceImpl(
 
         // 2) UPDATE existing editable rows referenced by id.
         val updated = mutableListOf<Pair<ComponentConfigurationEntity, Map<String, Any?>>>()
-        desired.withIndex().filter { it.value.id != null }.forEach { (j, d) ->
+        resolved.withIndex().filter { it.value.id != null }.forEach { (j, d) ->
             val row = byId.getValue(d.id!!)
             if (isImportManaged(row)) return@forEach // preserve; ignore client echo
             // CRS-B: hidden-attribute rows are stripped — preserved as-is, incoming change ignored.
@@ -1650,7 +1667,7 @@ class ComponentManagementServiceImpl(
 
         // 3) CREATE rows without an id.
         val created = mutableListOf<ComponentConfigurationEntity>()
-        desired.withIndex().filter { it.value.id == null }.forEach { (j, d) ->
+        resolved.withIndex().filter { it.value.id == null }.forEach { (j, d) ->
             // CRS-B: hidden-attribute create is silently dropped (strip); otherwise a new
             // override is a value change on the overridden attribute — gate it.
             if (isHiddenOverrideAttribute(d.overriddenAttribute)) return@forEach
