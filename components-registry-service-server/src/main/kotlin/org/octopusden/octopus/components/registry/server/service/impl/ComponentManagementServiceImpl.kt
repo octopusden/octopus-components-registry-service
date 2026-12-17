@@ -486,7 +486,7 @@ class ComponentManagementServiceImpl(
         syncLabels(saved.id!!, canonicalizedLabels)
         syncSystems(saved.id!!, canonicalizedSystems)
         val baseRequiredTools =
-            baseConfigRequest.requiredTools?.takeUnless { fieldConfigService.isHidden("build.requiredTools") }
+            baseConfigRequest.requiredTools?.takeUnless { fieldConfigService.isHidden(MarkerAttributes.BUILD_REQUIRED_TOOLS) }
         if (baseRequiredTools != null) syncRequiredTools(baseConfig.id!!, baseRequiredTools)
 
         // Refresh in-memory junction collections so the response DTO reflects the
@@ -948,7 +948,7 @@ class ComponentManagementServiceImpl(
             request.baseConfiguration?.let { patch ->
                 val base = ensureBase()
                 applyBaseConfigurationPatch(base, patch)
-                base.takeIf { patch.requiredTools != null && !fieldConfigService.isHidden("build.requiredTools") }
+                base.takeIf { patch.requiredTools != null && !fieldConfigService.isHidden(MarkerAttributes.BUILD_REQUIRED_TOOLS) }
             }
         // SYS-116: the hotfix version format lives on BASE; blank clears.
         request.jiraHotfixVersionFormat?.let {
@@ -1572,12 +1572,13 @@ class ComponentManagementServiceImpl(
      * are out of scope: never updated or deleted, and a client echo of one (by id)
      * is preserved as a no-op.
      *
-     * Moving a row onto a range that another row of the request frees (or that an omitted row
-     * still holds) is accepted: the unique key is DEFERRED to commit (V20), and the omitted row is
-     * deleted in the same transaction. Known limitation (shared with sequential standalone
-     * updates): a request that SWAPS two existing rows' ranges on the same attribute is rejected
-     * by the in-memory disjoint-range check, because each update validates against the other row
-     * still at its old range. Such a swap must be done in two saves (or delete + create).
+     * Entries are validated in request order, each against the live collection. Accepted: a row
+     * moved off a range leaves room for a new row on that range; a row moved onto the range of an
+     * omitted row (the omitted row is deleted; the unique key is DEFERRED to commit, V20); a row
+     * moved onto a range that an EARLIER entry of the request left. Rejected: a row moved onto the
+     * range of a row that a LATER entry moves away, because it is checked against that row's old
+     * range. So a swap of two rows' ranges is rejected in both orders; it must be done in two
+     * saves (or delete + create).
      */
     private fun applyFieldOverrideDesiredSet(
         component: ComponentEntity,
@@ -2710,7 +2711,7 @@ class ComponentManagementServiceImpl(
         // Compared as sets: the same tools in another order are not a change.
         request.baseConfiguration?.requiredTools?.let {
             enforceFieldEditable(
-                "build.requiredTools",
+                MarkerAttributes.BUILD_REQUIRED_TOOLS,
                 it.toSet(),
                 (base?.requiredToolJunctions?.map { j -> j.toolName } ?: emptyList()).toSet(),
             )
@@ -2805,7 +2806,7 @@ class ComponentManagementServiceImpl(
         }
         // An empty list is no value, so only a non-empty list on a non-editable field is refused.
         request.baseConfiguration?.requiredTools?.takeIf { it.isNotEmpty() }?.let {
-            enforceFieldEditable("build.requiredTools", it.toSet(), null)
+            enforceFieldEditable(MarkerAttributes.BUILD_REQUIRED_TOOLS, it.toSet(), null)
         }
     }
 
