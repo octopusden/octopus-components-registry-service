@@ -1,32 +1,17 @@
 package org.octopusden.octopus.components.registry.server.controller
 
-import com.fasterxml.jackson.databind.ObjectMapper
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.DisplayName
-import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.Timeout
-import org.octopusden.cloud.commons.security.client.AuthServerClient
-import org.octopusden.octopus.components.registry.server.ComponentRegistryServiceApplication
+import org.octopusden.octopus.components.registry.server.support.PostgresV4TestBase
 import org.octopusden.octopus.components.registry.server.support.adminJwt
-import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc
-import org.springframework.boot.test.context.SpringBootTest
-import org.springframework.boot.test.mock.mockito.MockBean
 import org.springframework.http.MediaType
-import org.springframework.test.annotation.DirtiesContext
-import org.springframework.test.context.ActiveProfiles
-import org.springframework.test.context.DynamicPropertyRegistry
-import org.springframework.test.context.DynamicPropertySource
-import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.ResultActions
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
-import org.testcontainers.containers.PostgreSQLContainer
-import java.nio.file.Paths
 import java.util.UUID
 
 /**
@@ -35,32 +20,7 @@ import java.util.UUID
  * `(component_id, doc_component_key, major_version)` unique constraint. Real flush against
  * PostgreSQL is required: the collision only appears at the database.
  */
-@Tag("integration")
-@AutoConfigureMockMvc
-@SpringBootTest(
-    webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-    classes = [ComponentRegistryServiceApplication::class],
-)
-@ActiveProfiles("common", "test-db-validate")
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
-@Timeout(180)
-class DocLinksPatchTest {
-    @MockBean
-    @Suppress("UnusedPrivateProperty")
-    private lateinit var authServerClient: AuthServerClient
-
-    @Autowired
-    private lateinit var mvc: MockMvc
-
-    @Autowired
-    private lateinit var objectMapper: ObjectMapper
-
-    init {
-        val testResourcesPath =
-            Paths.get(DocLinksPatchTest::class.java.getResource("/expected-data")!!.toURI()).parent
-        System.setProperty("COMPONENTS_REGISTRY_SERVICE_TEST_DATA_DIR", testResourcesPath.toString())
-    }
-
+class DocLinksPatchTest : PostgresV4TestBase() {
     private fun sfx() = UUID.randomUUID().toString().take(8)
 
     private fun createOk(body: String): String {
@@ -193,22 +153,5 @@ class DocLinksPatchTest {
         assertEquals(1, docs.size())
         assertEquals(a, docs[0]["docComponentKey"].asText())
         assertTrue(docs[0]["majorVersion"]?.isNull ?: true)
-    }
-
-    companion object {
-        // Flyway-managed PostgreSQL schema: the table-level unique constraint on
-        // (component_id, doc_component_key, major_version) exists only there, not in H2 ddl-auto.
-        @JvmStatic
-        val postgres =
-            PostgreSQLContainer("postgres:16-alpine")
-                .apply { start() }
-
-        @DynamicPropertySource
-        @JvmStatic
-        fun configureProperties(registry: DynamicPropertyRegistry) {
-            registry.add("spring.datasource.url", postgres::getJdbcUrl)
-            registry.add("spring.datasource.username", postgres::getUsername)
-            registry.add("spring.datasource.password", postgres::getPassword)
-        }
     }
 }

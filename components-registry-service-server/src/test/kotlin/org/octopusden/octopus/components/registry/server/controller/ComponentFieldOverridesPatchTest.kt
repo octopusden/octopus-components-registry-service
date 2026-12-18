@@ -1,33 +1,22 @@
 package org.octopusden.octopus.components.registry.server.controller
 
 import com.fasterxml.jackson.databind.JsonNode
-import com.fasterxml.jackson.databind.ObjectMapper
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.DisplayName
-import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.Timeout
-import org.octopusden.cloud.commons.security.client.AuthServerClient
-import org.octopusden.octopus.components.registry.server.ComponentRegistryServiceApplication
 import org.octopusden.octopus.components.registry.server.entity.ComponentConfigurationEntity
 import org.octopusden.octopus.components.registry.server.entity.VcsSettingsEntryEntity
 import org.octopusden.octopus.components.registry.server.repository.ComponentConfigurationRepository
 import org.octopusden.octopus.components.registry.server.repository.ComponentRepository
+import org.octopusden.octopus.components.registry.server.support.PostgresV4TestBase
 import org.octopusden.octopus.components.registry.server.support.adminJwt
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc
-import org.springframework.boot.test.context.SpringBootTest
-import org.springframework.boot.test.mock.mockito.MockBean
 import org.springframework.http.MediaType
-import org.springframework.test.annotation.DirtiesContext
-import org.springframework.test.context.ActiveProfiles
-import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
-import java.nio.file.Paths
 import java.util.UUID
 
 /**
@@ -40,40 +29,15 @@ import java.util.UUID
  * Applied in the same transaction as the component update; import-managed
  * markers (group-artifact-pattern) are out of scope and preserved.
  *
- * Integration test (ft-db = H2 + auto-migrate): drives the real V4 PATCH and
+ * Integration test (PostgreSQL, PostgresV4TestBase): drives the real V4 PATCH and
  * reads overrides back through the field-override list API.
  */
-@AutoConfigureMockMvc
-@SpringBootTest(
-    webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-    classes = [ComponentRegistryServiceApplication::class],
-)
-@ActiveProfiles("common", "ft-db")
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
-@Timeout(180)
-@Tag("integration")
-class ComponentFieldOverridesPatchTest {
-    @MockBean
-    @Suppress("UnusedPrivateProperty")
-    private lateinit var authServerClient: AuthServerClient
-
-    @Autowired
-    private lateinit var mvc: MockMvc
-
-    @Autowired
-    private lateinit var objectMapper: ObjectMapper
-
+class ComponentFieldOverridesPatchTest : PostgresV4TestBase() {
     @Autowired
     private lateinit var configurationRepository: ComponentConfigurationRepository
 
     @Autowired
     private lateinit var componentRepository: ComponentRepository
-
-    init {
-        val testResourcesPath =
-            Paths.get(ComponentFieldOverridesPatchTest::class.java.getResource("/expected-data")!!.toURI()).parent
-        System.setProperty("COMPONENTS_REGISTRY_SERVICE_TEST_DATA_DIR", testResourcesPath.toString())
-    }
 
     @Test
     @DisplayName("PATCH fieldOverrides=[create] adds a new override in the same request")
@@ -96,7 +60,7 @@ class ComponentFieldOverridesPatchTest {
         val id = newComponent()
         seedOverride(id, "build.buildFilePath", "[1.0,2.0)", "FileA")
         // A component-only PATCH (no fieldOverrides key) must not wipe overrides.
-        patchComponent(id, """"displayName":"Renamed"""")
+        patchComponent(id, """"displayName":"Renamed-${UUID.randomUUID()}"""")
         assertEquals(1, listFieldOverrides(id).size, "overrides must survive a fieldOverrides-absent PATCH")
     }
 
@@ -132,12 +96,14 @@ class ComponentFieldOverridesPatchTest {
     fun `patch component field and overrides together`() {
         val id = newComponent()
         val before = currentVersion(id)
+        val displayName = "Combined-${UUID.randomUUID()}"
         patchComponent(
             id,
-            """"displayName":"Combined","fieldOverrides":[{"overriddenAttribute":"build.buildFilePath","versionRange":"[1.0,2.0)","value":"FileA"}]""",
+            """"displayName":"$displayName",""" +
+                """"fieldOverrides":[{"overriddenAttribute":"build.buildFilePath","versionRange":"[1.0,2.0)","value":"FileA"}]""",
         )
         val detail = getComponent(id)
-        assertEquals("Combined", detail["displayName"].asText())
+        assertEquals(displayName, detail["displayName"].asText())
         assertEquals(1, listFieldOverrides(id).size)
         assertEquals(before + 1, detail["version"].asLong(), "one combined PATCH must bump the version exactly once")
     }
@@ -333,6 +299,178 @@ class ComponentFieldOverridesPatchTest {
     }
 
     // ── helpers ────────────────────────────────────────────────────────────
+
+    @Test
+    @DisplayName("SYS-065: an entry without id that matches an override's attribute and range updates it in place")
+    fun `SYS-065 entry without id updates the override with the same attribute and range`() {
+        val id = newComponent()
+        val overrideId = seedOverride(id, "build.javaVersion", "[1.0,2.0)", "11")
+        patchComponent(
+            id,
+            """"fieldOverrides":[{"overriddenAttribute":"build.javaVersion","versionRange":"[1.0,2.0)","value":"17"}]""",
+        )
+        val overrides = listFieldOverrides(id)
+        assertEquals(1, overrides.size)
+        assertEquals(overrideId, overrides[0]["id"].asText(), "the existing row is updated, not replaced")
+        assertEquals("17", overrides[0]["value"].asText(), "the new value must be persisted")
+    }
+
+    @Test
+    @DisplayName("SYS-065: an entry without id whose range has extra whitespace matches the stored range and updates it")
+    fun `SYS-065 entry without id with a spaced range updates the override`() {
+        val id = newComponent()
+        val overrideId = seedOverride(id, "build.javaVersion", "[1.0,2.0)", "11")
+        patchComponent(
+            id,
+            """"fieldOverrides":[{"overriddenAttribute":"build.javaVersion","versionRange":"[1.0, 2.0)","value":"17"}]""",
+        )
+        val overrides = listFieldOverrides(id)
+        assertEquals(1, overrides.size)
+        assertEquals(overrideId, overrides[0]["id"].asText(), "the range is normalised, so the existing row is updated")
+        assertEquals("[1.0,2.0)", overrides[0]["versionRange"].asText())
+        assertEquals("17", overrides[0]["value"].asText())
+    }
+
+    @Test
+    @DisplayName("SYS-065: one PATCH moves an override to a free range (a new row on A's old range, B kept) → 200")
+    fun `SYS-065 one PATCH moves an override to a free range and a new row takes its old range`() {
+        val id = newComponent()
+        val a = seedOverride(id, "build.javaVersion", "[1.0,2.0)", "11")
+        val b = seedOverride(id, "build.javaVersion", "[2.0,3.0)", "12")
+        val before = currentVersion(id)
+        patchComponent(
+            id,
+            """"fieldOverrides":[""" +
+                """{"id":"$a","overriddenAttribute":"build.javaVersion","versionRange":"[3.0,4.0)","value":"11"},""" +
+                """{"overriddenAttribute":"build.javaVersion","versionRange":"[1.0,2.0)","value":"17"},""" +
+                """{"id":"$b","overriddenAttribute":"build.javaVersion","versionRange":"[2.0,3.0)","value":"12"}""" +
+                "]",
+        )
+        val rows = listFieldOverrides(id)
+        assertEquals(3, rows.size, "A, B and the new row on A's old range must all be stored: $rows")
+        assertEquals("[3.0,4.0)", rows.single { it["id"].asText() == a }["versionRange"].asText())
+        assertEquals("[2.0,3.0)", rows.single { it["id"].asText() == b }["versionRange"].asText())
+        val created = rows.single { it["id"].asText() !in setOf(a, b) }
+        assertEquals("[1.0,2.0)", created["versionRange"].asText())
+        assertEquals("17", created["value"].asText())
+        assertEquals(before + 1, currentVersion(id), "one PATCH bumps the version by exactly one")
+    }
+
+    @Test
+    @DisplayName("SYS-065: a move onto a range left by an EARLIER entry is accepted (200); the reverse order is rejected (400)")
+    fun `SYS-065 a move onto a range left by an earlier entry is accepted and the reverse order is rejected`() {
+        fun seedPair(): Pair<String, Pair<String, String>> {
+            val id = newComponent()
+            val a = seedOverride(id, "build.javaVersion", "[1.0,2.0)", "11")
+            val b = seedOverride(id, "build.javaVersion", "[2.0,3.0)", "12")
+            return id to (a to b)
+        }
+        val (id, ab) = seedPair()
+        val (a, b) = ab
+        patchComponent(
+            id,
+            """"fieldOverrides":[""" +
+                """{"id":"$a","overriddenAttribute":"build.javaVersion","versionRange":"[3.0,4.0)","value":"11"},""" +
+                """{"id":"$b","overriddenAttribute":"build.javaVersion","versionRange":"[1.0,2.0)","value":"12"}""" +
+                "]",
+        )
+        val rows = listFieldOverrides(id)
+        assertEquals("[3.0,4.0)", rows.single { it["id"].asText() == a }["versionRange"].asText())
+        assertEquals("[1.0,2.0)", rows.single { it["id"].asText() == b }["versionRange"].asText())
+
+        val (reversedId, reversedPair) = seedPair()
+        val (ra, rb) = reversedPair
+        patchComponentExpectingBadRequest(
+            reversedId,
+            """"fieldOverrides":[""" +
+                """{"id":"$rb","overriddenAttribute":"build.javaVersion","versionRange":"[1.0,2.0)","value":"12"},""" +
+                """{"id":"$ra","overriddenAttribute":"build.javaVersion","versionRange":"[3.0,4.0)","value":"11"}""" +
+                "]",
+        )
+    }
+
+    @Test
+    @DisplayName("SYS-065: one PATCH moves an override onto the range of a row it omits (the omitted row is deleted) → 200")
+    fun `SYS-065 one PATCH moves an override onto the range of an omitted row`() {
+        val id = newComponent()
+        val a = seedOverride(id, "build.javaVersion", "[1.0,2.0)", "11")
+        seedOverride(id, "build.javaVersion", "[2.0,3.0)", "12")
+        val before = currentVersion(id)
+        patchComponent(
+            id,
+            """"fieldOverrides":[{"id":"$a","overriddenAttribute":"build.javaVersion","versionRange":"[2.0,3.0)","value":"11"}]""",
+        )
+        val rows = listFieldOverrides(id)
+        assertEquals(1, rows.size, "B is omitted, so it is deleted: $rows")
+        assertEquals(a, rows[0]["id"].asText(), "A is updated in place")
+        assertEquals("[2.0,3.0)", rows[0]["versionRange"].asText())
+        assertEquals(before + 1, currentVersion(id), "one PATCH bumps the version by exactly one")
+    }
+
+    @Test
+    @DisplayName("SYS-065: one PATCH that swaps two override ranges by id is rejected (400); each row validates against the other")
+    fun `SYS-065 swapping two override ranges by id in one PATCH is rejected`() {
+        val id = newComponent()
+        val a = seedOverride(id, "build.javaVersion", "[1.0,2.0)", "11")
+        val b = seedOverride(id, "build.javaVersion", "[2.0,3.0)", "12")
+        patchComponentExpectingBadRequest(
+            id,
+            """"fieldOverrides":[""" +
+                """{"id":"$a","overriddenAttribute":"build.javaVersion","versionRange":"[2.0,3.0)","value":"11"},""" +
+                """{"id":"$b","overriddenAttribute":"build.javaVersion","versionRange":"[1.0,2.0)","value":"12"}""" +
+                "]",
+        )
+    }
+
+    @Test
+    @DisplayName("SYS-067: one PATCH moves a build.requiredTools override and creates a new row on its old range → 200")
+    fun `SYS-067 one PATCH moves a required-tools override to a free range and a new row takes its old range`() {
+        val id = newComponent()
+        val a = seedRequiredTools(id, "[1.0,2.0)", listOf("maven"))
+        val b = seedRequiredTools(id, "[2.0,3.0)", listOf("gradle"))
+        val before = currentVersion(id)
+        patchComponent(
+            id,
+            """"fieldOverrides":[""" +
+                """{"id":"$a","overriddenAttribute":"build.requiredTools","versionRange":"[3.0,4.0)",""" +
+                """"markerChildren":{"requiredTools":["maven"]}},""" +
+                """{"overriddenAttribute":"build.requiredTools","versionRange":"[1.0,2.0)",""" +
+                """"markerChildren":{"requiredTools":["gradle"]}},""" +
+                """{"id":"$b","overriddenAttribute":"build.requiredTools","versionRange":"[2.0,3.0)",""" +
+                """"markerChildren":{"requiredTools":["gradle"]}}""" +
+                "]",
+        )
+        val rows = listFieldOverrides(id).filter { it["overriddenAttribute"].asText() == "build.requiredTools" }
+        assertEquals(3, rows.size, "A, B and the new row on A's old range must all be stored: $rows")
+        assertEquals("[3.0,4.0)", rows.single { it["id"].asText() == a }["versionRange"].asText())
+        assertEquals("[2.0,3.0)", rows.single { it["id"].asText() == b }["versionRange"].asText())
+        val created = rows.single { it["id"].asText() !in setOf(a, b) }
+        assertEquals("[1.0,2.0)", created["versionRange"].asText())
+        val storedTools =
+            getComponent(id)["configurations"].single { it["id"].asText() == created["id"].asText() }["requiredTools"]
+        assertEquals(listOf("gradle"), storedTools.map { it.asText() })
+        assertEquals(before + 1, currentVersion(id), "one PATCH bumps the version by exactly one")
+    }
+
+    private fun seedRequiredTools(
+        componentId: String,
+        range: String,
+        tools: List<String>,
+    ): String {
+        val body = mvc
+            .perform(
+                post("/rest/api/4/components/$componentId/field-overrides")
+                    .with(adminJwt())
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(
+                        """{"overriddenAttribute":"build.requiredTools","versionRange":"$range",""" +
+                            """"markerChildren":{"requiredTools":${objectMapper.writeValueAsString(tools)}}}""",
+                    ),
+            ).andExpect(status().isCreated)
+            .andReturn()
+            .response.contentAsString
+        return objectMapper.readTree(body)["id"].asText()
+    }
 
     /** Seed a composite (multi-segment) `vcs.settings` MARKER row directly via the repository — the
      *  public POST rejects composites, so a legacy DSL-imported composite can only be created here. */
