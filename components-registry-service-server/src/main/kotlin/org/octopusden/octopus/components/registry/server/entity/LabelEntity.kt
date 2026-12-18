@@ -1,20 +1,24 @@
 package org.octopusden.octopus.components.registry.server.entity
+
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
+import jakarta.persistence.GeneratedValue
+import jakarta.persistence.GenerationType
 import jakarta.persistence.Id
 import jakarta.persistence.Table
 import org.hibernate.annotations.CreationTimestamp
 import org.hibernate.annotations.UpdateTimestamp
 import java.time.Instant
+import java.util.UUID
 
 @Entity
 @Table(name = "labels")
 class LabelEntity(
     @Id
-    @Column(name = "code", length = 100, nullable = false)
-    var code: String = "",
-    @Column(name = "name")
-    var name: String? = null,
+    @GeneratedValue(strategy = GenerationType.UUID)
+    var id: UUID? = null,
+    @Column(name = "value", length = 100, nullable = false, unique = true)
+    var value: String = "",
     @Column(name = "description", columnDefinition = "TEXT")
     var description: String? = null,
     @CreationTimestamp

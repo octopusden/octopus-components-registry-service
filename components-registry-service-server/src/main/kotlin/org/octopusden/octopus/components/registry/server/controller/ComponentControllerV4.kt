@@ -148,13 +148,10 @@ class ComponentControllerV4(
         @RequestBody usernames: List<String>,
     ): Map<String, Boolean?> = employeeDirectory.statuses(usernames)
 
-    // Distinct label codes currently in use on at least one component, sorted
-    // ascending. Sourced from the component_labels junction, NOT from the
-    // master LabelEntity table — see ComponentLabelRepository.findDistinctLabelCodes
-    // for rationale. Mirrors /meta/owners in shape and intent.
+    // Distinct label values currently in use on at least one component, sorted ascending.
     @GetMapping("/meta/labels")
     @PreAuthorize("@permissionEvaluator.hasPermission('ACCESS_COMPONENTS')")
-    fun getDistinctLabels(): List<String> = componentLabelRepository.findDistinctLabelCodes()
+    fun getDistinctLabels(): List<String> = componentLabelRepository.findDistinctLabelValues()
 
     // Distinct system codes currently in use on at least one component, sorted
     // ascending. Sourced from the component_systems junction, NOT from the
@@ -186,18 +183,12 @@ class ComponentControllerV4(
     @PreAuthorize("@permissionEvaluator.hasPermission('ACCESS_COMPONENTS')")
     fun getDistinctGroupKeys(): List<String> = componentGroupRepository.findDistinctGroupKeys()
 
-    // Full master-table dictionary variants of /meta/labels and /meta/systems.
-    // The legacy `/meta/labels` and `/meta/systems` endpoints are sourced from
-    // the M:N junctions and advertise only codes currently attached to at
-    // least one component — correct for filter-bar pickers that filter
-    // existing data. The Portal's editor multi-select needs the FULL master
-    // dictionary so admin-seeded codes that no component carries yet are
-    // still selectable. These endpoints expose every row in the `labels` /
-    // `systems` master table, sorted ascending. Same `ACCESS_COMPONENTS`
-    // permission as the junction-sourced variants.
+    // Full master-table dictionary variant of /meta/labels. Deprecated: the full labels dictionary
+    // (with value/description) now lives on GET /rest/api/4/labels.
+    @Deprecated("Use GET /rest/api/4/labels instead")
     @GetMapping("/meta/labels/dictionary")
     @PreAuthorize("@permissionEvaluator.hasPermission('ACCESS_COMPONENTS')")
-    fun getAllLabels(): List<String> = labelRepository.findAllCodesSorted()
+    fun getAllLabels(): List<String> = labelRepository.findAllValuesSorted()
 
     @GetMapping("/meta/systems/dictionary")
     @PreAuthorize("@permissionEvaluator.hasPermission('ACCESS_COMPONENTS')")

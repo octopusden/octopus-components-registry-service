@@ -11,6 +11,7 @@ import org.octopusden.octopus.components.registry.server.entity.ComponentConfigu
 import org.octopusden.octopus.components.registry.server.entity.ComponentEntity
 import org.octopusden.octopus.components.registry.server.entity.ComponentLabelEntity
 import org.octopusden.octopus.components.registry.server.entity.ComponentSystemEntity
+import org.octopusden.octopus.components.registry.server.entity.LabelEntity
 import org.octopusden.octopus.components.registry.server.entity.TeamcityProjectEntity
 import org.octopusden.octopus.components.registry.server.entity.VcsSettingsEntryEntity
 import org.octopusden.octopus.components.registry.server.entity.VersionLineEntity
@@ -101,8 +102,8 @@ class ComponentSummaryMapperTest {
     fun labels_mappedFromLabelJunctions() {
         val component = minimalComponent()
         val id = component.id!!
-        component.labelJunctions.add(ComponentLabelEntity(componentId = id, labelCode = "backend"))
-        component.labelJunctions.add(ComponentLabelEntity(componentId = id, labelCode = "core"))
+        component.labelJunctions.add(ComponentLabelEntity(componentId = id, label = LabelEntity(value = "backend")))
+        component.labelJunctions.add(ComponentLabelEntity(componentId = id, label = LabelEntity(value = "core")))
 
         assertEquals(listOf("backend", "core"), component.toSummaryResponse().labels)
     }

@@ -139,7 +139,7 @@ class Sys067LabelSyncPostgresTest {
 
         assertEquals(
             setOf(keep, add),
-            componentLabelRepository.findByComponentId(UUID.fromString(id)).map { it.labelCode }.toSet(),
+            componentLabelRepository.findValuesByComponentId(UUID.fromString(id)).toSet(),
             "component_labels must hold both labels on PostgreSQL after add",
         )
     }

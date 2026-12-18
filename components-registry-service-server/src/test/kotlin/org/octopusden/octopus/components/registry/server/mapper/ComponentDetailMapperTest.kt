@@ -15,6 +15,7 @@ import org.octopusden.octopus.components.registry.server.entity.ComponentLabelEn
 import org.octopusden.octopus.components.registry.server.entity.ComponentSystemEntity
 import org.octopusden.octopus.components.registry.server.entity.DistributionMavenArtifactEntity
 import org.octopusden.octopus.components.registry.server.entity.DistributionSecurityGroupEntity
+import org.octopusden.octopus.components.registry.server.entity.LabelEntity
 import org.octopusden.octopus.components.registry.server.entity.TeamcityProjectEntity
 import org.octopusden.octopus.components.registry.server.entity.VcsSettingsEntryEntity
 import org.octopusden.octopus.components.registry.server.entity.VersionLineEntity
@@ -214,8 +215,8 @@ class ComponentDetailMapperTest {
     fun labelJunctions_mapsToLabelsSet() {
         val component = minimalComponent()
         val id = component.id!!
-        component.labelJunctions.add(ComponentLabelEntity(componentId = id, labelCode = "backend"))
-        component.labelJunctions.add(ComponentLabelEntity(componentId = id, labelCode = "internal"))
+        component.labelJunctions.add(ComponentLabelEntity(componentId = id, label = LabelEntity(value = "backend")))
+        component.labelJunctions.add(ComponentLabelEntity(componentId = id, label = LabelEntity(value = "internal")))
 
         assertEquals(setOf("backend", "internal"), component.toDetailResponse().labels)
     }

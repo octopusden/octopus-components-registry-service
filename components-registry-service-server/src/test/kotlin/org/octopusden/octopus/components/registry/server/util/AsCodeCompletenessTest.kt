@@ -24,6 +24,7 @@ import org.octopusden.octopus.components.registry.server.entity.DistributionGene
 import org.octopusden.octopus.components.registry.server.entity.DistributionMavenArtifactEntity
 import org.octopusden.octopus.components.registry.server.entity.DistributionPackageEntity
 import org.octopusden.octopus.components.registry.server.entity.DistributionSecurityGroupEntity
+import org.octopusden.octopus.components.registry.server.entity.LabelEntity
 import org.octopusden.octopus.components.registry.server.entity.TeamcityProjectEntity
 import org.octopusden.octopus.components.registry.server.entity.VcsSettingsEntryEntity
 import org.octopusden.octopus.components.registry.server.entity.VersionLineEntity
@@ -78,7 +79,7 @@ class AsCodeCompletenessTest {
                 ComponentDocLinkEntity(component = component, docComponentKey = "d"),
                 ComponentReleaseManagerEntity(component = component, username = "u"),
                 ComponentSecurityChampionEntity(component = component, username = "u"),
-                ComponentLabelEntity(labelCode = "l"),
+                ComponentLabelEntity(label = LabelEntity(value = "l")),
                 ComponentSystemEntity(systemCode = "s"),
             )
         private val rowChildren: List<Pair<String, Any>> =
@@ -300,8 +301,9 @@ class AsCodeCompletenessTest {
                 "ComponentSecurityChampionEntity.component" to "parent link",
                 "ComponentSecurityChampionEntity.sortOrder" to "order of the list",
                 "ComponentLabelEntity.componentId" to "parent link",
+                "ComponentLabelEntity.labelId" to "dictionary link id",
                 "ComponentLabelEntity.component" to "parent link",
-                "ComponentLabelEntity.label" to "dictionary link of labelCode",
+                "ComponentLabelEntity.label" to "dictionary link of value",
                 "ComponentSystemEntity.componentId" to "parent link",
                 "ComponentSystemEntity.component" to "parent link",
                 "ComponentSystemEntity.system" to "dictionary link of systemCode",

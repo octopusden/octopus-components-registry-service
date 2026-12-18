@@ -172,14 +172,14 @@ class MigrationIntegrationTest {
     @DisplayName("MIG-032: labels dictionary populated — Label2 from TESTONE, java/sql from TEST_COMPONENT3")
     fun mig032_labelsDictionaryPopulated() {
         // TESTONE has labels = ['Label2']
-        val label2 = labelRepository.findByCode("Label2")
+        val label2 = labelRepository.findByValue("Label2")
         assertNotNull(label2, "Label 'Label2' must be in labels dictionary after migration")
 
         // TEST_COMPONENT3 has labels = ['java', 'sql']
-        val javaLabel = labelRepository.findByCode("java")
+        val javaLabel = labelRepository.findByValue("java")
         assertNotNull(javaLabel, "Label 'java' must be in labels dictionary after migration")
 
-        val sqlLabel = labelRepository.findByCode("sql")
+        val sqlLabel = labelRepository.findByValue("sql")
         assertNotNull(sqlLabel, "Label 'sql' must be in labels dictionary after migration")
     }
 

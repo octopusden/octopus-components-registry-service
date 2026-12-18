@@ -80,6 +80,7 @@ import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Instant
+import java.util.UUID
 
 /**
  * Schema-v2 DSL → DB import pipeline (MIG-039, §6).
@@ -155,7 +156,7 @@ class ImportServiceImpl(
      * `migrateAllComponents()`) shares the cache as intended.
      */
     private val knownSystemCodes: ThreadLocal<MutableSet<String>?> = ThreadLocal.withInitial { null }
-    private val knownLabelCodes: ThreadLocal<MutableSet<String>?> = ThreadLocal.withInitial { null }
+    private val knownLabelCodes: ThreadLocal<MutableMap<String, UUID>?> = ThreadLocal.withInitial { null }
     private val knownToolNames: ThreadLocal<MutableSet<String>?> = ThreadLocal.withInitial { null }
 
     // =========================================================================
@@ -333,7 +334,7 @@ class ImportServiceImpl(
         // `findAll` throws) is still cleaned up by the same finally.
         try {
             knownSystemCodes.set(systemRepository.findAll().mapTo(HashSet()) { it.code })
-            knownLabelCodes.set(labelRepository.findAll().mapTo(HashSet()) { it.code })
+            knownLabelCodes.set(labelRepository.findAll().associate { it.value to it.id!! }.toMutableMap())
             knownToolNames.set(toolRepository.findAll().mapTo(HashSet()) { it.name })
 
             // §6.2 Two-pass component import
@@ -880,27 +881,22 @@ class ImportServiceImpl(
             val labels = commonDefaultsCache.labels?.toSet() ?: return
             if (labels.isEmpty()) return
             // Batch upsert: one findAll() + one saveAll(). The prod DSL has hundreds of
-            // labels — the per-label `findByCode + save` pattern was the single biggest
+            // labels — the per-label `findByValue + save` pattern was the single biggest
             // dictionary cost (measured ~3.3 s in prod-scale local runs).
-            val existing = labelRepository.findAll().mapTo(HashSet<String>(labels.size)) { it.code }
-            val toSave = labels.filter { it !in existing }.map { LabelEntity(code = it) }
+            val existing = labelRepository.findAll().mapTo(HashSet<String>(labels.size)) { it.value }
+            val toSave = labels.filter { it !in existing }.map { LabelEntity(value = it) }
             if (toSave.isNotEmpty()) labelRepository.saveAll(toSave)
         } catch (e: Exception) {
             LOG.warn("Could not seed labels from defaults: {}", e.message)
         }
     }
 
-    private fun upsertLabel(code: String) {
+    private fun upsertLabel(value: String): UUID {
         val cache = knownLabelCodes.get()
         if (cache != null) {
-            if (cache.add(code)) {
-                labelRepository.save(LabelEntity(code = code))
-            }
-            return
+            return cache.getOrPut(value) { labelRepository.saveAndFlush(LabelEntity(value = value)).id!! }
         }
-        if (labelRepository.findByCode(code) == null) {
-            labelRepository.save(LabelEntity(code = code))
-        }
+        return labelRepository.findByValue(value)?.id ?: labelRepository.saveAndFlush(LabelEntity(value = value)).id!!
     }
 
     // =========================================================================
@@ -1582,14 +1578,10 @@ class ImportServiceImpl(
         cfg: EscrowModuleConfig,
     ) {
         val labels = cfg.labels ?: return
-        for (code in labels) {
-            upsertLabel(code) // ensure dictionary exists
-            val junction =
-                ComponentLabelEntity(
-                    componentId = component.id!!,
-                    labelCode = code,
-                )
-            componentLabelRepository.save(junction)
+        for (value in labels) {
+            componentLabelRepository.save(
+                ComponentLabelEntity(componentId = component.id!!, labelId = upsertLabel(value)),
+            )
         }
     }
 
