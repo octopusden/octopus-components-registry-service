@@ -485,7 +485,8 @@ class ComponentManagementServiceImpl(
         // persisted via their own repositories AFTER the parent has an assigned id.
         syncLabels(saved.id!!, canonicalizedLabels)
         syncSystems(saved.id!!, canonicalizedSystems)
-        val baseRequiredTools = baseConfigRequest.requiredTools
+        val baseRequiredTools =
+            baseConfigRequest.requiredTools?.takeUnless { fieldConfigService.isHidden(MarkerAttributes.BUILD_REQUIRED_TOOLS) }
         if (baseRequiredTools != null) syncRequiredTools(baseConfig.id!!, baseRequiredTools)
 
         // Refresh in-memory junction collections so the response DTO reflects the
@@ -912,9 +913,27 @@ class ComponentManagementServiceImpl(
             val keptProjectIds = entity.versionLines.map { it.teamcityProject.projectId }.toSet()
             addTeamcityProjects(entity, desiredProjectIds.filterNot { it in keptProjectIds })
         }
-        request.docs?.let {
-            entity.docLinks.clear()
-            addDocLinks(entity, it.map { req -> req.docComponentKey to req.majorVersion })
+        request.docs?.let { reqs ->
+            // Reconcile in place, like teamcityProjects above: a clear() + re-insert would insert rows
+            // that equal the unchanged ones before the orphan deletes run, hitting the unique key.
+            val desired = reqs.map { it.docComponentKey to it.majorVersion }.distinct()
+            val desiredSet = desired.toSet()
+            entity.docLinks.removeAll { (it.docComponentKey to it.majorVersion) !in desiredSet }
+            desired.forEachIndexed { index, (docKey, majorVersion) ->
+                val existing = entity.docLinks.firstOrNull { it.docComponentKey == docKey && it.majorVersion == majorVersion }
+                if (existing != null) {
+                    existing.sortOrder = index
+                } else {
+                    entity.docLinks.add(
+                        ComponentDocLinkEntity(
+                            component = entity,
+                            docComponentKey = docKey,
+                            majorVersion = majorVersion,
+                            sortOrder = index,
+                        ),
+                    )
+                }
+            }
         }
 
         // Base configuration patch (scalars + cascaded child collections only)
@@ -929,7 +948,7 @@ class ComponentManagementServiceImpl(
             request.baseConfiguration?.let { patch ->
                 val base = ensureBase()
                 applyBaseConfigurationPatch(base, patch)
-                base.takeIf { patch.requiredTools != null }
+                base.takeIf { patch.requiredTools != null && !fieldConfigService.isHidden(MarkerAttributes.BUILD_REQUIRED_TOOLS) }
             }
         // SYS-116: the hotfix version format lives on BASE; blank clears.
         request.jiraHotfixVersionFormat?.let {
@@ -1429,7 +1448,7 @@ class ComponentManagementServiceImpl(
         // override on a non-editable field. Snapshot-diff keeps it change-based across
         // both scalar and marker attributes — an unchanged echo leaves the snapshot
         // equal and is allowed (the transaction rolls back on the thrown 403/422).
-        val effectiveChange = fieldOverrideAuditSnapshot(row) != beforeSnapshot
+        val effectiveChange = overrideEffectivelyChanged(row, beforeSnapshot, pendingTools)
         if (effectiveChange) {
             enforceOverrideEditable(row.overriddenAttribute!!)
         }
@@ -1553,18 +1572,19 @@ class ComponentManagementServiceImpl(
      * are out of scope: never updated or deleted, and a client echo of one (by id)
      * is preserved as a no-op.
      *
-     * Known limitation (shared with sequential standalone updates): a single
-     * request that SWAPS two existing rows' ranges on the same attribute is
-     * rejected, because each update validates against the other row still at its
-     * old range. Such a swap must be done in two saves (or delete + create).
+     * Entries are validated in request order, each against the live collection. Accepted: a row
+     * moved off a range leaves room for a new row on that range; a row moved onto the range of an
+     * omitted row (the omitted row is deleted; the unique key is DEFERRED to commit, V20); a row
+     * moved onto a range that an EARLIER entry of the request left. Rejected: a row moved onto the
+     * range of a row that a LATER entry moves away, because it is checked against that row's old
+     * range. So a swap of two rows' ranges is rejected in both orders; it must be done in two
+     * saves (or delete + create).
      */
     private fun applyFieldOverrideDesiredSet(
         component: ComponentEntity,
         desired: List<FieldOverrideUpsertRequest>,
         rmsBuildsCache: MutableMap<String, List<RMSBuild>> = mutableMapOf(),
     ): FieldOverrideApplyPlan {
-        fun isImportManaged(row: ComponentConfigurationEntity) = row.rowType == "MARKER" && row.overriddenAttribute !in MarkerAttributes.ALL
-
         val existing = component.configurations.filter { it.rowType in fieldOverrideRowTypes }
         val byId = existing.mapNotNull { row -> row.id?.let { it to row } }.toMap()
 
@@ -1576,7 +1596,8 @@ class ComponentManagementServiceImpl(
                 )
             }
         }
-        val keepIds = desired.mapNotNull { it.id }.toSet()
+        val resolved = resolveOverrideIds(existing, desired)
+        val keepIds = resolved.mapNotNull { it.id }.toSet()
         val pendingTools = LinkedHashMap<ComponentConfigurationEntity, List<String>>()
 
         // 1) DELETE editable rows omitted from the desired set (orphanRemoval on flush).
@@ -1595,7 +1616,7 @@ class ComponentManagementServiceImpl(
 
         // 2) UPDATE existing editable rows referenced by id.
         val updated = mutableListOf<Pair<ComponentConfigurationEntity, Map<String, Any?>>>()
-        desired.withIndex().filter { it.value.id != null }.forEach { (j, d) ->
+        resolved.withIndex().filter { it.value.id != null }.forEach { (j, d) ->
             val row = byId.getValue(d.id!!)
             if (isImportManaged(row)) return@forEach // preserve; ignore client echo
             // CRS-B: hidden-attribute rows are stripped — preserved as-is, incoming change ignored.
@@ -1608,13 +1629,15 @@ class ComponentManagementServiceImpl(
             // Gate-before-validation: an INVALID range/value on a non-editable override
             // yields the editability error (403/422), not a value-400. A valid change is
             // still gated change-based by the snapshot diff below.
-            gatingEditabilityOnInvalidPayload(d.overriddenAttribute) {
-                withFieldOverrideIndex(j) { applyOverrideUpsertPayload(component, row, d, excludeOverrideId = row.id) }
-            }?.let { pendingTools[row] = it }
+            val pending =
+                gatingEditabilityOnInvalidPayload(d.overriddenAttribute) {
+                    withFieldOverrideIndex(j) { applyOverrideUpsertPayload(component, row, d, excludeOverrideId = row.id) }
+                }
+            pending?.let { pendingTools[row] = it }
             // CRS-B: gate any actual change (value / markerChildren / range) to an
             // override on a non-editable field; an unchanged echo (combined Save
-            // re-sends the whole set) leaves the snapshot equal and is left alone.
-            val effectiveChange = fieldOverrideAuditSnapshot(row) != before
+            // re-sends the whole set) leaves the override as it was and is left alone.
+            val effectiveChange = overrideEffectivelyChanged(row, before, pending)
             if (effectiveChange) {
                 enforceOverrideEditable(d.overriddenAttribute)
             }
@@ -1632,7 +1655,7 @@ class ComponentManagementServiceImpl(
 
         // 3) CREATE rows without an id.
         val created = mutableListOf<ComponentConfigurationEntity>()
-        desired.withIndex().filter { it.value.id == null }.forEach { (j, d) ->
+        resolved.withIndex().filter { it.value.id == null }.forEach { (j, d) ->
             // CRS-B: hidden-attribute create is silently dropped (strip); otherwise a new
             // override is a value change on the overridden attribute — gate it.
             if (isHiddenOverrideAttribute(d.overriddenAttribute)) return@forEach
@@ -1668,6 +1691,47 @@ class ComponentManagementServiceImpl(
         }
         return FieldOverrideApplyPlan(created, updated, deletedSnapshots, pendingTools)
     }
+
+    /**
+     * An id-less entry repeating an existing row's attribute and range is that row: creating it
+     * would be rejected as overlapping the row that is still in the collection. Returns [desired]
+     * in the same order, with such entries given the matched row's id.
+     */
+    private fun resolveOverrideIds(
+        existing: List<ComponentConfigurationEntity>,
+        desired: List<FieldOverrideUpsertRequest>,
+    ): List<FieldOverrideUpsertRequest> {
+        val claimedIds = desired.mapNotNullTo(mutableSetOf()) { it.id }
+        return desired.map { d ->
+            if (d.id != null) return@map d
+            val match =
+                existing.firstOrNull { row ->
+                    row.id != null &&
+                        row.id !in claimedIds &&
+                        !isImportManaged(row) &&
+                        row.overriddenAttribute == d.overriddenAttribute &&
+                        normalizeRange(row.versionRange) == normalizeRange(d.versionRange)
+                } ?: return@map d
+            claimedIds += match.id!!
+            d.copy(id = match.id)
+        }
+    }
+
+    private fun isImportManaged(row: ComponentConfigurationEntity) =
+        row.rowType == "MARKER" && row.overriddenAttribute !in MarkerAttributes.ALL
+
+    /**
+     * Whether an override's effective value changed. A required-tools list is written only after the
+     * flush, so the audit snapshot alone misses a tools-only change: the pending list is compared with
+     * the stored tools as a set. An unchanged echo, in any order, is not a change.
+     */
+    private fun overrideEffectivelyChanged(
+        row: ComponentConfigurationEntity,
+        before: Map<String, Any?>,
+        pendingTools: List<String>?,
+    ): Boolean =
+        fieldOverrideAuditSnapshot(row) != before ||
+            (pendingTools != null && pendingTools.toSet() != row.requiredToolJunctions.map { it.toolName }.toSet())
 
     /**
      * Set [row]'s range/value/markerChildren to the desired state in [d]
@@ -2644,6 +2708,14 @@ class ComponentManagementServiceImpl(
             b.systemProperties?.let { enforceFieldEditable("build.systemProperties", it, base?.systemProperties) }
             b.buildTasks?.let { enforceFieldEditable("build.buildTasks", it, base?.buildTasks) }
         }
+        // Compared as sets: the same tools in another order are not a change.
+        request.baseConfiguration?.requiredTools?.let {
+            enforceFieldEditable(
+                MarkerAttributes.BUILD_REQUIRED_TOOLS,
+                it.toSet(),
+                (base?.requiredToolJunctions?.map { j -> j.toolName } ?: emptyList()).toSet(),
+            )
+        }
         request.baseConfiguration?.escrow?.let { e ->
             e.providedDependencies?.let { enforceFieldEditable("escrow.providedDependencies", it, base?.escrowProvidedDependencies) }
             e.reusable?.let { enforceFieldEditable("escrow.reusable", it, base?.escrowReusable) }
@@ -2731,6 +2803,10 @@ class ComponentManagementServiceImpl(
             e.gradleExcludeConfigurations?.let { enforceFieldEditable("escrow.gradleExcludeConfigurations", it, null) }
             e.gradleIncludeTestConfigurations?.let { enforceFieldEditable("escrow.gradleIncludeTestConfigurations", it, null) }
             e.buildTask?.let { enforceFieldEditable("escrow.buildTask", it, null) }
+        }
+        // An empty list is no value, so only a non-empty list on a non-editable field is refused.
+        request.baseConfiguration?.requiredTools?.takeIf { it.isNotEmpty() }?.let {
+            enforceFieldEditable(MarkerAttributes.BUILD_REQUIRED_TOOLS, it.toSet(), null)
         }
     }
 
@@ -5089,7 +5165,8 @@ class ComponentManagementServiceImpl(
                 mapOf(
                     "versionRange" to resp.versionRange,
                     "value" to resp.value,
-                    "markerChildren" to resp.markerChildren,
+                    // requiredTools in junction load order, so the same set in another order must compare equal.
+                    "markerChildren" to resp.markerChildren?.let { it.copy(requiredTools = it.requiredTools?.sorted()) },
                 ),
         )
     }

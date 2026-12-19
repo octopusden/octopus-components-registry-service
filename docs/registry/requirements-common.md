@@ -102,7 +102,7 @@
 | SYS-107 | Component templates: a template may set the first Maven artifact's `extension` and `classifier` next to its `groupPattern`/`artifactPattern`; both render (with `{{ }}` parameters) into the create request, and a template that sets neither sends neither. A template setting either without both `groupPattern` and `artifactPattern` is failed on load with a problem naming the qualifier. Profile `rules` may name `baseConfiguration.mavenArtifacts[0].extension` and `.classifier` | High | unit-test | ✅ Tested |
 | SYS-108 | v4 `artifactIds` REPLACE may re-send the component's current ownership ranges even without a configuration row (DSL-migrated ownership-only blocks); request ranges match the base, current ownership ranges and configuration ranges ignoring whitespace, store the stored form, and prefer the ownership spelling; a range that is none of these is rejected with 400 naming it                                                                                                          | High | unit + integration-test | ✅ Tested |
 | SYS-109 | Cross-component ownership uniqueness compares a base (`ALL_VERSIONS`) mapping only where it is in force: the component's supported versions minus its own per-range override ranges (range subtraction with exact bracket inclusivity, composite ranges and whitespace after a comma, in the registry's numeric version order); an unparseable range keeps the unsubtracted ranges                                                                                                                       | High | unit + integration-test | ✅ Tested |
-| SYS-110 | Component templates: a template may set any number of VCS entries (`baseConfiguration.vcsEntries[i]`: `vcsPath`, `branch`, `tag`, `checkoutDirectory`) and `baseConfiguration.buildWorkingDirectory`, rendered into the create request in index order; only the first entry takes the `component-defaults` branch and tag. With more than one entry, a gap in the indexes is failed on load with one problem naming the first missing entry, and a template missing any entry's `vcsPath`, or a `checkoutDirectory` after the first, is failed on load with a problem naming it; so is a first-entry `checkoutDirectory` without a build working directory. An entry after the first that renders empty keeps its place, and the dry run reports its empty `vcsPath`. A checkout layout failure of the create names the template field, and a field that rendered empty names its parameters. Profile `rules` still name only the first entry's `vcsPath`, `branch` and `tag` | High | unit-test | ✅ Tested |
+| SYS-110 | Component templates: a template may set any number of VCS entries (`baseConfiguration.vcsEntries[i]`: `vcsPath`, `branch`, `tag`, `checkoutDirectory`, and `sourcePath` as SYS-122 says) and `baseConfiguration.buildWorkingDirectory`, rendered into the create request in index order; only the first entry takes the `component-defaults` branch and tag. With more than one entry, a gap in the indexes is failed on load with one problem naming the first missing entry, and a template missing any entry's `vcsPath`, or a `checkoutDirectory` after the first, is failed on load with a problem naming it; so is a first-entry `checkoutDirectory` without a build working directory. An entry after the first that renders empty keeps its place, and the dry run reports its empty `vcsPath`. A checkout layout failure of the create names the template field, and a field that rendered empty names its parameters. Profile `rules` still name only the first entry's `vcsPath`, `branch` and `tag` | High | unit-test | ✅ Tested |
 | SYS-111 | An ownership-uniqueness 409 explains the conflict in plain words: what each component claims (all artifacts of the group, all not claimed by others, or the `group:artifactId` list), the versions (`all versions` instead of `(,0),[0,)`), and a fix hint that resolves that pairing (ALL vs ALL: narrow both or move one to another group). The `uniqueness violation: groupId/artifactId ownership` prefix and `UNIQUENESS_VIOLATION` code are unchanged                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | High | unit-test | ✅ Tested |
 | SYS-112 | A create records the component's origin: the component template's id and version for a create from a template, the profile's id (no version) for a create naming a non-blank `profile`, nothing otherwise and on a dry run; the origin stays as recorded when the profile or template later changes or is removed                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | High | unit + integration-test | ✅ Tested |
 | SYS-113 | The v4 component detail returns `origin`: `{type: PROFILE, id, version: null}`, `{type: COMPONENT_TEMPLATE, id, version}`, or `null` when there is none; v1, v2 and v3 responses do not change                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | High | integration-test | ✅ Tested |
@@ -113,7 +113,8 @@
 | SYS-119 | Component flag `autoMerge` (default false), v4 only: create/update, summary/detail, `?autoMerge=` filter, field-config visibility/editability; no v1-v3 or DSL; audited | Medium | unit + integration-test | ✅ Tested |
 | SYS-121 | Component flag `autoReleaseNoImpact` (default false), v4 only: the owner's consent for automatic release of a version with no-impact dependency fixes only (not SYS-104's `autoRelease`); create/update, summary/detail, `?autoReleaseNoImpact=` filter, hidden by default in the shipped field-config; no v1-v3 or DSL; audited | Medium | unit + integration-test | ✅ Tested |
 | SYS-118 | The as-code view shows every stored parameter of a component, FULL and RESOLVED, on BASE and in range overrides; a column or child collection that is neither rendered nor listed with a reason fails the build | High | unit | ✅ Tested |
-| SYS-122 | `POST /rest/api/4/components/{idOrName}/distribution/preview` resolves, for a concrete version, which source each `distribution.*` marker path takes — `BASE`, `OVERRIDE` (one matching range) or `CONFLICT` (several) — over a **candidate** override set (when present it replaces the saved set entirely) and candidate supported versions sent by the caller (omitted = saved state), with the resolver's own containment, ordering and coverage-gate semantics; one path entry per family, ranges echoed exactly as sent; a version outside coverage answers `supported=false` with no paths, not 404; unparseable override ranges never match and are listed per path; a missing, blank or non-numeric `version` is 400, an unfinished candidate row is not; read-only, `ACCESS_COMPONENTS` | High | unit + integration-test | ✅ Tested |
+| SYS-122 | Component templates: a template may set `baseConfiguration.vcsEntries[i].sourcePath` of any entry as free text with `{{ }}` parameters and filters, like `vcsPath`; it is rendered into the entry's Source Path, may be listed in `overridable`, and is never required. A rendered value breaking the ADR-022 Source Path rules is a dry-run problem on that field naming its parameters; a repeated repository and Source Path is a problem on the entry's `sourcePath` and `vcsPath` | High | unit + integration-test | ✅ Tested |
+| SYS-123 | `POST /rest/api/4/components/{idOrName}/distribution/preview` resolves, for a concrete version, which source each `distribution.*` marker path takes — `BASE`, `OVERRIDE` (one matching range) or `CONFLICT` (several) — over a **candidate** override set (when present it replaces the saved set entirely) and candidate supported versions sent by the caller (omitted = saved state), with the resolver's own containment, ordering and coverage-gate semantics; one path entry per family, ranges echoed exactly as sent; a version outside coverage answers `supported=false` with no paths, not 404; unparseable override ranges never match and are listed per path; a missing, blank or non-numeric `version` is 400, an unfinished candidate row is not; read-only, `ACCESS_COMPONENTS` | High | unit + integration-test | ✅ Tested |
 
 ---
 
@@ -2771,6 +2772,24 @@ are rejected with 400 ("Scalar override value is null"); giving a null row a rea
 8. A null-valued scalar CREATE, a non-null scalar changed to null, and a null scalar moved to another
    range → 400 ("Scalar override value is null"); the moved row is unchanged.
 9. A null-clearing scalar override given a real value → 200 and the value is persisted.
+10. A desired-set entry without `id` whose attribute and version range match an existing override updates
+    that row: same id, new value → 200.
+11. The same entry with the range written with extra whitespace matches the stored range after normalisation
+    and updates that row → 200.
+12. Every override re-sent without `id` → 200; the second GET equals the first and each override keeps its id
+    (the rows are updated, not deleted and re-created).
+13. Two entries without `id` for one attribute and range, against one existing row → 400 (one existing row is
+    claimed at most once).
+14. A hidden override re-sent without `id` keeps its row and id; the incoming value is ignored → 200.
+15. One PATCH moves override A to a free range and creates a new row on A's old range, keeping B → 200; three rows
+    with the right ids, ranges and values; the version rises by exactly one.
+16. One PATCH moves override A onto the range of override B, which is omitted → 200; B is deleted in the same
+    transaction; the version rises by exactly one.
+17. One PATCH that swaps two override ranges by id → 400; each row is validated against the other at its old range.
+18. The override key is DEFERRABLE INITIALLY DEFERRED (V20); two rows with the same key in one transaction fail
+    with `DataIntegrityViolationException` (the type mapped to 409).
+19. A move onto a range that an EARLIER entry of the same PATCH leaves → 200 (A → [3,4) first, then B → [1,2)); the
+    reverse order (B → [1,2) first) → 400, because B is checked against A's old range.
 
 **Test method:** `ComponentFieldOverridesPatchTest` —
 `SYS-065 unchanged composite echo plus new override is accepted`,
@@ -2784,7 +2803,18 @@ are rejected with 400 ("Scalar override value is null"); giving a null row a rea
 `SYS-065 null scalar create still rejected`,
 `SYS-065 non-null scalar to null still rejected`,
 `SYS-065 null scalar range move still rejected`,
-`SYS-065 null scalar to value is persisted`.
+`SYS-065 null scalar to value is persisted`,
+`SYS-065 entry without id updates the override with the same attribute and range`,
+`SYS-065 entry without id with a spaced range updates the override`;
+`ComponentRoundTripV4Test` — `SYS-065 field overrides re-sent without ids keep their ids`,
+`SYS-065 two id-less entries for one existing override range are rejected with bad request`;
+`FieldConfigEnforcementIntegrationTest` — `SYS-065 hidden override re-sent without id keeps its row`;
+`ComponentFieldOverridesPatchTest` — `SYS-065 one PATCH moves an override to a free range and a new row takes its old range`,
+`SYS-065 a move onto a range left by an earlier entry is accepted and the reverse order is rejected`,
+`SYS-065 one PATCH moves an override onto the range of an omitted row`,
+`SYS-065 swapping two override ranges by id in one PATCH is rejected`;
+`ComponentConfigurationUniqueKeyTest` — `SYS-065 override key is deferrable and initially deferred`,
+`SYS-065 a real duplicate override key is refused`.
 
 ---
 
@@ -2818,6 +2848,19 @@ three behave identically.
 5. The label path holds on real PostgreSQL (Testcontainers), not only H2.
 6. Assertions read persisted junction rows (not the in-memory response projection), so a masked loss
    cannot pass.
+7. Deleting a `build.requiredTools` override removes exactly that override row (and its tools); the GET equals
+   the previous GET minus that row → 2xx.
+8. Changed required tools on a non-editable `build.requiredTools` override are rejected with the status any
+   non-editable override gives (422) on all three write paths: a single-override PATCH, a component PATCH
+   with the override's id, and a component PATCH without it. The stored tools are unchanged.
+9. The same tools re-sent in another order on a non-editable override are not a change → 2xx.
+10. BASE `baseConfiguration.requiredTools` follows `build.requiredTools` in field-config: changed tools on a
+    non-editable field → 422; on an adminOnly field without admin rights → 403; the stored tools stay. The same
+    tools in another order → 2xx. On a hidden field the incoming list is ignored and the stored tools stay.
+    On create, a non-empty list on a non-editable field → 422; an empty or absent list → 201; on a hidden field
+    the list is ignored → 201. Only `requiredTools` is gated this way; the other BASE lists are not.
+11. Moving a required-tools override to a free range, with a new row on its old range → 200, three rows, version +1.
+12. The same tools re-sent in another order on an override write no audit row (the snapshot compares the tools as a sorted list).
 
 **Test methods:** `Sys067JunctionSyncPreservesExistingTest` (H2) —
 `SYS-067 adding a label preserves the existing labels`,
@@ -2827,7 +2870,22 @@ three behave identically.
 `SYS-067 re-submitting the same list is a no-op`,
 `SYS-067 an empty list clears the membership`;
 `Sys067LabelSyncPostgresTest` (Testcontainers PostgreSQL) —
-`SYS-067 adding a label preserves the existing labels on PostgreSQL`.
+`SYS-067 adding a label preserves the existing labels on PostgreSQL`;
+`ComponentRoundTripV4Test` — `SYS-067 deleting the required tools override removes exactly that row`;
+`FieldConfigEnforcementIntegrationTest` —
+`SYS-067 changed required tools on a non-editable override are rejected on a single-override PATCH`,
+`SYS-067 changed required tools on a non-editable override are rejected on a component PATCH with the id`,
+`SYS-067 changed required tools on a non-editable override are rejected on a component PATCH without the id`,
+`SYS-067 an unchanged required-tools list echoed in another order is accepted on a non-editable override`,
+`SYS-067 changed base required tools on a non-editable field are rejected`,
+`SYS-067 changed base required tools on an adminOnly field are forbidden for a non-admin`,
+`SYS-067 base required tools echoed in another order are accepted on a non-editable field`,
+`SYS-067 base required tools on a hidden field are ignored`,
+`SYS-067 create with base required tools on a non-editable field is rejected`,
+`SYS-067 create with empty base required tools on a non-editable field is accepted`,
+`SYS-067 create with base required tools on a hidden field is ignored`;
+`ComponentFieldOverridesPatchTest` — `SYS-067 one PATCH moves a required-tools override to a free range and a new row takes its old range`;
+`FieldOverrideAuditTest` — `SYS-050 required tools echoed in another order write no audit row`.
 
 ### SYS-085: TC validation — repeated-run persistence
 
@@ -3984,7 +4042,7 @@ its own directory. A template could set only the first entry, so such a componen
 created from a template.
 
 **Description:**
-- A template may set `vcsPath`, `branch`, `tag` and `checkoutDirectory` of
+- A template may set `vcsPath`, `branch`, `tag`, `checkoutDirectory` and `sourcePath` (SYS-122) of
   any `fields.baseConfiguration.vcsEntries[i]`, `i` written without leading zeros, and
   `fields.baseConfiguration.buildWorkingDirectory`. They are rendered like the other fields, so they
   may use `{{ }}` parameters. The create request gets every entry up to the last index set, in index
@@ -4003,9 +4061,8 @@ created from a template.
   the build working directory: a template that sets the first without filling the second is failed
   on load with a problem naming `baseConfiguration.buildWorkingDirectory`.
 - A checkout layout failure of the create (`vcsEntries[<i>].checkoutDirectory: …`,
-  `buildWorkingDirectory: …`) is attributed to the template field it names; a template sets no
-  `sourcePath`, so a `vcsEntries[<i>].sourcePath: …` failure (an entry repeating an earlier entry's
-  repository) is attributed to that entry's `vcsPath`. A problem on a field
+  `vcsEntries[<i>].sourcePath: …`, `buildWorkingDirectory: …`) is attributed to the template field it
+  names (SYS-122 for `sourcePath`). A problem on a field
   that rendered empty names the parameters the field is built from.
 - These paths are template fields only: profile `rules` still name only the first entry's `vcsPath`,
   `branch` and `tag`.
@@ -4030,8 +4087,7 @@ created from a template.
    naming it; with one, the template loads live.
 10. Every VCS entry field and the build working directory are template free text and not rule paths
     (beyond the first entry's `vcsPath`, `branch`, `tag`), and an override of one takes one value.
-11. A checkout layout failure of the create is attributed to the template path it names; a
-    `sourcePath` failure to that entry's `vcsPath`.
+11. A checkout layout failure of the create is attributed to the template path it names.
 12. A VCS entry whose `vcsPath` rendered empty is a dry-run problem naming the field and the
     parameters it is built from; a create failure on a field that rendered empty names them too.
 
@@ -4050,7 +4106,7 @@ created from a template.
 `` `SYS-110 every checkout directory with a build working directory is live` `` (9),
 `` `SYS-110 template-only vcs paths` `` (10);
 `ParameterCheckerTest` — `` `SYS-110 vcs override takes one value` `` (10);
-`CreateFailureFieldsTest` — `` `SYS-110 vcs layout failures are attributed` `` (11);
+`CreateFailureFieldsTest` — `` `SYS-110 vcs layout failures are attributed` `` (11), for the `checkoutDirectory` and `buildWorkingDirectory` failures;
 `TemplateProblemsTest` — `` `SYS-110 empty vcs path is a problem` `` (12),
 `` `SYS-110 failure on an empty field names its parameters` `` (12);
 `TemplateDryRunTest` — `` `SYS-110 dry run reports an empty vcs path` `` (12).
@@ -4492,7 +4548,68 @@ may allow automation to release a version whose only changes are no-impact depen
 `` `SYS-118 every child collection is covered` `` (5),
 `` `SYS-118 exclusions name existing columns` `` (5).
 
-### SYS-122: Distribution preview over a candidate override set
+### SYS-122: Component templates — VCS entry Source Path
+
+**Priority:** High
+**Test layer:** unit + integration-test
+**Status:** ✅ Tested
+
+**Motivation:**
+A VCS entry has a Source Path (ADR-022): the directory inside the repository that belongs to the
+component. A template for a component that checks out a shared repository needs to set it, so that
+the created component is complete without a manual edit afterwards.
+
+**Description:**
+- A template may set `fields.baseConfiguration.vcsEntries[i].sourcePath` of any entry, `i` written
+  without leading zeros, as free text. It is rendered like `vcsPath`, so it may use `{{ }}` parameters
+  and filters, and it is not a profile rule path.
+- The renderer passes it into the entry's `sourcePath`; a value that rendered empty leaves the Source
+  Path unset (the whole repository). The create trims it.
+- It is loaded as the other VCS entry fields are: the indexes set run from 0 without a gap, a large
+  index costs nothing, and an index too large for a number is failed as for any template list. It is
+  never required, and an entry that sets only `sourcePath` is an entry set, so with more than one
+  entry, or a build system that needs VCS, it needs its `vcsPath` (and, after the first, its
+  `checkoutDirectory`) as any entry does. Any other key of a VCS entry is still failed on load.
+- It may be listed in `overridable`; an override takes one value.
+- The rendered value is checked by the create's checkout layout rules (ADR-022): at most 255
+  characters, relative, `/`-separated, segments matching `^[A-Za-z0-9._-]+$`, none `.` or `..`. The
+  dry run reports a failure as a problem on that entry's `sourcePath`, naming the parameters it is
+  built from. A fixed value that breaks the rules is found by the dry run, not on load.
+- An entry repeating an earlier entry's repository and Source Path is a problem on that entry's
+  `sourcePath` and `vcsPath`; when the template does not set `sourcePath`, on its `vcsPath` alone.
+  A `sourcePath` that rendered empty is not named: the problem then names the `vcsPath` and its
+  parameters only.
+
+**Acceptance criteria:**
+1. A template with `vcsEntries[N].sourcePath` on every entry loads live, and the create request
+   carries each value on the matching entry; a filter and text around a parameter work.
+2. A component created from it has the Source Path on the matching VCS entry.
+3. A value breaking the Source Path rules is a dry-run problem on `…vcsEntries[N].sourcePath` naming
+   its parameters, and nothing is created.
+4. `sourcePath` in `overridable` works, and its override replaces the template value.
+5. An unknown key of a VCS entry is failed on load; so is an index with a leading zero.
+6. A template that sets no `sourcePath` loads live, and the entries it renders carry none.
+7. A repeated repository and Source Path is a problem on `sourcePath` and `vcsPath` when the template
+   sets `sourcePath`, and on `vcsPath` alone when it does not.
+8. A `sourcePath` index too large for a number is failed as for any template list; with more than one
+   entry, an entry that sets only a `sourcePath` is failed for its missing `vcsPath` and
+   `checkoutDirectory`.
+9. A `sourcePath` that renders empty leaves the entry's Source Path unset.
+
+**Test method:** `TemplateVcsEntriesTest` — `` `SYS-122 template-only source path` `` (1),
+`` `SYS-122 source path index too large` `` (8), `` `SYS-122 source path alone is an entry` `` (8),
+`` `SYS-122 every vcs entry with a source path is live` `` (1, 6), `` `SYS-122 source path is overridable` `` (4),
+`` `SYS-122 other vcs entry keys are failed on load` `` (5);
+`TemplateRendererTest` — `` `SYS-122 source path reaches the request` `` (1, 4),
+`` `SYS-122 empty source path is unset` `` (9),
+`` `SYS-122 template without source path sends none` `` (6);
+`CreateFailureFieldsTest` — `` `SYS-122 source path failures are attributed` `` (3, 7);
+`TemplateProblemsTest` — `` `SYS-122 source path failure names its parameters` `` (3, 7);
+`ComponentTemplateControllerV4Test` — `` `SYS-122 template sets the source path` `` (2),
+`` `SYS-122 invalid source path is a problem on the field` `` (3),
+`` `SYS-122 repeated source path names both fields` `` (7).
+
+### SYS-123: Distribution preview over a candidate override set
 
 **Priority:** High
 **Test layer:** unit + integration-test
@@ -4581,28 +4698,28 @@ unevaluableRanges }] }`. Children are not echoed: the caller sent them.
    → `200`; the finished rows are still evaluated.
 
 **Test method:** `DistributionPreviewTest` (unit) —
-`` `SYS-122 no override gives BASE on every distribution family` ``,
-`` `SYS-122 one matching override gives OVERRIDE and paths are independent` ``,
-`` `SYS-122 several matching overrides give CONFLICT` ``,
-`` `SYS-122 non-distribution entries are ignored` `` (1);
-`` `SYS-122 version outside coverage is unsupported` ``,
-`` `SYS-122 no restriction supports every version` ``,
-`` `SYS-122 unparseable supported range counts as covering` ``,
-`` `SYS-122 bounded base bounds coverage` ``,
-`` `SYS-122 version in coverage gap is unsupported` `` (2);
-`` `SYS-122 unparseable override range is listed and never matches` `` (3);
-`` `SYS-122 qualified version lies in range` `` (4);
-`` `SYS-122 omitted fields use saved state` ``,
-`` `SYS-122 present fields replace saved state` `` (5);
-`` `SYS-122 non-numeric version is rejected` `` (6);
-`` `SYS-122 ranges are echoed byte-for-byte` `` (7);
-shared helpers `` `SYS-122 overrideRangeContains` ``, `` `SYS-122 coverageRangeContains` ``,
-`` `SYS-122 isInCoverage` ``, `` `SYS-122 normalizeVersionRange` ``.
+`` `SYS-123 no override gives BASE on every distribution family` ``,
+`` `SYS-123 one matching override gives OVERRIDE and paths are independent` ``,
+`` `SYS-123 several matching overrides give CONFLICT` ``,
+`` `SYS-123 non-distribution entries are ignored` `` (1);
+`` `SYS-123 version outside coverage is unsupported` ``,
+`` `SYS-123 no restriction supports every version` ``,
+`` `SYS-123 unparseable supported range counts as covering` ``,
+`` `SYS-123 bounded base bounds coverage` ``,
+`` `SYS-123 version in coverage gap is unsupported` `` (2);
+`` `SYS-123 unparseable override range is listed and never matches` `` (3);
+`` `SYS-123 qualified version lies in range` `` (4);
+`` `SYS-123 omitted fields use saved state` ``,
+`` `SYS-123 present fields replace saved state` `` (5);
+`` `SYS-123 non-numeric version is rejected` `` (6);
+`` `SYS-123 ranges are echoed byte-for-byte` `` (7);
+shared helpers `` `SYS-123 overrideRangeContains` ``, `` `SYS-123 coverageRangeContains` ``,
+`` `SYS-123 isInCoverage` ``, `` `SYS-123 normalizeVersionRange` ``.
 `DistributionPreviewApiTest` (integration) —
-`` `SYS-122 preview evaluates candidate overrides` `` (1, 3, 7),
-`` `SYS-122 unfinished candidate rows do not fail the preview` `` (3, 8),
-`` `SYS-122 saved state agrees with distribution endpoint` `` (5),
-`` `SYS-122 candidate coverage replaces saved coverage` `` (2, 5),
-`` `SYS-122 non-numeric version is 400` ``, `` `SYS-122 missing version is 400` ``,
-`` `SYS-122 unknown component is 404` ``,
-`` `SYS-122 unauthenticated is 401` ``, `` `SYS-122 read permission is required and sufficient` `` (6).
+`` `SYS-123 preview evaluates candidate overrides` `` (1, 3, 7),
+`` `SYS-123 unfinished candidate rows do not fail the preview` `` (3, 8),
+`` `SYS-123 saved state agrees with distribution endpoint` `` (5),
+`` `SYS-123 candidate coverage replaces saved coverage` `` (2, 5),
+`` `SYS-123 non-numeric version is 400` ``, `` `SYS-123 missing version is 400` ``,
+`` `SYS-123 unknown component is 404` ``,
+`` `SYS-123 unauthenticated is 401` ``, `` `SYS-123 read permission is required and sufficient` `` (6).

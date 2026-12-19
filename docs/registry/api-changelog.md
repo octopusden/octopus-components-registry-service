@@ -18,7 +18,7 @@ refresh it with `./gradlew :components-registry-service-server:generateOpenApiDo
 
 ## Unreleased
 
-- **`POST /rest/api/4/components/{idOrName}/distribution/preview` added (SYS-122).** Read-only:
+- **`POST /rest/api/4/components/{idOrName}/distribution/preview` added (SYS-123).** Read-only:
   for a concrete `version`, reports which source each `distribution.*` marker path takes over a
   candidate override set. Body `DistributionPreviewRequest { version, fieldOverrides?,
   supportedVersions? }` — `fieldOverrides` is a `DistributionPreviewOverride { overriddenAttribute?,
@@ -30,6 +30,17 @@ refresh it with `./gradlew :components-registry-service-server:generateOpenApiDo
   `supported=false`. Ranges are echoed exactly as sent. A missing/blank/non-numeric `version` is `400`
   (for blank/non-numeric, `errorMessage` starts with `version`); an unfinished candidate row never fails the request. Requires
   `ACCESS_COMPONENTS` (no edit rights); unauthenticated → `401`, unknown component → `404`.
+- **Required tools follow the field-config (SYS-067).** `baseConfiguration.requiredTools` and override `requiredTools`
+  are gated like the other build fields. A changed list on a `build.requiredTools` field that is not editable gives
+  `422`; on an admin-only field it gives `403` for a non-admin. The same tools in another order are not a change. On a
+  hidden field the list is ignored and the stored tools stay. On create, a non-empty list on a non-editable field gives
+  `422`; an empty or absent list is accepted.
+- **Override range moves in one PATCH (SYS-065).** A component PATCH that moves an override to a range freed by another
+  entry of the same request, or onto the range of an omitted override, gives `200` instead of `409`. Entries are
+  validated in request order, so a move onto a range that a later entry leaves still gives `400`. An entry without `id`
+  that repeats an existing override's attribute and range updates that override.
+- **Deleting a required-tools override (SYS-067).** `DELETE` of a `build.requiredTools` override no longer gives `500`;
+  it removes that override and its tools.
 - **`autoReleaseNoImpact` component flag (SYS-121).** v4 create/update field (default `false`), summary/detail field and
   `?autoReleaseNoImpact=` list filter; not in the DSL or v1-v3. It is the owner's consent for automatic release of a
   version whose only changes are no-impact dependency fixes; `autoRelease` (SYS-104) is unchanged.

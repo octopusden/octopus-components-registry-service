@@ -164,6 +164,53 @@ class TemplateProblemsTest {
     }
 
     @Test
+    @DisplayName("SYS-122: a Source Path failure names the sourcePath and its parameters; without one, a repeat names the vcsPath")
+    fun `SYS-122 source path failure names its parameters`() {
+        val sourcePath = "baseConfiguration.vcsEntries[1].sourcePath"
+        val template =
+            parsedTemplate(
+                exampleTemplate().apply {
+                    at("parameters")["UI"] = linkedMapOf("label" to "UI", "type" to "text")
+                    at("fields.baseConfiguration")["vcsEntries"] =
+                        listOf(
+                            linkedMapOf("vcsPath" to "ssh://git@git.example.com/plugin.git"),
+                            linkedMapOf(
+                                "vcsPath" to "ssh://git@git.example.com/plugin.git",
+                                "checkoutDirectory" to "ui",
+                                "sourcePath" to "{{ UI }}",
+                            ),
+                        )
+                },
+            )
+        val values = EXAMPLE_VALUES + ("UI" to listOf("../x"))
+
+        val repeatedWording = "VCS root 1 (plugin) already checks out the same repository and Source Path"
+        val format =
+            TemplateProblems.create(
+                template,
+                "vcsEntries[1].sourcePath: '../x' is not a valid Source Path: use a relative path",
+                rendered(template, values = values),
+            )
+        val repeated =
+            TemplateProblems.create(
+                template,
+                "vcsEntries[1].sourcePath: $repeatedWording ('../x'). Change it",
+                rendered(template, values = values),
+            )
+        val unset =
+            TemplateProblems.create(
+                uiEntry,
+                "vcsEntries[1].sourcePath: $repeatedWording (the whole repository).",
+                rendered(uiEntry, values = EXAMPLE_VALUES + ("UI" to listOf("plugin"))),
+            )
+
+        assertEquals(listOf(sourcePath), format.fields)
+        assertEquals(setOf("UI"), format.parameters)
+        assertEquals(listOf(sourcePath, "baseConfiguration.vcsEntries[1].vcsPath"), repeated.fields)
+        assertEquals(listOf("baseConfiguration.vcsEntries[1].vcsPath"), unset.fields)
+    }
+
+    @Test
     @DisplayName("Decision 4: a fixed label not in the labels dictionary is a template problem on labels")
     fun fixedLabel() {
         assertEquals(emptyList<TemplateProblem>(), TemplateProblems.fixedLabels(parsedTemplate(), setOf("plugin", "ui")))
