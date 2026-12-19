@@ -1,22 +1,12 @@
 package org.octopusden.octopus.components.registry.server.controller
 
-import com.fasterxml.jackson.databind.ObjectMapper
 import org.junit.jupiter.api.DisplayName
-import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.Timeout
-import org.octopusden.cloud.commons.security.client.AuthServerClient
-import org.octopusden.octopus.components.registry.server.ComponentRegistryServiceApplication
+import org.octopusden.octopus.components.registry.server.support.PostgresV4TestBase
 import org.octopusden.octopus.components.registry.server.support.adminJwt
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc
-import org.springframework.boot.test.context.SpringBootTest
-import org.springframework.boot.test.mock.mockito.MockBean
 import org.springframework.http.MediaType
 import org.springframework.jdbc.core.JdbcTemplate
-import org.springframework.test.annotation.DirtiesContext
-import org.springframework.test.context.ActiveProfiles
-import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.ResultActions
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch
@@ -24,7 +14,6 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
-import java.nio.file.Paths
 import java.util.UUID
 
 /**
@@ -38,34 +27,9 @@ import java.util.UUID
  * `org.octopusden.octopus,io.bcomponent,org.example`, so maven groups use those
  * prefixes except where a bad-prefix 400 is the assertion under test.
  */
-@Tag("integration")
-@AutoConfigureMockMvc
-@SpringBootTest(
-    webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-    classes = [ComponentRegistryServiceApplication::class],
-)
-@ActiveProfiles("common", "ft-db")
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
-@Timeout(180)
-class CrossComponentValidationTest {
-    @MockBean
-    @Suppress("UnusedPrivateProperty")
-    private lateinit var authServerClient: AuthServerClient
-
-    @Autowired
-    private lateinit var mvc: MockMvc
-
-    @Autowired
-    private lateinit var objectMapper: ObjectMapper
-
+class CrossComponentValidationTest : PostgresV4TestBase() {
     @Autowired
     private lateinit var jdbcTemplate: JdbcTemplate
-
-    init {
-        val testResourcesPath =
-            Paths.get(CrossComponentValidationTest::class.java.getResource("/expected-data")!!.toURI()).parent
-        System.setProperty("COMPONENTS_REGISTRY_SERVICE_TEST_DATA_DIR", testResourcesPath.toString())
-    }
 
     private fun sfx() = UUID.randomUUID().toString().take(8)
 

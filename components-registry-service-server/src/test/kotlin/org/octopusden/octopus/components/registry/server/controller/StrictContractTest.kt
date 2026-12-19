@@ -1,32 +1,22 @@
 package org.octopusden.octopus.components.registry.server.controller
 
-import com.fasterxml.jackson.databind.ObjectMapper
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
-import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.Timeout
-import org.octopusden.cloud.commons.security.client.AuthServerClient
-import org.octopusden.octopus.components.registry.server.ComponentRegistryServiceApplication
 import org.octopusden.octopus.components.registry.server.entity.RegistryConfigEntity
 import org.octopusden.octopus.components.registry.server.repository.RegistryConfigRepository
+import org.octopusden.octopus.components.registry.server.support.PostgresV4TestBase
 import org.octopusden.octopus.components.registry.server.support.adminJwt
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc
-import org.springframework.boot.test.context.SpringBootTest
-import org.springframework.boot.test.mock.mockito.MockBean
 import org.springframework.http.MediaType
-import org.springframework.test.annotation.DirtiesContext
-import org.springframework.test.context.ActiveProfiles
-import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
-import java.nio.file.Paths
 import java.util.UUID
 
 /**
@@ -55,28 +45,12 @@ import java.util.UUID
  * All test fixtures use RFC 2606 reserved-for-examples placeholders
  * (`com.example.*`) — no real customer / product domain in source.
  */
-@AutoConfigureMockMvc
-@SpringBootTest(
-    webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-    classes = [ComponentRegistryServiceApplication::class],
-)
-@ActiveProfiles("common", "ft-db")
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
-@Timeout(120)
-@Tag("integration")
-class StrictContractTest {
-    @MockBean
-    @Suppress("UnusedPrivateProperty")
-    private lateinit var authServerClient: AuthServerClient
-
-    @Autowired
-    private lateinit var mvc: MockMvc
-
-    @Autowired
-    private lateinit var objectMapper: ObjectMapper
-
+class StrictContractTest : PostgresV4TestBase() {
     @Autowired
     private lateinit var registryConfigRepository: RegistryConfigRepository
+
+    // The row is shared by every test on this database; the value found at test start is restored after each test.
+    private var fieldConfigBefore: Map<String, Any?>? = null
 
     /** Seed the `field-config` cache row directly — the admin PUT writer is gone (code-as-config). */
     private fun seedFieldConfig(value: Map<String, Any?>) {
@@ -93,12 +67,19 @@ class StrictContractTest {
      * are stripped), so a leaked `system: hidden` would drop a create's system value.
      */
     @BeforeEach
-    fun resetFieldConfig() = seedFieldConfig(emptyMap())
+    fun resetFieldConfig() {
+        fieldConfigBefore = registryConfigRepository.findById("field-config").map { it.value }.orElse(null)
+        seedFieldConfig(emptyMap())
+    }
 
-    init {
-        val testResourcesPath =
-            Paths.get(StrictContractTest::class.java.getResource("/expected-data")!!.toURI()).parent
-        System.setProperty("COMPONENTS_REGISTRY_SERVICE_TEST_DATA_DIR", testResourcesPath.toString())
+    @AfterEach
+    fun restoreFieldConfig() {
+        val before = fieldConfigBefore
+        if (before == null) {
+            registryConfigRepository.findById("field-config").ifPresent { registryConfigRepository.delete(it) }
+        } else {
+            registryConfigRepository.save(RegistryConfigEntity(key = "field-config", value = before))
+        }
     }
 
     private fun unique(prefix: String) = "${prefix.lowercase().replace('_', '-')}-${UUID.randomUUID().toString().take(8)}"

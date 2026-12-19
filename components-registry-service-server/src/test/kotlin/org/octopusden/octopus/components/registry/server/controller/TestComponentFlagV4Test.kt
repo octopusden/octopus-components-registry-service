@@ -1,7 +1,6 @@
 package org.octopusden.octopus.components.registry.server.controller
 
 import com.fasterxml.jackson.databind.JsonNode
-import com.fasterxml.jackson.databind.ObjectMapper
 import org.hamcrest.Matchers.allOf
 import org.hamcrest.Matchers.containsString
 import org.hamcrest.Matchers.hasItem
@@ -11,28 +10,19 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.DisplayName
-import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.Timeout
-import org.octopusden.cloud.commons.security.client.AuthServerClient
 import org.octopusden.octopus.components.registry.core.dto.ArtifactComponentsDTO
 import org.octopusden.octopus.components.registry.core.dto.Component
 import org.octopusden.octopus.components.registry.core.dto.ComponentV3
 import org.octopusden.octopus.components.registry.core.dto.ComponentsDTO
-import org.octopusden.octopus.components.registry.server.ComponentRegistryServiceApplication
 import org.octopusden.octopus.components.registry.server.repository.ComponentRepository
+import org.octopusden.octopus.components.registry.server.support.PostgresV4TestBase
 import org.octopusden.octopus.components.registry.server.support.adminJwt
 import org.octopusden.octopus.components.registry.server.support.editorJwt
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.beans.factory.annotation.Qualifier
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc
-import org.springframework.boot.test.context.SpringBootTest
-import org.springframework.boot.test.mock.mockito.MockBean
 import org.springframework.core.ResolvableType
 import org.springframework.http.MediaType
-import org.springframework.test.annotation.DirtiesContext
-import org.springframework.test.context.ActiveProfiles
-import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.ResultActions
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch
@@ -41,35 +31,15 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPat
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.springframework.web.method.ControllerAdviceBean
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping
-import java.nio.file.Paths
 import java.util.UUID
 
 /**
  * SYS-099 — the component-level `testComponent` flag: v4 create/update/read and list filter, the
  * legacy v2/v3 read surface, the no-real-product-references-test-data rule (400), the
- * `test-component` label warning, and the health-statistics exclusion. `ft-db` profile; every
- * test seeds its own uniquely-named components.
+ * `test-component` label warning, and the health-statistics exclusion. Every
+ * test seeds its own uniquely-named components on PostgreSQL.
  */
-@Tag("integration")
-@AutoConfigureMockMvc
-@SpringBootTest(
-    webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-    classes = [ComponentRegistryServiceApplication::class],
-)
-@ActiveProfiles("common", "ft-db")
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
-@Timeout(180)
-class TestComponentFlagV4Test {
-    @MockBean
-    @Suppress("UnusedPrivateProperty")
-    private lateinit var authServerClient: AuthServerClient
-
-    @Autowired
-    private lateinit var mvc: MockMvc
-
-    @Autowired
-    private lateinit var objectMapper: ObjectMapper
-
+class TestComponentFlagV4Test : PostgresV4TestBase() {
     @Autowired
     private lateinit var componentRepository: ComponentRepository
 
@@ -79,12 +49,6 @@ class TestComponentFlagV4Test {
 
     @Autowired
     private lateinit var testComponentFlagAdvice: TestComponentFlagAdvice
-
-    init {
-        val testResourcesPath =
-            Paths.get(TestComponentFlagV4Test::class.java.getResource("/expected-data")!!.toURI()).parent
-        System.setProperty("COMPONENTS_REGISTRY_SERVICE_TEST_DATA_DIR", testResourcesPath.toString())
-    }
 
     /** Sets the flag behind the API's back — the state V11 or a past rule can leave behind. */
     private fun flagInDb(key: String) {

@@ -1414,7 +1414,6 @@ class ImportServiceImpl(
         entity.archived = cfg.archived
         // SYS-099: the legacy label marks a test component (same rule as V11__); the DSL has no flag.
         entity.testComponent = cfg.labels?.contains(TestComponentFlags.TEST_COMPONENT_LABEL) == true
-        if (entity.testComponent) testComponentFlags?.evictAfterCommit()
         entity.solution = cfg.solution
         // CSV → ordered list happens HERE (the single split site). The accessor
         // does trim → drop blank → keep-first dedupe, so import only needs the
@@ -1456,6 +1455,8 @@ class ImportServiceImpl(
             entity.distributionExplicit = dist.explicit()
             entity.distributionExternal = dist.external()
         }
+        // SYS-120: only a component whose external flag or test flag is set can change the effective sets.
+        if (entity.testComponent || entity.distributionExternal != null) testComponentFlags?.evictAfterCommit()
 
         // Artifact ownership: the base (all-versions) mapping. Classify the DSL
         // groupId/artifactId into a mode (EXPLICIT / ALL_EXCEPT_CLAIMED / ALL) and

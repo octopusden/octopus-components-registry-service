@@ -1003,6 +1003,12 @@ class TeamcitySyncServiceTest {
 
         override fun findTestComponentKeys(): List<String> = components.filter { it.testComponent }.map { it.componentKey }
 
+        override fun findGenerateVulnerabilityIssueKeys(): List<String> =
+            components.filter { it.generateVulnerabilityIssues || it.distributionExternal == true }.map { it.componentKey }
+
+        override fun findGenerateVulnerabilityIssueOptInKeys(): List<String> =
+            components.filter { it.generateVulnerabilityIssues }.map { it.componentKey }
+
         override fun lockByComponentKeys(keys: Collection<String>): List<String> =
             components.map { it.componentKey }.filter { it in keys }.sorted()
 

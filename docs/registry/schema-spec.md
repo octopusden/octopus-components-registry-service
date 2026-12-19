@@ -167,6 +167,9 @@ Identity + fields that never vary per version range.
 | `archived` | BOOLEAN | NOT NULL DEFAULT false | |
 | `test_component` | BOOLEAN | NOT NULL DEFAULT false | Synthetic (test-stand) component, SYS-099. `V11__` sets it on components labelled `test-component`. A non-test component may not reference a test component as parent or doc component (service-layer rule). |
 | `auto_release` | BOOLEAN | NOT NULL DEFAULT false | Releases may be started by release automation once a candidate passes its gates (SYS-104); DB/v4 only. |
+| `generate_vulnerability_issues` | BOOLEAN | NOT NULL DEFAULT false | Internal opt-in for Public Vulnerability issues (SYS-120, `V17__`); the effective value is this or `distribution_external`, and external components are always on. |
+| `auto_merge` | BOOLEAN | NOT NULL DEFAULT false | Automation may merge a dependency-fix PR whose analysis finds no impact once every check passes (SYS-119, `V18__`); DB/v4 only. |
+| `auto_release_no_impact` | BOOLEAN | NOT NULL DEFAULT false | The owner's consent for automatic release of a version whose only changes are no-impact dependency fixes (SYS-121, `V19__`); not SYS-104's `auto_release`; DB/v4 only. |
 | `solution` | BOOLEAN | nullable | |
 | `parent_component_id` | UUID | FK → components(id) | DSL `parentComponent = "X"` reference between peers |
 | `can_be_parent` | BOOLEAN | NOT NULL DEFAULT false | True when referenced as a `parentComponent` by ≥1 other component — i.e. eligible to be selected as a parent in the Portal picker. **NOT the same as an aggregator:** being a `parentComponent` target is a flat peer reference, whereas an aggregator owns a `components { }` block (§4.3); the two are independent. Seeded by import (Pass 2 sets `true` for DSL-referenced parents, never `false`) and editable via v4. Service invariants: a chosen parent must be `can_be_parent`; a `can_be_parent` component may not have a parent (single-level — a parent cannot have a parent, matching the DSL validator); `can_be_parent` may not be disabled while children still reference it. Grandfathered parent-of-parent rows are tolerated on no-op updates. The `?canBeParent=true` list filter backs the Portal parent picker. |
@@ -245,7 +248,7 @@ Per-(component, version_range) typed rows; the spine of Model A'.
 | `updated_at` | TIMESTAMP WITH TIME ZONE | NOT NULL DEFAULT now() | |
 
 Constraints:
-- `UNIQUE (component_id, version_range, overridden_attribute)` (does NOT enforce single RANGE_PRESENCE per (component, range) — NULLs are distinct under Postgres `NULLS DISTINCT`; the partial index below covers that)
+- `UNIQUE (component_id, version_range, overridden_attribute)`, `DEFERRABLE INITIALLY DEFERRED` since V20 so one request can move rows through each other's ranges; a real duplicate fails at commit (does NOT enforce single RANGE_PRESENCE per (component, range) — NULLs are distinct under Postgres `NULLS DISTINCT`; the partial index below covers that)
 - Partial `UNIQUE INDEX uq_component_configurations_one_base ON component_configurations(component_id) WHERE row_type = 'BASE'`
 - Partial `UNIQUE INDEX uq_component_configurations_one_range_presence ON component_configurations(component_id, version_range) WHERE row_type = 'RANGE_PRESENCE'`
 - Positive taxonomy CHECK pairing `row_type` with `overridden_attribute` (NULL-safe — written as `A OR B OR C` rather than `NOT X OR y IN (...)` to avoid SQL UNKNOWN-passes-CHECK semantics)

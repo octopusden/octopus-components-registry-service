@@ -690,9 +690,10 @@ the tag and branch with the requested version normalized non-strictly and then f
 build (or hotfix) format. Non-strict normalization takes the first format with no more parts than the
 version has, so a version shorter than the build format can fall through to the major or line format
 and lose parts: with release format `$major.$minor.$service` and major format `$major`, `2.2` becomes
-`2`, and the tag would name `2.0.0`, which does not exist. A version keeps its parts: when it is
-shorter than the build format and normalization dropped a non-zero part, the requested version is used
-as it is.
+`2`, and the tag would name `2.0.0`, which does not exist. The format can also fill a dropped part
+with a literal: with major format `$major.0`, `2.2` becomes `2.0`. A version keeps its parts: when it
+is shorter than the build format and the format normalization picked (releng-lib
+`getNormalizationFormat`) leaves out a non-zero part of it, the requested version is used as it is.
 
 **Preconditions:**
 - Release format `$major.$minor.$service`, major and line formats `$major`, no build format
@@ -707,6 +708,9 @@ as it is.
 5. With hotfixes enabled (a hotfix branch set, hotfix format `$major.$minor.$service-$fix`): a
    hotfix version `2.2.1-3` keeps it, `<module>-2.2.1-3`; a release version `2.2.1` takes the build
    format, `<module>-2.2.1`; a cut version `2.2` is kept, `<module>-2.2`
-6. The Git and the DB resolver give the same tags
+6. With major format `$major.0` (a literal in place of the minor): `2.2` and `6.15` are kept,
+   `<module>-2.2`, `<module>-6.15`; `2.2.1` gives `<module>-2.2.1`; `2.0` and `2` are padded,
+   `<module>-2.0.0`
+7. The Git and the DB resolver give the same tags
 
 **Test method:** `VcsSettingsVersionCutTest` (`RES-027 git resolver tag`, `RES-027 db resolver tag`)

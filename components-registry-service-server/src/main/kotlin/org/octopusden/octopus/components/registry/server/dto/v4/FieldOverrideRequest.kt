@@ -45,7 +45,8 @@ data class FieldOverrideCreateRequest(
  * (item D — folding field overrides into the component PATCH). Same tagged-union
  * shape as [FieldOverrideCreateRequest], plus an optional [id]:
  *
- *  - id == null  → CREATE this override.
+ *  - id == null  → UPDATE the existing override with the same attribute and version range
+ *                  (range compared after normalisation), if there is one; otherwise CREATE it.
  *  - id != null  → UPDATE the existing override with that id. value/range are set
  *                  to exactly what is sent here (DESIRED state, not the PATCH
  *                  null-is-no-op semantic of [FieldOverrideUpdateRequest]).
