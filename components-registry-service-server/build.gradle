@@ -134,6 +134,8 @@ tasks.matching { it.name in ['dbTest', 'perfTest'] }.configureEach {
     maxHeapSize = '2g'
     // Connections each cached Spring context keeps open; every one is a Postgres process (Hikari default: 10).
     systemProperty 'spring.datasource.hikari.minimum-idle', '1'
+    // Idle connections above minimum-idle close after 10 s (Hikari default: 10 min).
+    systemProperty 'spring.datasource.hikari.idle-timeout', '10000'
 }
 
 // On TeamCity, log memory per process group to build/reports/dbTest-memory.log (published as an artifact)
