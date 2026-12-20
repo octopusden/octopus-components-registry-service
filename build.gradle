@@ -954,21 +954,26 @@ tasks.register('qualityReportsIndex') {
     }
 }
 
-// On TeamCity, remove Testcontainers containers left by earlier builds before any dbTest starts
-// (build/reports/dbTest-docker-cleanup.log, published with the reports).
+// On TeamCity, remove Testcontainers containers before any dbTest starts (left by a killed earlier build)
+// and after the last one ends, even when tests fail (build/reports/dbTest-docker-cleanup-*.log,
+// published with the reports).
 if (System.getenv('TEAMCITY_VERSION')) {
-    def removeLeftoverTestcontainers = tasks.register('removeLeftoverTestcontainers', Exec) {
-        def log = layout.buildDirectory.file('reports/dbTest-docker-cleanup.log').get().asFile
-        commandLine 'sh', file('scripts/teamcity/remove-leftover-testcontainers.sh').path
-        ignoreExitValue = true
-        outputs.upToDateWhen { false }
-        doFirst {
-            log.parentFile.mkdirs()
-            standardOutput = new FileOutputStream(log)
-            errorOutput = standardOutput
+    def registerCleanup = { String name, String logName ->
+        tasks.register(name, Exec) {
+            def log = layout.buildDirectory.file("reports/${logName}").get().asFile
+            commandLine 'sh', file('scripts/teamcity/remove-leftover-testcontainers.sh').path
+            ignoreExitValue = true
+            outputs.upToDateWhen { false }
+            doFirst {
+                log.parentFile.mkdirs()
+                standardOutput = new FileOutputStream(log)
+                errorOutput = standardOutput
+            }
         }
     }
+    def before = registerCleanup('removeTestcontainersBeforeDbTest', 'dbTest-docker-cleanup-before.log')
+    def after = registerCleanup('removeTestcontainersAfterDbTest', 'dbTest-docker-cleanup-after.log')
     subprojects {
-        tasks.matching { it.name == 'dbTest' }.configureEach { dependsOn removeLeftoverTestcontainers }
+        tasks.matching { it.name == 'dbTest' }.configureEach { dependsOn before; finalizedBy after }
     }
 }
