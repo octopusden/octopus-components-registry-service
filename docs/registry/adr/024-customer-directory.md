@@ -84,8 +84,10 @@ scripts) gets it, not only the Portal form. **Scope is the same as ADR-015:** v4
 - **Cache.** The full customer list is held in memory as a snapshot with a TTL (~10 min,
   configurable). The upstream only pages, so a refresh reads all pages, and it is
   **all-or-nothing**: a failed or partial refresh keeps the last good snapshot. Validation
-  uses a snapshot only while it is **fresh**, that is, while the latest refresh succeeded.
-  With no snapshot at all (first call, upstream down) or with the latest refresh failed,
+  uses a snapshot only while it is **fresh**: the latest refresh succeeded and the last
+  success is no older than three TTLs (configurable), so a scheduled job that stops running
+  cannot keep a snapshot fresh. A refresh runs at startup. Before the first successful
+  refresh (upstream down), with the latest refresh failed, or with the snapshot too old,
   the outcome is `UNAVAILABLE`, never `UNKNOWN` or `INACTIVE`, so an outage never rejects a
   write. A retained snapshot still serves the dictionary endpoint (see below) until a
   refresh succeeds. There are a few hundred customers at most. The TTL adds nothing
@@ -94,7 +96,10 @@ scripts) gets it, not only the Portal form. **Scope is the same as ADR-015:** v4
   than half of the last good snapshot, counts as **failed**: the upstream cache may be wiped
   or mid-rewrite by the nightly sync. Without this rule such a result would be fresh, turn
   every code `UNKNOWN` and reject every write that has one. The outcome stays `UNAVAILABLE`
-  until a refresh returns a plausible list.
+  until a refresh returns a plausible list, or until three refreshes in a row (configurable)
+  return the same short list, which then becomes the new snapshot: a directory that really
+  shrank recovers without a restart. A restart also clears the state. After a restart
+  there is no baseline, so only the empty-list rule applies to the first refresh.
 - **Refresh in the background.** One scheduled job refreshes the snapshot when the TTL
   expires, single-flight, with a timeout per refresh (configurable, ~30 s) and a retry
   interval after a failure (configurable, ~1 min). A write never waits for a refresh and
@@ -102,13 +107,18 @@ scripts) gets it, not only the Portal form. **Scope is the same as ADR-015:** v4
 - **Statuses are configuration.** `customer-service.active-statuses` and
   `customer-service.inactive-statuses` list the `status` values that count as active and
   inactive. A value in neither list is "not recognised". Upstream stores `status` as a free
-  string set by the sync job, so neither set is hard-coded (open question 2). With the
+  string set by the sync job, so neither set is hard-coded (open question 2). Statuses are
+  trimmed and upper-cased on both sides, in the config and in the snapshot, before any
+  comparison, including the startup check below. With the
   integration enabled, CRS **fails at startup** if `active-statuses` is empty or a value is
   in both lists, so a misconfiguration is not a silent `UNAVAILABLE` on every write.
 - **Matching.** The snapshot keys each upstream `code` trimmed and upper-cased, and the
   lookup is exact against `clientCode`, which ADR-020 fixes as `[A-Z_0-9]+`. An upstream code
   that does not match that pattern after normalisation is left out of the snapshot and
-  logged at WARN once per refresh.
+  logged at WARN once per refresh. Upstream codes that collide after normalisation are left
+  out too, logged the same way, and the outcome for that code is `UNAVAILABLE`. The
+  directory check runs after the `[A-Z_0-9]+` format check, so a malformed `clientCode`
+  gets the pattern error, not `UNKNOWN`.
 - **Fail-open semantics** (same split as ADR-015):
 
   | Outcome | Status | Effect on the write |
@@ -116,9 +126,10 @@ scripts) gets it, not only the Portal form. **Scope is the same as ADR-015:** v4
   | code found, `status` in the active set | `ACTIVE` | allow |
   | code found, `status` in the inactive set | `INACTIVE` | **reject (400)** |
   | code found, `status` in neither set | `UNAVAILABLE` | allow + WARN log |
+  | code shared by several upstream entries after normalisation | `UNAVAILABLE` | allow + WARN log |
   | code absent from a fresh snapshot | `UNKNOWN` | **reject (400)**; admins may override, see below |
   | `clientCode` absent, empty or whitespace | none | allow; no lookup |
-  | no snapshot, or the latest refresh failed (even with a retained snapshot) | `UNAVAILABLE` | allow + WARN log |
+  | no fresh snapshot: none yet, the latest refresh failed, or the last success is older than three TTLs | `UNAVAILABLE` | allow + WARN log |
   | no bean (flag off / blank URL) | `DISABLED` | allow |
 
   "Reject (400)" is the direct-write contract (v4 POST and PATCH). Template creates report
