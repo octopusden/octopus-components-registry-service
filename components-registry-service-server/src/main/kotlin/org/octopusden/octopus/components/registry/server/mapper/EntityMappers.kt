@@ -258,32 +258,11 @@ fun ComponentEntity.toResolvedEscrowModuleConfig(
     // so we union ONLY RANGE_PRESENCE rows (+ bounded base), never every non-BASE row. A version in a GAP
     // between presence ranges ([11,12.1) + [12.2,) queried with 12.1.x) is out of the union, like V1.
     // Unparseable or blank ranges count as containing — conservative, never a false 404.
-    val hasBoundedBase = base.versionRange != ALL_VERSIONS
-    val hasRangePresence = configs.any { it.rowType == "RANGE_PRESENCE" }
-    if (hasBoundedBase || hasRangePresence) {
-        val containsVersion = { range: String? ->
-            range.isNullOrBlank() ||
-                range == ALL_VERSIONS ||
-                try {
-                    versionRangeFactory.create(range).containsVersion(numericVersion)
-                } catch (_: Exception) {
-                    true
-                }
-        }
-        val inSupported =
-            configs.any { it.rowType == "RANGE_PRESENCE" && containsVersion(it.versionRange) } ||
-                (hasBoundedBase && containsVersion(base.versionRange))
-        if (!inSupported) return null
-    }
+    val presenceRanges = configs.filter { it.rowType == "RANGE_PRESENCE" }.map { it.versionRange }
+    if (!versionRangeFactory.isInCoverage(presenceRanges, base.versionRange, numericVersion)) return null
 
     val matchingOverrides =
-        overrides.filter { override ->
-            try {
-                versionRangeFactory.create(override.versionRange).containsVersion(numericVersion)
-            } catch (_: Exception) {
-                false
-            }
-        }
+        overrides.filter { versionRangeFactory.overrideRangeContains(it.versionRange, numericVersion) }
 
     // Effective ownership range for this version: the narrowest per-range ownership override whose
     // range contains the version REPLACES the base; else the base ALL_VERSIONS mappings. Without this
@@ -295,13 +274,7 @@ fun ComponentEntity.toResolvedEscrowModuleConfig(
             .filter { it != ALL_VERSIONS }
             .distinct()
             .sorted()
-            .firstOrNull { range ->
-                try {
-                    versionRangeFactory.create(range).containsVersion(numericVersion)
-                } catch (_: Exception) {
-                    false
-                }
-            } ?: base.versionRange
+            .firstOrNull { versionRangeFactory.overrideRangeContains(it, numericVersion) } ?: base.versionRange
 
     return buildEscrowModuleConfig(
         component = this,
@@ -924,24 +897,6 @@ internal class ComponentConfigurationView {
     var jiraVersionFormat: String? = null
     var jiraHotfixVersionFormat: String? = null
 
-    /**
-     * Tracks presence (not value) of a per-range SCALAR_OVERRIDE for
-     * `jira.hotfixVersionFormat`. Set to `true` only when
-     * [applyScalarOverride] processes a row whose `overriddenAttribute ==
-     * "jira.hotfixVersionFormat"`. Required because this field has a
-     * per-component fallback layer (`components.jira_hotfix_version_format`)
-     * that the resolver consults when no per-range override is present —
-     * without the presence flag, an explicit null-clear (override row with
-     * NULL value) is silently undone by the Kotlin `?:` fallback chain in
-     * [buildJiraComponent], defeating the import-only null-clear contract.
-     *
-     * Sibling per-range scalars (e.g. `jiraReleaseVersionFormat`) do not
-     * need this flag — their resolver fallback is a hardcoded sentinel
-     * (`"$major.$minor"` etc.), not a per-component column, so a null
-     * value on the merged view is itself the null-clear result.
-     */
-    var jiraHotfixVersionFormatOverridden: Boolean = false
-
     @Suppress("CyclomaticComplexMethod", "LongMethod")
     fun applyScalarOverride(override: ComponentConfigurationEntity) {
         // Unconditional assignment: the `overriddenAttribute` discriminator is the source of truth.
@@ -980,13 +935,7 @@ internal class ComponentConfigurationView {
             "jira.lineVersionFormat" -> jiraLineVersionFormat = override.jiraLineVersionFormat
             "jira.versionPrefix" -> jiraVersionPrefix = override.jiraVersionPrefix
             "jira.versionFormat" -> jiraVersionFormat = override.jiraVersionFormat
-            "jira.hotfixVersionFormat" -> {
-                jiraHotfixVersionFormat = override.jiraHotfixVersionFormat
-                // Set presence regardless of value so a null-clear row
-                // (NULL on the typed column) is preserved by the resolver
-                // instead of being swallowed by the per-component fallback.
-                jiraHotfixVersionFormatOverridden = true
-            }
+            "jira.hotfixVersionFormat" -> jiraHotfixVersionFormat = override.jiraHotfixVersionFormat
 
             else -> Unit // unknown attribute path; ignore for forward-compat
         }
@@ -1258,24 +1207,9 @@ private fun buildJiraComponent(
     val releaseFmt = merged.jiraReleaseVersionFormat ?: "\$major.\$minor"
     val buildFmt = merged.jiraBuildVersionFormat ?: releaseFmt
     val lineFmt = merged.jiraLineVersionFormat ?: majorFmt
-    // Per-range override (from a SCALAR_OVERRIDE row on component_configurations
-    // for the matching range) takes precedence; falls back to the per-component
-    // base value stored on `components.jira_hotfix_version_format` (Defaults /
-    // top-level DSL). Empty string preserves the pre-existing "no format string"
-    // contract for components that declare no hotfixVersionFormat anywhere.
-    //
-    // When [merged.jiraHotfixVersionFormatOverridden] is true the per-range
-    // SCALAR_OVERRIDE row took effect for this range — including a null-clear
-    // override (NULL typed column = "explicitly clear inherited value"). In
-    // that case the per-component fallback MUST NOT be consulted, otherwise
-    // the null-clear is silently undone. See the KDoc on
-    // [ComponentConfigurationView.jiraHotfixVersionFormatOverridden].
-    val hotfixFmt =
-        if (merged.jiraHotfixVersionFormatOverridden) {
-            merged.jiraHotfixVersionFormat ?: ""
-        } else {
-            merged.jiraHotfixVersionFormat ?: component.jiraHotfixVersionFormat ?: ""
-        }
+    // BASE, or the per-range override (a null-clear included). Empty string keeps the
+    // "no format string" contract for components that declare no hotfixVersionFormat.
+    val hotfixFmt = merged.jiraHotfixVersionFormat ?: ""
 
     val format =
         ComponentVersionFormat.create(majorFmt, releaseFmt, buildFmt, lineFmt, hotfixFmt)

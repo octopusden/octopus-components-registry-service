@@ -1024,7 +1024,13 @@
             },
             "type" : "array"
           },
+          "autoMerge" : {
+            "type" : "boolean"
+          },
           "autoRelease" : {
+            "type" : "boolean"
+          },
+          "autoReleaseNoImpact" : {
             "type" : "boolean"
           },
           "baseConfiguration" : {
@@ -1060,6 +1066,9 @@
               "$ref" : "#/components/schemas/DocLinkRequest"
             },
             "type" : "array"
+          },
+          "generateVulnerabilityIssues" : {
+            "type" : "boolean"
           },
           "group" : {
             "$ref" : "#/components/schemas/ComponentGroupRequest"
@@ -1161,7 +1170,13 @@
             },
             "type" : "array"
           },
+          "autoMerge" : {
+            "type" : "boolean"
+          },
           "autoRelease" : {
+            "type" : "boolean"
+          },
+          "autoReleaseNoImpact" : {
             "type" : "boolean"
           },
           "canBeParent" : {
@@ -1204,6 +1219,9 @@
             },
             "type" : "array"
           },
+          "generateVulnerabilityIssues" : {
+            "type" : "boolean"
+          },
           "group" : {
             "$ref" : "#/components/schemas/ComponentGroupResponse"
           },
@@ -1226,6 +1244,9 @@
           },
           "name" : {
             "type" : "string"
+          },
+          "origin" : {
+            "$ref" : "#/components/schemas/ComponentOriginResponse"
           },
           "parentComponentName" : {
             "type" : "string"
@@ -1300,10 +1321,13 @@
         "required" : [
           "archived",
           "artifactIds",
+          "autoMerge",
           "autoRelease",
+          "autoReleaseNoImpact",
           "canBeParent",
           "configurations",
           "docs",
+          "generateVulnerabilityIssues",
           "id",
           "labels",
           "name",
@@ -1380,6 +1404,34 @@
           "groupKey",
           "isFake",
           "role"
+        ],
+        "type" : "object"
+      },
+      "ComponentOriginResponse" : {
+        "description" : "The profile or component template the component was created from. Read-only: set at the create, never changed.",
+        "nullable" : true,
+        "properties" : {
+          "id" : {
+            "description" : "The profile id or the component template id.",
+            "type" : "string"
+          },
+          "type" : {
+            "enum" : [
+              "PROFILE",
+              "COMPONENT_TEMPLATE"
+            ],
+            "type" : "string"
+          },
+          "version" : {
+            "description" : "The template version the component was created from; null for a profile.",
+            "format" : "int32",
+            "nullable" : true,
+            "type" : "integer"
+          }
+        },
+        "required" : [
+          "id",
+          "type"
         ],
         "type" : "object"
       },
@@ -1506,7 +1558,13 @@
           "archived" : {
             "type" : "boolean"
           },
+          "autoMerge" : {
+            "type" : "boolean"
+          },
           "autoRelease" : {
+            "type" : "boolean"
+          },
+          "autoReleaseNoImpact" : {
             "type" : "boolean"
           },
           "buildSystem" : {
@@ -1520,6 +1578,9 @@
           },
           "displayName" : {
             "type" : "string"
+          },
+          "generateVulnerabilityIssues" : {
+            "type" : "boolean"
           },
           "id" : {
             "format" : "uuid",
@@ -1581,8 +1642,11 @@
         },
         "required" : [
           "archived",
+          "autoMerge",
           "autoRelease",
+          "autoReleaseNoImpact",
           "canBeParent",
+          "generateVulnerabilityIssues",
           "id",
           "labels",
           "name",
@@ -1695,9 +1759,9 @@
             "type" : "string"
           },
           "values" : {
-            "description" : "A crs-list parameter's list, as it is at the time of the call.",
+            "description" : "A crs-list parameter's allowed values: its options in configured order, or else its list as it is at the time of the call.",
             "items" : {
-              "description" : "A crs-list parameter's list, as it is at the time of the call.",
+              "description" : "A crs-list parameter's allowed values: its options in configured order, or else its list as it is at the time of the call.",
               "type" : "string"
             },
             "type" : "array"
@@ -1768,7 +1832,13 @@
             },
             "type" : "array"
           },
+          "autoMerge" : {
+            "type" : "boolean"
+          },
           "autoRelease" : {
+            "type" : "boolean"
+          },
+          "autoReleaseNoImpact" : {
             "type" : "boolean"
           },
           "baseConfiguration" : {
@@ -1816,6 +1886,9 @@
               "$ref" : "#/components/schemas/FieldOverrideUpsertRequest"
             },
             "type" : "array"
+          },
+          "generateVulnerabilityIssues" : {
+            "type" : "boolean"
           },
           "group" : {
             "$ref" : "#/components/schemas/ComponentGroupRequest"
@@ -1936,6 +2009,132 @@
           "minorVersion",
           "rcVersion",
           "releaseVersion"
+        ],
+        "type" : "object"
+      },
+      "DistributionPathPreview" : {
+        "description" : "The source one distribution.* marker path takes for the version.",
+        "properties" : {
+          "attribute" : {
+            "description" : "Marker attribute, e.g. distribution.maven.",
+            "example" : "distribution.maven",
+            "type" : "string"
+          },
+          "matchedRanges" : {
+            "description" : "versionRange of each matching override, byte-for-byte as it was sent or stored.",
+            "items" : {
+              "description" : "versionRange of each matching override, byte-for-byte as it was sent or stored.",
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "source" : {
+            "description" : "BASE: no override range contains the version; OVERRIDE: exactly one does; CONFLICT: more than one does (a candidate set has not been through write validation).",
+            "enum" : [
+              "BASE",
+              "OVERRIDE",
+              "CONFLICT"
+            ],
+            "type" : "string"
+          },
+          "unevaluableRanges" : {
+            "description" : "versionRange of each override on this path that does not parse (never matches), byte-for-byte as it was sent or stored.",
+            "items" : {
+              "description" : "versionRange of each override on this path that does not parse (never matches), byte-for-byte as it was sent or stored.",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [
+          "attribute",
+          "matchedRanges",
+          "source",
+          "unevaluableRanges"
+        ],
+        "type" : "object"
+      },
+      "DistributionPreviewCoverage" : {
+        "description" : "Candidate supported versions, same shape as the supported-versions PUT.",
+        "properties" : {
+          "all" : {
+            "description" : "true (or no ranges) = no restriction beyond a bounded base range.",
+            "type" : "boolean"
+          },
+          "ranges" : {
+            "description" : "Supported ranges; a blank or unparseable range counts as covering.",
+            "items" : {
+              "description" : "Supported ranges; a blank or unparseable range counts as covering.",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        "type" : "object"
+      },
+      "DistributionPreviewOverride" : {
+        "description" : "One candidate override. Any other field of a PATCH override (id, value, markerChildren) is ignored, so an unfinished draft row does not fail the request.",
+        "properties" : {
+          "overriddenAttribute" : {
+            "description" : "Marker attribute; an entry without one is ignored.",
+            "example" : "distribution.maven",
+            "type" : "string"
+          },
+          "versionRange" : {
+            "description" : "A missing range is read as a blank one: it never matches.",
+            "example" : "[1.0,2.0)",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "DistributionPreviewRequest" : {
+        "description" : "Distribution preview request: which source each distribution.* marker path takes for `version`, over a candidate override set and candidate supported versions. An omitted field means the saved state.",
+        "properties" : {
+          "fieldOverrides" : {
+            "description" : "Candidate override set; the full-set list a component PATCH sends is accepted as is. When present it replaces the saved overrides entirely; only entries on distribution.* attributes are evaluated. Omitted = the saved overrides.",
+            "items" : {
+              "$ref" : "#/components/schemas/DistributionPreviewOverride"
+            },
+            "type" : "array"
+          },
+          "supportedVersions" : {
+            "$ref" : "#/components/schemas/DistributionPreviewCoverage"
+          },
+          "version" : {
+            "description" : "The concrete version to resolve. Must contain at least one numeric item, otherwise 400.",
+            "example" : "1.2-0003",
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "version"
+        ],
+        "type" : "object"
+      },
+      "DistributionPreviewResponse" : {
+        "description" : "Distribution preview verdict for one version.",
+        "properties" : {
+          "paths" : {
+            "description" : "One entry per distribution.* marker family, in a stable order; empty when supported is false.",
+            "items" : {
+              "$ref" : "#/components/schemas/DistributionPathPreview"
+            },
+            "type" : "array"
+          },
+          "supported" : {
+            "description" : "false when the version lies outside the supported versions; paths is then empty.",
+            "type" : "boolean"
+          },
+          "version" : {
+            "description" : "The version as sent (trimmed).",
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "paths",
+          "supported",
+          "version"
         ],
         "type" : "object"
       },
@@ -7238,7 +7437,7 @@
             "content" : {
               "*/*" : {
                 "schema" : {
-                  "type" : "object"
+                  "$ref" : "#/components/schemas/ErrorResponse"
                 }
               }
             },
@@ -10631,7 +10830,7 @@
             "content" : {
               "*/*" : {
                 "schema" : {
-                  "type" : "object"
+                  "$ref" : "#/components/schemas/ErrorResponse"
                 }
               }
             },
@@ -10775,6 +10974,30 @@
           {
             "in" : "query",
             "name" : "autoRelease",
+            "required" : false,
+            "schema" : {
+              "type" : "boolean"
+            }
+          },
+          {
+            "in" : "query",
+            "name" : "autoMerge",
+            "required" : false,
+            "schema" : {
+              "type" : "boolean"
+            }
+          },
+          {
+            "in" : "query",
+            "name" : "autoReleaseNoImpact",
+            "required" : false,
+            "schema" : {
+              "type" : "boolean"
+            }
+          },
+          {
+            "in" : "query",
+            "name" : "generateVulnerabilityIssues",
             "required" : false,
             "schema" : {
               "type" : "boolean"
@@ -13644,6 +13867,138 @@
         },
         "tags" : [
           "component-controller-v-4"
+        ]
+      }
+    },
+    "/rest/api/4/components/{idOrName}/distribution/preview" : {
+      "post" : {
+        "description" : "Resolves, for a concrete version, whether each distribution.* marker path takes BASE, OVERRIDE or CONFLICT over the candidate overrides and supported versions in the body (an omitted field = the saved state). Nothing is persisted.",
+        "operationId" : "previewDistribution",
+        "parameters" : [
+          {
+            "in" : "path",
+            "name" : "idOrName",
+            "required" : true,
+            "schema" : {
+              "type" : "string"
+            }
+          }
+        ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/DistributionPreviewRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DistributionPreviewResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "Bad Request"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "Not Found"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "Conflict"
+          },
+          "413" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "Payload Too Large"
+          },
+          "425" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "Too Early"
+          },
+          "500" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "Internal Server Error"
+          },
+          "501" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "Not Implemented"
+          },
+          "502" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "Bad Gateway"
+          },
+          "503" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "Service Unavailable"
+          }
+        },
+        "summary" : "Preview which source each distribution path takes for a version",
+        "tags" : [
+          "distribution-preview-controller-v-4"
         ]
       }
     },

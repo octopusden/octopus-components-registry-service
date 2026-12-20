@@ -19,6 +19,13 @@ class EscrowModule {
      */
     EscrowModuleConfig componentLevelConfiguration = null
 
+    /**
+     * The component-level `distribution.external` as the Git DSL declares it, before any version range overrides it.
+     * Null for modules not built by the loader. Kept apart from componentLevelConfiguration, which controllers read as the
+     * component's DTO source, so setting it does not change what the v1-v3 DTOs expose.
+     */
+    Boolean componentLevelExternal = null
+
     @Override
     String toString() {
         return "EscrowModule{" +

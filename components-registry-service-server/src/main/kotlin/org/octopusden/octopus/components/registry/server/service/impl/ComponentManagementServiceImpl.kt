@@ -38,6 +38,7 @@ import org.octopusden.octopus.components.registry.server.entity.ComponentDocLink
 import org.octopusden.octopus.components.registry.server.entity.ComponentEntity
 import org.octopusden.octopus.components.registry.server.entity.ComponentGroupEntity
 import org.octopusden.octopus.components.registry.server.entity.ComponentLabelEntity
+import org.octopusden.octopus.components.registry.server.entity.ComponentOrigin
 import org.octopusden.octopus.components.registry.server.entity.ComponentReleaseManagerEntity
 import org.octopusden.octopus.components.registry.server.entity.ComponentRequiredToolEntity
 import org.octopusden.octopus.components.registry.server.entity.ComponentSecurityChampionEntity
@@ -68,6 +69,7 @@ import org.octopusden.octopus.components.registry.server.mapper.PRODUCT_TYPE_NAM
 import org.octopusden.octopus.components.registry.server.mapper.REPOSITORY_TYPE_NAMES
 import org.octopusden.octopus.components.registry.server.mapper.SCALAR_ATTRIBUTE_PATHS
 import org.octopusden.octopus.components.registry.server.mapper.applyScalarValue
+import org.octopusden.octopus.components.registry.server.mapper.extractScalarValue
 import org.octopusden.octopus.components.registry.server.mapper.numericVersionComparator
 import org.octopusden.octopus.components.registry.server.mapper.toDetailResponse
 import org.octopusden.octopus.components.registry.server.mapper.toFieldOverrideResponse
@@ -217,7 +219,89 @@ class ComponentManagementServiceImpl(
     // Create
     // ============================================================
 
-    override fun createComponent(request: ComponentCreateRequest): ComponentDetailResponse {
+    // Skip the uniqueness probe for a hidden displayName — the value is stripped on create
+    // (not persisted), so it must not surface a 4xx (hidden = silent, never rejected).
+    private fun requireDisplayNameUnique(normalizedDisplayName: String?) {
+        if (normalizedDisplayName != null && !fieldConfigService.isHidden("component.displayName")) {
+            require(!componentRepository.existsByDisplayName(normalizedDisplayName)) {
+                "displayName: a component with display name '$normalizedDisplayName' already exists"
+            }
+        }
+    }
+
+    // Value validators for the scalar create fields. Hidden fields are stripped on create, so
+    // their values are not validated.
+    private fun validateCreateScalars(
+        request: ComponentCreateRequest,
+        baseConfigRequest: BaseConfigurationRequest,
+        normalizedKey: String,
+        buildSystemValue: String,
+    ) {
+        request.productType?.let { if (!fieldConfigService.isHidden("component.productType")) validateProductType(it) }
+        request.clientCode?.let {
+            if (!fieldConfigService.isHidden("component.clientCode")) validateClientCode(it)
+        }
+        // SYS-095: the key's legal charset depends on the clientCode that will actually be
+        // persisted — a value supplied for a hidden field is stripped on create, so it grants nothing.
+        validateComponentKey(normalizedKey, stripIfHidden("component.clientCode", request.clientCode))
+        request.copyright?.let {
+            if (!fieldConfigService.isHidden("component.copyright")) validateCopyright(it)
+        }
+        baseConfigRequest.versionRange?.let { validateRangeSyntax(it) }
+        validateBuildSystem(buildSystemValue)
+        // Hidden escrow.generation is stripped on create → don't 4xx on its value here.
+        baseConfigRequest.escrow?.generation?.let {
+            if (!fieldConfigService.isHidden("escrow.generation")) validateEscrowGenerationMode(it)
+        }
+    }
+
+    private fun resolveCreateParent(
+        request: ComponentCreateRequest,
+        effectiveCanBeParent: Boolean,
+    ): ComponentEntity? {
+        val parent =
+            request.parentComponentName
+                ?.takeUnless { fieldConfigService.isHidden("component.parentComponentName") }
+                ?.let { parentKey ->
+                    componentRepository.findByComponentKey(parentKey)
+                        ?: throw NotFoundException("Parent component '$parentKey' not found")
+                }
+
+        // Parent invariants (create = everything is new): a chosen parent must be
+        // marked can-be-parent, and a component that itself can be a parent may
+        // not have a parent (a parent cannot have a parent).
+        if (parent != null) {
+            require(parent.canBeParent) {
+                "parentComponentName: parent '${parent.componentKey}' is not marked can-be-parent"
+            }
+            require(!effectiveCanBeParent) {
+                "parentComponentName: a component that can be a parent cannot itself have a parent"
+            }
+        }
+        return parent
+    }
+
+    private fun assignCreateOrigin(
+        entity: ComponentEntity,
+        baseConfig: ComponentConfigurationEntity,
+        requestProfile: String?,
+        origin: ComponentOrigin?,
+    ) {
+        // Against the values this create stores — trimmed, hidden fields stripped — not the raw request.
+        val profileId = requestProfile?.trim()?.takeIf { it.isNotEmpty() }
+        if (profileId != null) {
+            checkNotNull(
+                profileCreateCheck,
+            ) { "profile check is not configured" }.check(profileId, EntityCreatedComponent(entity, baseConfig))
+        }
+        // The origin is the caller's, never the request body's; a profile that passed the check is the fallback.
+        entity.origin = origin ?: profileId?.let(ComponentOrigin::profile)
+    }
+
+    override fun createComponent(
+        request: ComponentCreateRequest,
+        origin: ComponentOrigin?,
+    ): ComponentDetailResponse {
         val normalizedKey = request.name.trim()
         require(normalizedKey.isNotEmpty()) { "name must not be blank" }
         require(!componentRepository.existsByComponentKey(normalizedKey)) {
@@ -233,13 +317,7 @@ class ComponentManagementServiceImpl(
         // (mirrors EscrowConfigValidator.validateExplicitExternalComponent). The 400 is
         // colon-prefixed so the Portal routes it inline onto the displayName field.
         val normalizedDisplayName = request.displayName?.trim()?.takeIf { it.isNotEmpty() }
-        // Skip the uniqueness probe for a hidden displayName — the value is stripped below
-        // (not persisted), so it must not surface a 4xx (hidden = silent, never rejected).
-        if (normalizedDisplayName != null && !fieldConfigService.isHidden("component.displayName")) {
-            require(!componentRepository.existsByDisplayName(normalizedDisplayName)) {
-                "displayName: a component with display name '$normalizedDisplayName' already exists"
-            }
-        }
+        requireDisplayNameUnique(normalizedDisplayName)
         // Strict contract (UI-swift-sloth): a component cannot legitimately exist
         // without a build system on its BASE configuration row. The Portal's Create
         // dialog enforces it at the UX layer; the server is the source of truth and
@@ -272,23 +350,10 @@ class ComponentManagementServiceImpl(
         // rejected up-front; an absent field lets server defaults apply. Runs BEFORE the
         // value validators below so an INVALID value on a non-editable field surfaces the
         // editability error (403/422), not a value-400 — the gate must win the ordering.
+        // generateVulnerabilityIssues is the exception: its editability check runs later, in
+        // applyGenerateVulnerabilityIssues, because it depends on the stored external flag.
         enforceEditabilityOnCreate(request)
-        request.productType?.let { if (!fieldConfigService.isHidden("component.productType")) validateProductType(it) }
-        request.clientCode?.let {
-            if (!fieldConfigService.isHidden("component.clientCode")) validateClientCode(it)
-        }
-        // SYS-095: the key's legal charset depends on the clientCode that will actually be
-        // persisted — a value supplied for a hidden field is stripped below, so it grants nothing.
-        validateComponentKey(normalizedKey, stripIfHidden("component.clientCode", request.clientCode))
-        request.copyright?.let {
-            if (!fieldConfigService.isHidden("component.copyright")) validateCopyright(it)
-        }
-        baseConfigRequest.versionRange?.let { validateRangeSyntax(it) }
-        validateBuildSystem(buildSystemValue)
-        // Hidden escrow.generation is stripped below → don't 4xx on its value here.
-        baseConfigRequest.escrow?.generation?.let {
-            if (!fieldConfigService.isHidden("escrow.generation")) validateEscrowGenerationMode(it)
-        }
+        validateCreateScalars(request, baseConfigRequest, normalizedKey, buildSystemValue)
         // vcsEntries[].repositoryType / packages[].packageType are validated
         // inside `replaceVcsEntries` / `replacePackages` (covers both base-config
         // and field-override marker paths).
@@ -320,25 +385,7 @@ class ComponentManagementServiceImpl(
         // `false` default. Editability (adminOnly/none) is enforced separately by
         // enforceEditabilityOnCreate before this point.
         val effectiveCanBeParent = request.canBeParent && !fieldConfigService.isHidden("component.canBeParent")
-        val parent =
-            request.parentComponentName
-                ?.takeUnless { fieldConfigService.isHidden("component.parentComponentName") }
-                ?.let { parentKey ->
-                    componentRepository.findByComponentKey(parentKey)
-                        ?: throw NotFoundException("Parent component '$parentKey' not found")
-                }
-
-        // Parent invariants (create = everything is new): a chosen parent must be
-        // marked can-be-parent, and a component that itself can be a parent may
-        // not have a parent (a parent cannot have a parent).
-        if (parent != null) {
-            require(parent.canBeParent) {
-                "parentComponentName: parent '${parent.componentKey}' is not marked can-be-parent"
-            }
-            require(!effectiveCanBeParent) {
-                "parentComponentName: a component that can be a parent cannot itself have a parent"
-            }
-        }
+        val parent = resolveCreateParent(request, effectiveCanBeParent)
 
         val entity =
             ComponentEntity(
@@ -350,6 +397,8 @@ class ComponentManagementServiceImpl(
                 archived = request.archived,
                 testComponent = request.testComponent,
                 autoRelease = request.autoRelease && !fieldConfigService.isHidden(AUTO_RELEASE_FIELD),
+                autoMerge = request.autoMerge && !fieldConfigService.isHidden(AUTO_MERGE_FIELD),
+                autoReleaseNoImpact = request.autoReleaseNoImpact && !fieldConfigService.isHidden(AUTO_RELEASE_NO_IMPACT_FIELD),
                 solution = stripIfHidden("component.solution", request.solution),
                 parentComponent = parent,
                 // R1: group = migration-derived aggregator membership only; never assigned via API.
@@ -357,8 +406,7 @@ class ComponentManagementServiceImpl(
                 canBeParent = effectiveCanBeParent,
                 copyright = stripIfHidden("component.copyright", request.copyright),
                 releasesInDefaultBranch = stripIfHidden("component.releasesInDefaultBranch", request.releasesInDefaultBranch),
-                jiraDisplayName = stripIfHidden("component.jiraDisplayName", request.jiraDisplayName),
-                jiraHotfixVersionFormat = stripIfHidden("component.jiraHotfixVersionFormat", request.jiraHotfixVersionFormat),
+                jiraDisplayName = stripIfHidden("component.jiraDisplayName", request.jiraDisplayName?.let(::clearBlankScalar)),
                 // CRS-A: create maps "" → NULL (treated as absent), consistent with the PATCH clear rule.
                 // CRS-C: reject the legacy NOT_AVAILABLE sentinel — it must never land in the column.
                 vcsExternalRegistry =
@@ -371,6 +419,8 @@ class ComponentManagementServiceImpl(
                 distributionExplicit = stripIfHidden("component.distributionExplicit", request.distributionExplicit),
                 distributionExternal = stripIfHidden("component.distributionExternal", request.distributionExternal),
             )
+        val givenGvi = if (fieldConfigService.isHidden(GVI_FIELD)) null else request.generateVulnerabilityIssues
+        applyGenerateVulnerabilityIssues(entity, givenGvi, wasExternal = false, isCreate = true)
 
         // Per-component child collections (cascade = ALL on these — flushed with the parent)
         // Ordered multi-value people — the accessor canonicalizes (trim → drop
@@ -386,14 +436,12 @@ class ComponentManagementServiceImpl(
         // Base configuration row (cascade = ALL — flushed with the parent)
         val baseConfig = ComponentConfigurationEntity(component = entity, versionRange = ALL_VERSIONS, rowType = "BASE")
         applyBaseConfigurationCreate(baseConfig, baseConfigRequest)
+        // SYS-116: the hotfix version format lives on BASE; blank stores none.
+        baseConfig.jiraHotfixVersionFormat =
+            stripIfHidden(FIELD_COMPONENT_JIRA_HOTFIX_VERSION_FORMAT, request.jiraHotfixVersionFormat?.let(::clearBlankScalar))
         entity.configurations.add(baseConfig)
 
-        // Against the values this create stores — trimmed, hidden fields stripped — not the raw request.
-        request.profile?.trim()?.takeIf { it.isNotEmpty() }?.let { profileId ->
-            checkNotNull(
-                profileCreateCheck,
-            ) { "profile check is not configured" }.check(profileId, EntityCreatedComponent(entity, baseConfig))
-        }
+        assignCreateOrigin(entity, baseConfig, request.profile, origin)
 
         // Person fields (componentOwner / releaseManager / securityChampion) FIRST.
         // On create everything is new, so the active-employee check is always
@@ -431,13 +479,14 @@ class ComponentManagementServiceImpl(
         validateCrossComponentIntegrity(saved)
         validateArtifactOwnershipIfChanged(saved) // self-skips when the create carried no ownership
         validateTestComponentReferences(saved)
-        if (saved.testComponent) testComponentFlags?.evictAfterCommit()
+        if (saved.testComponent || saved.effectiveGenerateVulnerabilityIssues()) testComponentFlags?.evictAfterCommit()
 
         // M:N junctions (no cascade — see ComponentEntity kdoc convention) must be
         // persisted via their own repositories AFTER the parent has an assigned id.
         syncLabels(saved.id!!, canonicalizedLabels)
         syncSystems(saved.id!!, canonicalizedSystems)
-        val baseRequiredTools = baseConfigRequest.requiredTools
+        val baseRequiredTools =
+            baseConfigRequest.requiredTools?.takeUnless { fieldConfigService.isHidden(MarkerAttributes.BUILD_REQUIRED_TOOLS) }
         if (baseRequiredTools != null) syncRequiredTools(baseConfig.id!!, baseRequiredTools)
 
         // Refresh in-memory junction collections so the response DTO reflects the
@@ -694,6 +743,7 @@ class ComponentManagementServiceImpl(
         val oldSecurityChampions = entity.securityChampionUsernames()
         val oldExplicit = entity.distributionExplicit
         val oldExternal = entity.distributionExternal
+        val oldGenerateVulnerabilityIssues = entity.generateVulnerabilityIssues
         // CRS-C / Q13: snapshot the flag + effective BASE build system BEFORE the patch so the
         // WHISKEY exclusion is CHANGE-based. A full-form combined Save echoes the whole slice, so a
         // grandfathered skipCommitCheck=true + WHISKEY row (admitted by the import bridge with a
@@ -739,6 +789,8 @@ class ComponentManagementServiceImpl(
         request.archived?.let { entity.archived = it }
         request.testComponent?.let { entity.testComponent = it }
         request.autoRelease?.let { if (!fieldConfigService.isHidden(AUTO_RELEASE_FIELD)) entity.autoRelease = it }
+        request.autoMerge?.let { if (!fieldConfigService.isHidden(AUTO_MERGE_FIELD)) entity.autoMerge = it }
+        request.autoReleaseNoImpact?.let { if (!fieldConfigService.isHidden(AUTO_RELEASE_NO_IMPACT_FIELD)) entity.autoReleaseNoImpact = it }
         val flaggedNow = !oldTestComponent && entity.testComponent
         val unflaggedNow = oldTestComponent && !entity.testComponent
         // Flagging, or renaming a flagged component, must keep the key inside the configured patterns.
@@ -765,9 +817,8 @@ class ComponentManagementServiceImpl(
         request.releasesInDefaultBranch?.let {
             if (!fieldConfigService.isHidden("component.releasesInDefaultBranch")) entity.releasesInDefaultBranch = it
         }
-        request.jiraDisplayName?.let { if (!fieldConfigService.isHidden("component.jiraDisplayName")) entity.jiraDisplayName = it }
-        request.jiraHotfixVersionFormat?.let {
-            if (!fieldConfigService.isHidden("component.jiraHotfixVersionFormat")) entity.jiraHotfixVersionFormat = it
+        request.jiraDisplayName?.let {
+            if (!fieldConfigService.isHidden("component.jiraDisplayName")) entity.jiraDisplayName = clearBlankScalar(it)
         }
         request.vcsExternalRegistry?.let {
             // CRS-A: "" clears the external registry (persist NULL); non-blank sets verbatim.
@@ -788,6 +839,9 @@ class ComponentManagementServiceImpl(
         request.distributionExternal?.let {
             if (!fieldConfigService.isHidden("component.distributionExternal")) entity.distributionExternal = it
         }
+        // A hidden field is stripped: the value counts as not given, so a transition still resets to the default.
+        val givenGvi = if (fieldConfigService.isHidden(GVI_FIELD)) null else request.generateVulnerabilityIssues
+        applyGenerateVulnerabilityIssues(entity, givenGvi, wasExternal = oldExternal == true, isCreate = false)
         // Multi-value system membership is written through `syncSystems` below,
         // after the parent flush — the @OneToMany `systemJunctions` has no
         // cascade (same convention as labels). `canonicalizedSystems` already
@@ -859,23 +913,63 @@ class ComponentManagementServiceImpl(
             val keptProjectIds = entity.versionLines.map { it.teamcityProject.projectId }.toSet()
             addTeamcityProjects(entity, desiredProjectIds.filterNot { it in keptProjectIds })
         }
-        request.docs?.let {
-            entity.docLinks.clear()
-            addDocLinks(entity, it.map { req -> req.docComponentKey to req.majorVersion })
+        request.docs?.let { reqs ->
+            // Reconcile in place, like teamcityProjects above: a clear() + re-insert would insert rows
+            // that equal the unchanged ones before the orphan deletes run, hitting the unique key.
+            val desired = reqs.map { it.docComponentKey to it.majorVersion }.distinct()
+            val desiredSet = desired.toSet()
+            entity.docLinks.removeAll { (it.docComponentKey to it.majorVersion) !in desiredSet }
+            desired.forEachIndexed { index, (docKey, majorVersion) ->
+                val existing = entity.docLinks.firstOrNull { it.docComponentKey == docKey && it.majorVersion == majorVersion }
+                if (existing != null) {
+                    existing.sortOrder = index
+                } else {
+                    entity.docLinks.add(
+                        ComponentDocLinkEntity(
+                            component = entity,
+                            docComponentKey = docKey,
+                            majorVersion = majorVersion,
+                            sortOrder = index,
+                        ),
+                    )
+                }
+            }
         }
 
         // Base configuration patch (scalars + cascaded child collections only)
+        // Get-or-create: the hotfix version format below may need the row even without a baseConfiguration.
+        fun ensureBase(): ComponentConfigurationEntity =
+            entity.configurations.firstOrNull { it.rowType == ROW_TYPE_BASE }
+                ?: ComponentConfigurationEntity(component = entity, versionRange = ALL_VERSIONS, rowType = ROW_TYPE_BASE).also {
+                    entity.configurations.add(it)
+                }
         request.baseConfiguration?.versionRange?.let { validateRangeSyntax(it) }
         val baseConfigForToolsSync =
             request.baseConfiguration?.let { patch ->
-                val base =
-                    entity.configurations.firstOrNull { it.rowType == "BASE" }
-                        ?: ComponentConfigurationEntity(component = entity, versionRange = ALL_VERSIONS, rowType = "BASE").also {
-                            entity.configurations.add(it)
-                        }
+                val base = ensureBase()
                 applyBaseConfigurationPatch(base, patch)
-                base.takeIf { patch.requiredTools != null }
+                base.takeIf { patch.requiredTools != null && !fieldConfigService.isHidden(MarkerAttributes.BUILD_REQUIRED_TOOLS) }
             }
+        // SYS-116: the hotfix version format lives on BASE; blank clears.
+        request.jiraHotfixVersionFormat?.let {
+            if (!fieldConfigService.isHidden(FIELD_COMPONENT_JIRA_HOTFIX_VERSION_FORMAT)) {
+                val format = clearBlankScalar(it)
+                // A clear only touches an existing BASE row; it does not create one.
+                if (format == null) {
+                    entity.configurations.firstOrNull { row -> row.rowType == ROW_TYPE_BASE }?.jiraHotfixVersionFormat = null
+                } else {
+                    ensureBase().jiraHotfixVersionFormat = format
+                }
+            }
+        }
+        // ensureBase() may have created the BASE row above; a BASE row must carry a build system (DB CHECK),
+        // so reject it here as a 400 instead of letting the flush fail.
+        if (oldBase == null) {
+            val createdBase = entity.configurations.firstOrNull { it.rowType == ROW_TYPE_BASE }
+            require(createdBase == null || createdBase.buildSystem != null) {
+                "baseConfiguration.build.buildSystem is required: component ${entity.componentKey} has no base configuration yet"
+            }
+        }
 
         // Q13: validate the COMBINED post-patch state (flag + base build system are both applied by
         // now). CHANGE-based, not presence-based: only a real transition is rejected — the flag
@@ -986,7 +1080,12 @@ class ComponentManagementServiceImpl(
         val reverseCheck = saved.testComponent && (flaggedNow || isRename)
         val forwardCheck = !saved.testComponent && (parentCheck != null || docChecks.isNotEmpty())
         val flaggedKeysChanged = flaggedNow || unflaggedNow || (isRename && saved.testComponent)
-        if (flaggedKeysChanged) testComponentFlags?.evictAfterCommit()
+        // SYS-120: the effective-value set moves with the external flag, the opt-in and the key.
+        val generatingChanged =
+            oldExternal != entity.distributionExternal ||
+                oldGenerateVulnerabilityIssues != entity.generateVulnerabilityIssues ||
+                isRename
+        if (flaggedKeysChanged || generatingChanged) testComponentFlags?.evictAfterCommit()
         if (reverseCheck || forwardCheck) {
             validateTestComponentReferences(
                 saved,
@@ -1349,7 +1448,7 @@ class ComponentManagementServiceImpl(
         // override on a non-editable field. Snapshot-diff keeps it change-based across
         // both scalar and marker attributes — an unchanged echo leaves the snapshot
         // equal and is allowed (the transaction rolls back on the thrown 403/422).
-        val effectiveChange = fieldOverrideAuditSnapshot(row) != beforeSnapshot
+        val effectiveChange = overrideEffectivelyChanged(row, beforeSnapshot, pendingTools)
         if (effectiveChange) {
             enforceOverrideEditable(row.overriddenAttribute!!)
         }
@@ -1473,18 +1572,19 @@ class ComponentManagementServiceImpl(
      * are out of scope: never updated or deleted, and a client echo of one (by id)
      * is preserved as a no-op.
      *
-     * Known limitation (shared with sequential standalone updates): a single
-     * request that SWAPS two existing rows' ranges on the same attribute is
-     * rejected, because each update validates against the other row still at its
-     * old range. Such a swap must be done in two saves (or delete + create).
+     * Entries are validated in request order, each against the live collection. Accepted: a row
+     * moved off a range leaves room for a new row on that range; a row moved onto the range of an
+     * omitted row (the omitted row is deleted; the unique key is DEFERRED to commit, V20); a row
+     * moved onto a range that an EARLIER entry of the request left. Rejected: a row moved onto the
+     * range of a row that a LATER entry moves away, because it is checked against that row's old
+     * range. So a swap of two rows' ranges is rejected in both orders; it must be done in two
+     * saves (or delete + create).
      */
     private fun applyFieldOverrideDesiredSet(
         component: ComponentEntity,
         desired: List<FieldOverrideUpsertRequest>,
         rmsBuildsCache: MutableMap<String, List<RMSBuild>> = mutableMapOf(),
     ): FieldOverrideApplyPlan {
-        fun isImportManaged(row: ComponentConfigurationEntity) = row.rowType == "MARKER" && row.overriddenAttribute !in MarkerAttributes.ALL
-
         val existing = component.configurations.filter { it.rowType in fieldOverrideRowTypes }
         val byId = existing.mapNotNull { row -> row.id?.let { it to row } }.toMap()
 
@@ -1496,7 +1596,8 @@ class ComponentManagementServiceImpl(
                 )
             }
         }
-        val keepIds = desired.mapNotNull { it.id }.toSet()
+        val resolved = resolveOverrideIds(existing, desired)
+        val keepIds = resolved.mapNotNull { it.id }.toSet()
         val pendingTools = LinkedHashMap<ComponentConfigurationEntity, List<String>>()
 
         // 1) DELETE editable rows omitted from the desired set (orphanRemoval on flush).
@@ -1515,7 +1616,7 @@ class ComponentManagementServiceImpl(
 
         // 2) UPDATE existing editable rows referenced by id.
         val updated = mutableListOf<Pair<ComponentConfigurationEntity, Map<String, Any?>>>()
-        desired.withIndex().filter { it.value.id != null }.forEach { (j, d) ->
+        resolved.withIndex().filter { it.value.id != null }.forEach { (j, d) ->
             val row = byId.getValue(d.id!!)
             if (isImportManaged(row)) return@forEach // preserve; ignore client echo
             // CRS-B: hidden-attribute rows are stripped — preserved as-is, incoming change ignored.
@@ -1528,13 +1629,15 @@ class ComponentManagementServiceImpl(
             // Gate-before-validation: an INVALID range/value on a non-editable override
             // yields the editability error (403/422), not a value-400. A valid change is
             // still gated change-based by the snapshot diff below.
-            gatingEditabilityOnInvalidPayload(d.overriddenAttribute) {
-                withFieldOverrideIndex(j) { applyOverrideUpsertPayload(component, row, d, excludeOverrideId = row.id) }
-            }?.let { pendingTools[row] = it }
+            val pending =
+                gatingEditabilityOnInvalidPayload(d.overriddenAttribute) {
+                    withFieldOverrideIndex(j) { applyOverrideUpsertPayload(component, row, d, excludeOverrideId = row.id) }
+                }
+            pending?.let { pendingTools[row] = it }
             // CRS-B: gate any actual change (value / markerChildren / range) to an
             // override on a non-editable field; an unchanged echo (combined Save
-            // re-sends the whole set) leaves the snapshot equal and is left alone.
-            val effectiveChange = fieldOverrideAuditSnapshot(row) != before
+            // re-sends the whole set) leaves the override as it was and is left alone.
+            val effectiveChange = overrideEffectivelyChanged(row, before, pending)
             if (effectiveChange) {
                 enforceOverrideEditable(d.overriddenAttribute)
             }
@@ -1552,7 +1655,7 @@ class ComponentManagementServiceImpl(
 
         // 3) CREATE rows without an id.
         val created = mutableListOf<ComponentConfigurationEntity>()
-        desired.withIndex().filter { it.value.id == null }.forEach { (j, d) ->
+        resolved.withIndex().filter { it.value.id == null }.forEach { (j, d) ->
             // CRS-B: hidden-attribute create is silently dropped (strip); otherwise a new
             // override is a value change on the overridden attribute — gate it.
             if (isHiddenOverrideAttribute(d.overriddenAttribute)) return@forEach
@@ -1588,6 +1691,47 @@ class ComponentManagementServiceImpl(
         }
         return FieldOverrideApplyPlan(created, updated, deletedSnapshots, pendingTools)
     }
+
+    /**
+     * An id-less entry repeating an existing row's attribute and range is that row: creating it
+     * would be rejected as overlapping the row that is still in the collection. Returns [desired]
+     * in the same order, with such entries given the matched row's id.
+     */
+    private fun resolveOverrideIds(
+        existing: List<ComponentConfigurationEntity>,
+        desired: List<FieldOverrideUpsertRequest>,
+    ): List<FieldOverrideUpsertRequest> {
+        val claimedIds = desired.mapNotNullTo(mutableSetOf()) { it.id }
+        return desired.map { d ->
+            if (d.id != null) return@map d
+            val match =
+                existing.firstOrNull { row ->
+                    row.id != null &&
+                        row.id !in claimedIds &&
+                        !isImportManaged(row) &&
+                        row.overriddenAttribute == d.overriddenAttribute &&
+                        normalizeRange(row.versionRange) == normalizeRange(d.versionRange)
+                } ?: return@map d
+            claimedIds += match.id!!
+            d.copy(id = match.id)
+        }
+    }
+
+    private fun isImportManaged(row: ComponentConfigurationEntity) =
+        row.rowType == "MARKER" && row.overriddenAttribute !in MarkerAttributes.ALL
+
+    /**
+     * Whether an override's effective value changed. A required-tools list is written only after the
+     * flush, so the audit snapshot alone misses a tools-only change: the pending list is compared with
+     * the stored tools as a set. An unchanged echo, in any order, is not a change.
+     */
+    private fun overrideEffectivelyChanged(
+        row: ComponentConfigurationEntity,
+        before: Map<String, Any?>,
+        pendingTools: List<String>?,
+    ): Boolean =
+        fieldOverrideAuditSnapshot(row) != before ||
+            (pendingTools != null && pendingTools.toSet() != row.requiredToolJunctions.map { it.toolName }.toSet())
 
     /**
      * Set [row]'s range/value/markerChildren to the desired state in [d]
@@ -1640,7 +1784,14 @@ class ComponentManagementServiceImpl(
                 require(d.markerChildren == null) {
                     "Scalar override '${d.overriddenAttribute}' must not carry markerChildren"
                 }
-                row.applyScalarValue(d.overriddenAttribute, d.value)
+                // Like rangeUnchangedOnUpdate: an UPDATE echoing an import-created null-clearing row unchanged
+                // (same range, null on an already-null row) is a no-op. CREATE with null, non-null -> null and
+                // moving a null row to another range still go through applyScalarValue (rejected).
+                val nullUnchangedOnUpdate =
+                    rangeUnchangedOnUpdate && d.value == null && row.extractScalarValue() == null
+                if (!nullUnchangedOnUpdate) {
+                    row.applyScalarValue(d.overriddenAttribute, d.value)
+                }
                 null
             }
 
@@ -2498,13 +2649,19 @@ class ComponentManagementServiceImpl(
         request.clientCode?.let { enforceFieldEditable("component.clientCode", it, entity.clientCode) }
         request.solution?.let { enforceFieldEditable("component.solution", it, entity.solution) }
         request.autoRelease?.let { enforceFieldEditable(AUTO_RELEASE_FIELD, it, entity.autoRelease) }
+        request.autoMerge?.let { enforceFieldEditable(AUTO_MERGE_FIELD, it, entity.autoMerge) }
+        request.autoReleaseNoImpact?.let { enforceFieldEditable(AUTO_RELEASE_NO_IMPACT_FIELD, it, entity.autoReleaseNoImpact) }
         request.copyright?.let { enforceFieldEditable("component.copyright", it, entity.copyright) }
         request.releasesInDefaultBranch?.let {
             enforceFieldEditable("component.releasesInDefaultBranch", it, entity.releasesInDefaultBranch)
         }
         request.jiraDisplayName?.let { enforceFieldEditable("component.jiraDisplayName", it, entity.jiraDisplayName) }
         request.jiraHotfixVersionFormat?.let {
-            enforceFieldEditable("component.jiraHotfixVersionFormat", it, entity.jiraHotfixVersionFormat)
+            enforceFieldEditable(
+                FIELD_COMPONENT_JIRA_HOTFIX_VERSION_FORMAT,
+                it,
+                entity.configurations.firstOrNull { row -> row.rowType == ROW_TYPE_BASE }?.jiraHotfixVersionFormat,
+            )
         }
         request.vcsExternalRegistry?.let {
             enforceFieldEditable("component.vcsExternalRegistry", it, entity.vcsExternalRegistry)
@@ -2551,6 +2708,14 @@ class ComponentManagementServiceImpl(
             b.systemProperties?.let { enforceFieldEditable("build.systemProperties", it, base?.systemProperties) }
             b.buildTasks?.let { enforceFieldEditable("build.buildTasks", it, base?.buildTasks) }
         }
+        // Compared as sets: the same tools in another order are not a change.
+        request.baseConfiguration?.requiredTools?.let {
+            enforceFieldEditable(
+                MarkerAttributes.BUILD_REQUIRED_TOOLS,
+                it.toSet(),
+                (base?.requiredToolJunctions?.map { j -> j.toolName } ?: emptyList()).toSet(),
+            )
+        }
         request.baseConfiguration?.escrow?.let { e ->
             e.providedDependencies?.let { enforceFieldEditable("escrow.providedDependencies", it, base?.escrowProvidedDependencies) }
             e.reusable?.let { enforceFieldEditable("escrow.reusable", it, base?.escrowReusable) }
@@ -2583,10 +2748,12 @@ class ComponentManagementServiceImpl(
         request.clientCode?.let { enforceFieldEditable("component.clientCode", it, null) }
         request.solution?.let { enforceFieldEditable("component.solution", it, null) }
         if (request.autoRelease) enforceFieldEditable(AUTO_RELEASE_FIELD, true, null)
+        if (request.autoMerge) enforceFieldEditable(AUTO_MERGE_FIELD, true, null)
+        if (request.autoReleaseNoImpact) enforceFieldEditable(AUTO_RELEASE_NO_IMPACT_FIELD, true, null)
         request.copyright?.let { enforceFieldEditable("component.copyright", it, null) }
         request.releasesInDefaultBranch?.let { enforceFieldEditable("component.releasesInDefaultBranch", it, null) }
         request.jiraDisplayName?.let { enforceFieldEditable("component.jiraDisplayName", it, null) }
-        request.jiraHotfixVersionFormat?.let { enforceFieldEditable("component.jiraHotfixVersionFormat", it, null) }
+        request.jiraHotfixVersionFormat?.let { enforceFieldEditable(FIELD_COMPONENT_JIRA_HOTFIX_VERSION_FORMAT, it, null) }
         request.vcsExternalRegistry?.let { enforceFieldEditable("component.vcsExternalRegistry", it, null) }
         // skipCommitCheck defaults to false on create; only a supplied `true` is a change to gate.
         request.skipCommitCheck.takeIf { it }?.let { enforceFieldEditable("component.skipCommitCheck", it, null) }
@@ -2636,6 +2803,10 @@ class ComponentManagementServiceImpl(
             e.gradleExcludeConfigurations?.let { enforceFieldEditable("escrow.gradleExcludeConfigurations", it, null) }
             e.gradleIncludeTestConfigurations?.let { enforceFieldEditable("escrow.gradleIncludeTestConfigurations", it, null) }
             e.buildTask?.let { enforceFieldEditable("escrow.buildTask", it, null) }
+        }
+        // An empty list is no value, so only a non-empty list on a non-editable field is refused.
+        request.baseConfiguration?.requiredTools?.takeIf { it.isNotEmpty() }?.let {
+            enforceFieldEditable(MarkerAttributes.BUILD_REQUIRED_TOOLS, it.toSet(), null)
         }
     }
 
@@ -2885,7 +3056,14 @@ class ComponentManagementServiceImpl(
         config: ComponentConfigurationEntity,
         entries: List<VcsEntryRequest>,
     ) {
-        entries.forEach { req -> req.repositoryType?.let { validateRepositoryType(it) } }
+        entries.forEachIndexed { index, req ->
+            req.repositoryType?.let { validateRepositoryType(it) }
+            // A GIT entry (null repositoryType maps to GIT) without a tag crashes the v3 list endpoint (#600).
+            val isGit = (req.repositoryType ?: "GIT") == "GIT"
+            require(!isGit || !req.tag.isNullOrBlank()) {
+                "vcsEntry.tag must not be blank for a GIT entry (index $index, vcsPath '${req.vcsPath}')"
+            }
+        }
         // Name derivation (ADR-022 decision 4) is shared with the TeamCity checkout layout Diff job's
         // INVALID check — see VcsCheckoutLayoutValidator.deriveNames' kdoc for the rule.
         val checkoutDirectories = entries.map { it.checkoutDirectory?.trim()?.ifEmpty { null } }
@@ -3515,6 +3693,43 @@ class ComponentManagementServiceImpl(
             "docs: referenced doc component '$missingKey' does not exist " +
                 "(component '${entity.componentKey}')"
         }
+    }
+
+    /**
+     * SYS-120: the stored opt-in of a write, after the patch. An external component is always on: an explicit
+     * false is rejected (400, prefixed with the field), and a true or no value leaves the stored opt-in as it
+     * was. A component that turns internal in this request takes the request's value, or the internal default
+     * (false) when the request carries none: the portal turns its switch off with External, so a true sent then
+     * is the user's choice. An internal component that stays internal takes the value given and keeps the
+     * stored opt-in when none is given. Changes are subject to the field's editability (adminOnly).
+     */
+    private fun applyGenerateVulnerabilityIssues(
+        entity: ComponentEntity,
+        requested: Boolean?,
+        wasExternal: Boolean,
+        isCreate: Boolean,
+    ) {
+        val external = entity.distributionExternal == true
+        // A true on an external component changes nothing. Any other value given is gated by the field's editability
+        // first (422/403), so a non-editable field wins over the external rule's 400. Against what is it a change?
+        // On create: against nothing. On a component that is external after the request: against its effective value
+        // (true). On a transition to internal: against the default it resets to. Otherwise: the stored opt-in.
+        if (requested != null && !(external && requested)) {
+            val current =
+                when {
+                    isCreate -> null
+                    external -> true
+                    wasExternal -> false
+                    else -> entity.generateVulnerabilityIssues
+                }
+            enforceFieldEditable(GVI_FIELD, requested, current)
+        }
+        if (external) {
+            require(requested != false) { "generateVulnerabilityIssues: always on for external components" }
+            return
+        }
+        // A transition to internal with no value resets to the default; the reset is not a user change.
+        entity.generateVulnerabilityIssues = requested ?: if (wasExternal) false else entity.generateVulnerabilityIssues
     }
 
     /**
@@ -4441,8 +4656,26 @@ class ComponentManagementServiceImpl(
         filter.autoRelease?.let { autoRelease ->
             spec = spec.and(Specification { root, _, cb -> cb.equal(root.get<Boolean>("autoRelease"), autoRelease) })
         }
+        filter.autoMerge?.let { autoMerge ->
+            spec = spec.and(Specification { root, _, cb -> cb.equal(root.get<Boolean>("autoMerge"), autoMerge) })
+        }
+        filter.autoReleaseNoImpact?.let { autoReleaseNoImpact ->
+            spec = spec.and(Specification { root, _, cb -> cb.equal(root.get<Boolean>("autoReleaseNoImpact"), autoReleaseNoImpact) })
+        }
         filter.testComponent?.let { testComponent ->
             spec = spec.and(Specification { root, _, cb -> cb.equal(root.get<Boolean>("testComponent"), testComponent) })
+        }
+        // SYS-120: on the effective value. distributionExternal is nullable, so it is coalesced to false first.
+        filter.generateVulnerabilityIssues?.let { on ->
+            spec =
+                spec.and(
+                    Specification { root, _, cb ->
+                        val external = cb.isTrue(cb.coalesce(root.get<Boolean>("distributionExternal"), false))
+                        val optIn = cb.isTrue(root.get<Boolean>("generateVulnerabilityIssues"))
+                        val effective = cb.or(external, optIn)
+                        if (on) effective else cb.not(effective)
+                    },
+                )
         }
         // OR across selected owners — a component matches when its scalar
         // componentOwner column equals any of the listed values. No JOIN
@@ -4731,6 +4964,9 @@ class ComponentManagementServiceImpl(
             "archived" to entity.archived,
             "testComponent" to entity.testComponent,
             "autoRelease" to entity.autoRelease,
+            "autoMerge" to entity.autoMerge,
+            "autoReleaseNoImpact" to entity.autoReleaseNoImpact,
+            "generateVulnerabilityIssues" to entity.generateVulnerabilityIssues,
             "solution" to entity.solution,
             "parentComponentName" to entity.parentComponent?.componentKey,
             "canBeParent" to entity.canBeParent,
@@ -4742,7 +4978,6 @@ class ComponentManagementServiceImpl(
             "copyright" to entity.copyright,
             "releasesInDefaultBranch" to entity.releasesInDefaultBranch,
             "jiraDisplayName" to entity.jiraDisplayName,
-            "jiraHotfixVersionFormat" to entity.jiraHotfixVersionFormat,
             "vcsExternalRegistry" to entity.vcsExternalRegistry,
             "skipCommitCheck" to entity.skipCommitCheck,
             "distributionExplicit" to entity.distributionExplicit,
@@ -4930,7 +5165,8 @@ class ComponentManagementServiceImpl(
                 mapOf(
                     "versionRange" to resp.versionRange,
                     "value" to resp.value,
-                    "markerChildren" to resp.markerChildren,
+                    // requiredTools in junction load order, so the same set in another order must compare equal.
+                    "markerChildren" to resp.markerChildren?.let { it.copy(requiredTools = it.requiredTools?.sorted()) },
                 ),
         )
     }
@@ -4965,6 +5201,10 @@ class ComponentManagementServiceImpl(
         private val log = org.slf4j.LoggerFactory.getLogger(ComponentManagementServiceImpl::class.java)
 
         private const val AUTO_RELEASE_FIELD = "component.autoRelease"
+        private const val AUTO_MERGE_FIELD = "component.autoMerge"
+        private const val AUTO_RELEASE_NO_IMPACT_FIELD = "component.autoReleaseNoImpact"
+        private const val GVI_FIELD = "component.generateVulnerabilityIssues"
+        private const val FIELD_COMPONENT_JIRA_HOTFIX_VERSION_FORMAT = "component.jiraHotfixVersionFormat"
 
         // SYS-101 `involvesRoles` values.
         private const val INVOLVES_OWNER = "owner"

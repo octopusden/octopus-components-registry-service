@@ -215,6 +215,81 @@ class TemplateVcsEntriesTest {
     @ParameterizedTest(name = "{0}")
     @ValueSource(
         strings = [
+            "baseConfiguration.vcsEntries[0].sourcePath",
+            "baseConfiguration.vcsEntries[1].sourcePath",
+            "baseConfiguration.vcsEntries[100].sourcePath",
+        ],
+    )
+    @DisplayName("SYS-122: a VCS entry's sourcePath is template free text, not a profile rule path")
+    fun `SYS-122 template-only source path`(path: String) {
+        assertEquals(TemplateFieldKind.FREE_TEXT, TemplateFields.kind(path))
+        assertFalse(path in CreateRequestPaths.PATHS, "$path should not be a rule path")
+    }
+
+    @Test
+    @DisplayName("SYS-122: a sourcePath index too large for a number is a problem naming it, as for any template list")
+    fun `SYS-122 source path index too large`() {
+        val flat =
+            flatten(exampleTemplate(), TEMPLATE_ID) +
+                flatten(linkedMapOf<String, Any>("sourcePath" to "docs"), "$TEMPLATE_ID.fields.baseConfiguration.vcsEntries[99999999999]")
+
+        assertProblem("baseConfiguration.vcsEntries[99999999999].sourcePath", "the list index is too large", problems(flat))
+    }
+
+    @Test
+    @DisplayName("SYS-122: an entry that sets only a sourcePath is an entry set, so it needs its vcsPath and checkoutDirectory")
+    fun `SYS-122 source path alone is an entry`() {
+        val problems = problems(listOf(first, linkedMapOf<String, Any>("sourcePath" to "services/ui")))
+
+        assertProblem("baseConfiguration.vcsEntries[1].vcsPath", MULTI_VCS, problems)
+        assertProblem("baseConfiguration.vcsEntries[1].checkoutDirectory", MULTI_VCS, problems)
+    }
+
+    @Test
+    @DisplayName("SYS-122: another key of a VCS entry, or a sourcePath index with a leading zero, is failed on load")
+    fun `SYS-122 other vcs entry keys are failed on load`() {
+        val unknown = "not a create-request path a template may set"
+        val otherKey = problems(listOf(first + ("sourcePath" to "services/api") + ("hotfixBranch" to "main")))
+        val leadingZero =
+            problems(
+                flatten(exampleTemplate(), TEMPLATE_ID) +
+                    flatten(linkedMapOf<String, Any>("sourcePath" to "docs"), "$TEMPLATE_ID.fields.baseConfiguration.vcsEntries[01]"),
+            )
+
+        assertProblem("baseConfiguration.vcsEntries[0].hotfixBranch", unknown, otherKey)
+        assertFalse(otherKey.any { "vcsEntries[0].sourcePath" in it }, "problems: $otherKey")
+        assertProblem("baseConfiguration.vcsEntries[01].sourcePath", unknown, leadingZero)
+    }
+
+    @Test
+    @DisplayName("SYS-122: a VCS entry's sourcePath may be listed in overridable")
+    fun `SYS-122 source path is overridable`() {
+        val problems =
+            problems(listOf(first + ("sourcePath" to "services/api"))) {
+                put("overridable", listOf("baseConfiguration.vcsEntries[0].vcsPath", "baseConfiguration.vcsEntries[0].sourcePath"))
+            }
+
+        assertEquals(emptyList<String>(), problems)
+    }
+
+    @Test
+    @DisplayName("SYS-122: a template with a sourcePath on every VCS entry loads live, and a sourcePath is never required")
+    fun `SYS-122 every vcs entry with a source path is live`() {
+        val withSourcePath =
+            problems(
+                listOf(
+                    first + ("sourcePath" to "clients/{{ CLIENT_CODE | lower }}/plugin"),
+                    further("ui") + ("sourcePath" to "services/ui"),
+                ),
+            )
+
+        assertEquals(emptyList<String>(), withSourcePath)
+        assertEquals(emptyList<String>(), problems(listOf(first, further("ui"))))
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(
+        strings = [
             "baseConfiguration.vcsEntries[01].vcsPath",
             "baseConfiguration.vcsEntries[99999999999].vcsPath",
             "baseConfiguration.vcsEntries[1].hotfixBranch",

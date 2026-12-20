@@ -29,6 +29,10 @@ data class ComponentSummaryResponse(
     val archived: Boolean,
     val testComponent: Boolean = false,
     val autoRelease: Boolean = false,
+    val autoMerge: Boolean = false,
+    val autoReleaseNoImpact: Boolean = false,
+    // SYS-120: effective value (external components are always on).
+    val generateVulnerabilityIssues: Boolean = false,
     val canBeParent: Boolean = false,
     val updatedAt: Instant?,
     val labels: List<String> = emptyList(),

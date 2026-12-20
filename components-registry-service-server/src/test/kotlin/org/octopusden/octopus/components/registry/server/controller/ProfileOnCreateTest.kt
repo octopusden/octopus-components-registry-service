@@ -5,15 +5,20 @@ import org.hamcrest.Matchers.allOf
 import org.hamcrest.Matchers.containsString
 import org.hamcrest.Matchers.startsWith
 import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Timeout
 import org.octopusden.cloud.commons.security.client.AuthServerClient
 import org.octopusden.octopus.components.registry.server.ComponentRegistryServiceApplication
+import org.octopusden.octopus.components.registry.server.entity.ComponentOrigin
 import org.octopusden.octopus.components.registry.server.entity.RegistryConfigEntity
 import org.octopusden.octopus.components.registry.server.model.ComponentProfile
 import org.octopusden.octopus.components.registry.server.model.ComponentTemplate
+import org.octopusden.octopus.components.registry.server.repository.ComponentRepository
 import org.octopusden.octopus.components.registry.server.repository.RegistryConfigRepository
 import org.octopusden.octopus.components.registry.server.service.ProfileAvailability
 import org.octopusden.octopus.components.registry.server.service.impl.ComponentProfileCatalog
@@ -98,6 +103,9 @@ class ProfileOnCreateTest {
     @Autowired
     private lateinit var registryConfigRepository: RegistryConfigRepository
 
+    @Autowired
+    private lateinit var componentRepository: ComponentRepository
+
     init {
         val testResourcesPath = Paths.get(ProfileOnCreateTest::class.java.getResource("/expected-data")!!.toURI()).parent
         System.setProperty("COMPONENTS_REGISTRY_SERVICE_TEST_DATA_DIR", testResourcesPath.toString())
@@ -159,6 +167,97 @@ class ProfileOnCreateTest {
             .andExpect(status().isBadRequest)
             .andExpect(jsonPath("$.errorMessage", startsWith("profile: ")))
         assertNotCreated(name)
+    }
+
+    @Test
+    @DisplayName("SYS-112: a create naming a profile stores the profile's id and no version as the origin")
+    fun `SYS-112 create with a profile stores its id and no version`() {
+        val name = "payments-${suffix()}"
+
+        create(regularBody(name, ""","profile":" regular-external ","distributionExternal":true""")).andExpect(status().isCreated)
+
+        assertEquals(ComponentOrigin.profile("regular-external"), componentRepository.findByComponentKey(name)?.origin)
+    }
+
+    @Test
+    @DisplayName("SYS-112: a profile id longer than 255 characters is stored as the origin")
+    fun `SYS-112 a profile id longer than 255 characters is stored as the origin`() {
+        val profileId = "long-" + "a".repeat(300)
+        reloadProfilesWith(
+            "$profileId.kind" to "regular",
+            "$profileId.title" to "Long id",
+            "$profileId.description" to "A profile whose id exceeds 255 characters.",
+            "$profileId.order" to "90",
+            "$profileId.classification.external" to "false",
+            "$profileId.classification.explicit" to "ask",
+        )
+        val name = "payments-${suffix()}"
+
+        create(regularBody(name, ""","profile":"$profileId"""")).andExpect(status().isCreated)
+
+        assertEquals(ComponentOrigin.profile(profileId), componentRepository.findByComponentKey(name)?.origin)
+    }
+
+    @Test
+    @DisplayName("SYS-112: a create without a profile, or with a blank one, stores no origin")
+    fun `SYS-112 create without a profile stores no origin`() {
+        val plain = "payments-${suffix()}"
+        val blank = "payments-${suffix()}"
+
+        create(regularBody(plain)).andExpect(status().isCreated)
+        create(regularBody(blank, ""","profile":"  """")).andExpect(status().isCreated)
+
+        assertNull(componentRepository.findByComponentKey(plain)?.origin)
+        assertNull(componentRepository.findByComponentKey(blank)?.origin)
+    }
+
+    @Test
+    @DisplayName("SYS-113: a component created with a profile returns origin of type PROFILE with a null version")
+    fun `SYS-113 profile created component returns its origin`() {
+        val created =
+            create(regularBody("payments-${suffix()}", ""","profile":"regular-external","distributionExternal":true"""))
+                .andExpect(status().isCreated)
+                .andExpect(jsonPath("$.origin.type").value("PROFILE"))
+                .andExpect(jsonPath("$.origin.id").value("regular-external"))
+                .andReturn()
+                .response.contentAsString
+
+        assertTrue(objectMapper.readTree(created)["origin"].has("version"))
+        mvc
+            .perform(get("/rest/api/4/components/${objectMapper.readTree(created)["id"].asText()}").with(adminJwt()))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.origin.type").value("PROFILE"))
+            .andExpect(jsonPath("$.origin.id").value("regular-external"))
+            .andExpect(jsonPath("$.origin.version").value(null as Any?))
+    }
+
+    @Test
+    @DisplayName("SYS-113: a component created without a profile returns origin null")
+    fun `SYS-113 component without an origin returns null`() {
+        val created =
+            create(regularBody("payments-${suffix()}"))
+                .andExpect(status().isCreated)
+                .andReturn()
+                .response.contentAsString
+        val id = objectMapper.readTree(created)["id"].asText()
+
+        assertTrue(objectMapper.readTree(created).has("origin"))
+        mvc
+            .perform(get("/rest/api/4/components/$id").with(adminJwt()))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.origin").value(null as Any?))
+    }
+
+    @Test
+    @DisplayName("SYS-114: an origin in a create body without a profile is ignored")
+    fun `SYS-114 origin in a create body is ignored`() {
+        val name = "payments-${suffix()}"
+
+        create(regularBody(name, ""","origin":{"type":"COMPONENT_TEMPLATE","id":"client-solution","version":3}"""))
+            .andExpect(status().isCreated)
+            .andExpect(jsonPath("$.origin").value(null as Any?))
+
+        assertNull(componentRepository.findByComponentKey(name)?.origin)
     }
 
     @Test

@@ -371,4 +371,52 @@ class ComponentsRegistryServiceControllerTest : MockMvcRegistryTestSupport() {
             "Components do not match",
         )
     }
+
+    // SYS-120: the effective generateVulnerabilityIssues is the component-level external flag (or the opt-in),
+    // on every read of a Git-sourced component, whatever the endpoint or the version asked for.
+    private fun jsonAt(path: String): com.fasterxml.jackson.databind.JsonNode =
+        com.fasterxml.jackson.databind.ObjectMapper().readTree(
+            mvc
+                .perform(MockMvcRequestBuilders.get(path).accept(APPLICATION_JSON))
+                .andExpect(status().isOk)
+                .andReturn()
+                .response.contentAsString,
+        )
+
+    @Test
+    fun `SYS-120 v1 answers the effective value for an external and an internal component`() {
+        Assertions.assertTrue(
+            jsonAt("/rest/api/1/components/TEST_COMPONENT_WITH_DOC_AND_VERSIONS")["generateVulnerabilityIssues"].asBoolean(),
+        )
+        Assertions.assertFalse(jsonAt("/rest/api/1/components/TESTONE")["generateVulnerabilityIssues"].asBoolean())
+    }
+
+    @Test
+    fun `SYS-120 v2 answers the effective value for an external and an internal component`() {
+        Assertions.assertTrue(
+            jsonAt("/rest/api/2/components/TEST_COMPONENT_WITH_DOC_AND_VERSIONS")["generateVulnerabilityIssues"].asBoolean(),
+        )
+        Assertions.assertFalse(jsonAt("/rest/api/2/components/TESTONE")["generateVulnerabilityIssues"].asBoolean())
+    }
+
+    @Test
+    fun `SYS-120 v2 detailed answers the component-level value for a version whose range has its own distribution`() {
+        // Version 1.1 falls in the range [1.0,1.3), which does not redefine the distribution: the component-level
+        // external flag decides, not the range's distribution block.
+        Assertions.assertTrue(
+            jsonAt("/rest/api/2/components/TEST_COMPONENT_WITH_DOC_AND_VERSIONS/versions/1.1")["generateVulnerabilityIssues"]
+                .asBoolean(),
+        )
+        Assertions.assertFalse(jsonAt("/rest/api/2/components/TESTONE/versions/1.0")["generateVulnerabilityIssues"].asBoolean())
+    }
+
+    @Test
+    fun `SYS-120 v3 answers the effective value for an external and an internal component`() {
+        val components = jsonAt("/rest/api/3/components")
+
+        fun v3Flag(id: String): Boolean =
+            components.first { it["component"]["id"].asText() == id }["component"]["generateVulnerabilityIssues"].asBoolean()
+        Assertions.assertTrue(v3Flag("TEST_COMPONENT_WITH_DOC_AND_VERSIONS"))
+        Assertions.assertFalse(v3Flag("TESTONE"))
+    }
 }

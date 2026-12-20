@@ -11,13 +11,17 @@ import org.octopusden.octopus.components.registry.server.dto.v4.FieldOverrideRes
 import org.octopusden.octopus.components.registry.server.dto.v4.FieldOverrideUpdateRequest
 import org.octopusden.octopus.components.registry.server.dto.v4.SupportedVersionsRequest
 import org.octopusden.octopus.components.registry.server.dto.v4.SupportedVersionsResponse
+import org.octopusden.octopus.components.registry.server.entity.ComponentOrigin
 import org.springframework.data.domain.Page
 import org.springframework.data.domain.Pageable
 import java.util.UUID
 
 @Suppress("TooManyFunctions")
 interface ComponentManagementService {
-    fun createComponent(request: ComponentCreateRequest): ComponentDetailResponse
+    fun createComponent(
+        request: ComponentCreateRequest,
+        origin: ComponentOrigin? = null,
+    ): ComponentDetailResponse
 
     fun getComponent(id: UUID): ComponentDetailResponse
 

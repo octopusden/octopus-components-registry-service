@@ -86,6 +86,7 @@ class GitVsDbValidationTest {
         mapOf(
             "terminal-driver" to "2.5.0", // [2.0,3.0) MAVEN range
             "compliance-module" to "1.5.0", // [1.5,) — skip deprecated [1.0,1.5)
+            "core-lib" to "2.0.0", // (1.0,) — 1.0.0 is out of range (404 on both sources)
         )
 
     /** Components to skip in version-specific endpoint tests (fake/missing ranges). */
@@ -98,16 +99,95 @@ class GitVsDbValidationTest {
 
     /**
      * ADR-021: the effective Jira display name resolves `jiraDisplayName ?: displayName` on the DB
-     * path only — the Groovy loader is deliberately left alone, because `known-deltas-git.json` is
-     * empty by design and encodes the deploy-without-migration no-op invariant. So these two fields
-     * diverge between Git and DB BY DESIGN. They are excluded from the parity compare here and
-     * pinned positively by [`VAL-011`] instead; every other field on the same payload keeps being
-     * compared.
+     * path only — the Groovy loader is deliberately left alone, so deploying without migration keeps the
+     * pre-v3 output. So these fields are compared by rule, not for equality: a Jira display name set in
+     * Git must come back unchanged from DB; where Git has none, DB serves the component's own display
+     * name (the legacy `$.name`, identical on both sources), and `detailedComponentVersion.component`
+     * falls back further to the component key.
      */
-    private val adr021DivergentPaths =
-        listOf("component.displayName", "jiraComponentVersion.component.displayName", "detailedComponentVersion.component")
+    private val adr021DisplayNamePaths =
+        listOf(
+            "component.displayName",
+            "jiraComponentVersion.component.displayName",
+            "detailedComponentVersion.component",
+        )
+
+    // Base row = newest range on the DB path, first range on Git (requirements-migration.md, 2026-07 amendment),
+    // so the unversioned /components/{name} differs in these fields. component -> (path, Git value, DB value).
+    private val newestRangeBaseValues =
+        mapOf(
+            "risk-assessment" to Triple("distribution.docker", "registry/risk-v1", "registry/risk-v2"),
+            "terminal-driver" to Triple("escrow.generation", "UNSUPPORTED", "AUTO"),
+            "tokenization-service" to
+                Triple(
+                    "distribution.GAV",
+                    "org.octopusden.octopus.token:tokenization-service:zip",
+                    "org.octopusden.octopus.token:tokenization-service:tgz",
+                ),
+        )
+
+    /**
+     * The ADR-021 rules for component [name] at [version]. The explicit Jira display name is read raw from
+     * Git's jira-component endpoint (Git does not resolve it, so it is null when unset).
+     * Throws when a lookup does not return 200, so a failed lookup is not taken for an unset name.
+     */
+    private fun adr021DisplayNameRules(
+        name: String,
+        version: String,
+    ): List<Customization> {
+        val displayName = jsonAt(getOk("/rest/api/2/components/$name"), "name")
+        sourceRegistry.setComponentSource(name, "git")
+        val explicit =
+            try {
+                jsonAt(getOk("/rest/api/2/components/$name/versions/$version/jira-component"), "component", "displayName")
+            } finally {
+                sourceRegistry.setComponentSource(name, "db")
+            }
+        return adr021DisplayNamePaths.map { path ->
+            val fallback = if (path == "detailedComponentVersion.component") displayName ?: name else displayName
+            // JSONAssert passes (actual, expected): here (db, git). Only the DB value is checked.
+            Customization(path) { db, _ -> (db as? String) == (explicit?.takeIf { it.isNotBlank() } ?: fallback) }
+        }
+    }
+
+    private fun getOk(path: String): org.springframework.test.web.servlet.ResultActions {
+        val result = mvc.perform(get(path).accept(APPLICATION_JSON))
+        val status = result.andReturn().response.status
+        check(status == 200) { "GET $path returned $status" }
+        return result
+    }
 
     private fun versionFor(name: String): String = versionMap.getOrDefault(name, "1.0.0")
+
+    private data class Divergence(
+        val component: String,
+        val endpoint: String,
+        val detail: String,
+    )
+
+    // Group by root cause pattern for easier debugging
+    private fun divergenceReport(divergences: List<Divergence>): String =
+        buildString {
+            appendLine("=== VAL-010 DIVERGENCE REPORT ===")
+            appendLine("Total divergences: ${divergences.size}")
+            appendLine("Affected components: ${divergences.map { it.component }.distinct().size}")
+            appendLine()
+
+            // Group by endpoint pattern
+            divergences
+                .groupBy { it.endpoint.substringBefore("/versions/").substringAfterLast("/") }
+                .forEach { (endpointType, items) ->
+                    appendLine("--- $endpointType (${items.size} divergences) ---")
+                    for (d in items.take(5)) {
+                        appendLine("  [${d.component}] ${d.endpoint}")
+                        appendLine("    ${d.detail.take(300)}")
+                    }
+                    if (items.size > 5) {
+                        appendLine("  ... and ${items.size - 5} more")
+                    }
+                    appendLine()
+                }
+        }
 
     // -------------------------------------------------------------------------
     // Setup: migrate everything
@@ -162,7 +242,7 @@ class GitVsDbValidationTest {
     private fun compareEndpoint(
         componentName: String,
         path: String,
-        ignoredJsonPaths: List<String> = emptyList(),
+        customizations: List<Customization> = emptyList(),
     ): String? {
         // Git response
         sourceRegistry.setComponentSource(componentName, "git")
@@ -185,18 +265,11 @@ class GitVsDbValidationTest {
         val dbJson = dbResponse.contentAsString
 
         return try {
-            if (ignoredJsonPaths.isEmpty()) {
-                JSONAssert.assertEquals(gitJson, dbJson, JSONCompareMode.LENIENT)
-            } else {
-                JSONAssert.assertEquals(
-                    gitJson,
-                    dbJson,
-                    CustomComparator(
-                        JSONCompareMode.LENIENT,
-                        *ignoredJsonPaths.map { Customization(it) { _, _ -> true } }.toTypedArray(),
-                    ),
-                )
-            }
+            JSONAssert.assertEquals(
+                gitJson,
+                dbJson,
+                CustomComparator(JSONCompareMode.LENIENT, *customizations.toTypedArray()),
+            )
             null
         } catch (e: AssertionError) {
             e.message
@@ -205,15 +278,15 @@ class GitVsDbValidationTest {
 
     /**
      * Same as [compareEndpoint] but catches exceptions (e.g. 500 errors)
-     * and returns the error message instead of propagating.
+     * and returns the error message instead of propagating. [customizations] is evaluated inside the `try`.
      */
     private fun safeCompareEndpoint(
         componentName: String,
         path: String,
-        ignoredJsonPaths: List<String> = emptyList(),
+        customizations: () -> List<Customization> = { emptyList() },
     ): String? =
         try {
-            compareEndpoint(componentName, path, ignoredJsonPaths)
+            compareEndpoint(componentName, path, customizations())
         } catch (e: Exception) {
             "Exception: ${e.javaClass.simpleName}: ${e.message?.take(200)}"
         } finally {
@@ -269,7 +342,7 @@ class GitVsDbValidationTest {
         val failures = mutableListOf<String>()
         for (name in sampleComponents) {
             val ver = versionFor(name)
-            val diff = safeCompareEndpoint(name, "/rest/api/2/components/$name/versions/$ver", adr021DivergentPaths)
+            val diff = safeCompareEndpoint(name, "/rest/api/2/components/$name/versions/$ver") { adr021DisplayNameRules(name, ver) }
             if (diff != null) failures.add("[$name@$ver] $diff")
         }
         if (failures.isNotEmpty()) {
@@ -366,8 +439,7 @@ class GitVsDbValidationTest {
                 safeCompareEndpoint(
                     name,
                     "/rest/api/2/components/$name/versions/$ver/jira-component",
-                    adr021DivergentPaths,
-                )
+                ) { adr021DisplayNameRules(name, ver) }
             if (diff != null) failures.add("[$name@$ver] $diff")
         }
         if (failures.isNotEmpty()) {
@@ -443,8 +515,8 @@ class GitVsDbValidationTest {
     // -------------------------------------------------------------------------
 
     /**
-     * The three paths in [adr021DivergentPaths] are excluded from the VAL-002/VAL-004 parity
-     * compare, so something has to prove the divergence is the intended one and not silence.
+     * The paths in [adr021DisplayNamePaths] are compared by rule in VAL-002/VAL-004/VAL-010;
+     * this pins the fallback case end to end on components that set no Jira display name.
      *
      * Asserts the actual contract: Git still serves `null` (the opt-in `jira.displayName` is
      * unset for these components), the DB path serves the component's own display name, and
@@ -497,29 +569,30 @@ class GitVsDbValidationTest {
 
     @Test
     @DisplayName("VAL-010: Bulk validation — all components, all endpoints, full divergence report")
-    @org.junit.jupiter.api.Disabled(
-        "schema-v2 known limitations — RES-014 KTS build-tool beans closed by PR #208 " +
-            "(`component_build_tool_beans` schema extension); the only expected residual " +
-            "is 1× distribution-on-core-lib (FAKE-aggregator routing edge). Concrete count " +
-            "must be regenerated empirically from a single VAL-010 run before re-enabling " +
-            "— do not hand-arithmetic. FAKE-aggregator detection itself is defined in " +
-            "ADR-014 §Decision item 8; the distribution-on-core-lib edge is an open " +
-            "residual without a dedicated tracker yet (file a new MIG-NNN if it widens). " +
-            "PR #192 carries the schema-v2 refactor that this test guards.",
-    )
     fun `VAL-010 bulk canary`() {
-        data class Divergence(
-            val component: String,
-            val endpoint: String,
-            val detail: String,
+        assertTrue(
+            allComponentNames.containsAll(newestRangeBaseValues.keys),
+            "Fixture no longer has ${newestRangeBaseValues.keys - allComponentNames.toSet()}",
         )
-
         val divergences = mutableListOf<Divergence>()
 
         for (name in allComponentNames) {
+            var newestRangeRuleRan = false
+            val newestRangeRules =
+                listOfNotNull(newestRangeBaseValues[name]).map { (path, gitValue, dbValue) ->
+                    Customization(path) { db, git ->
+                        newestRangeRuleRan = true
+                        git == gitValue && db == dbValue
+                    }
+                }
+
             // Endpoint 1: component by name (no version needed)
-            safeCompareEndpoint(name, "/rest/api/2/components/$name")?.let {
+            safeCompareEndpoint(name, "/rest/api/2/components/$name", { newestRangeRules })?.let {
                 divergences.add(Divergence(name, "GET /components/$name", it))
+            }
+            // LENIENT never calls the rule for a field Git does not serve.
+            if (newestRangeRules.isNotEmpty() && !newestRangeRuleRan) {
+                divergences.add(Divergence(name, "GET /components/$name", "Git does not serve ${newestRangeBaseValues[name]?.first}"))
             }
 
             // Endpoint 2: maven-artifacts (no version needed)
@@ -532,9 +605,10 @@ class GitVsDbValidationTest {
 
             val ver = versionFor(name)
             val versionBase = "/rest/api/2/components/$name/versions/$ver"
+            val displayNameRules = { adr021DisplayNameRules(name, ver) }
 
             // Endpoint 3: detailed component by version
-            safeCompareEndpoint(name, versionBase)?.let {
+            safeCompareEndpoint(name, versionBase, displayNameRules)?.let {
                 divergences.add(Divergence(name, "GET .../versions/$ver", it))
             }
 
@@ -544,7 +618,7 @@ class GitVsDbValidationTest {
             }
 
             // Endpoint 5: jira-component
-            safeCompareEndpoint(name, "$versionBase/jira-component")?.let {
+            safeCompareEndpoint(name, "$versionBase/jira-component", displayNameRules)?.let {
                 divergences.add(Divergence(name, "GET .../versions/$ver/jira-component", it))
             }
 
@@ -555,30 +629,7 @@ class GitVsDbValidationTest {
         }
 
         if (divergences.isNotEmpty()) {
-            // Group by root cause pattern for easier debugging
-            val report =
-                buildString {
-                    appendLine("=== VAL-010 DIVERGENCE REPORT ===")
-                    appendLine("Total divergences: ${divergences.size}")
-                    appendLine("Affected components: ${divergences.map { it.component }.distinct().size}")
-                    appendLine()
-
-                    // Group by endpoint pattern
-                    divergences
-                        .groupBy { it.endpoint.substringBefore("/versions/").substringAfterLast("/") }
-                        .forEach { (endpointType, items) ->
-                            appendLine("--- $endpointType (${items.size} divergences) ---")
-                            for (d in items.take(5)) {
-                                appendLine("  [${d.component}] ${d.endpoint}")
-                                appendLine("    ${d.detail.take(300)}")
-                            }
-                            if (items.size > 5) {
-                                appendLine("  ... and ${items.size - 5} more")
-                            }
-                            appendLine()
-                        }
-                }
-
+            val report = divergenceReport(divergences)
             System.err.println(report)
             fail<Unit>(report)
         }
@@ -683,7 +734,7 @@ class GitVsDbValidationTest {
      * Defensive: two components with distinct `groupId` values must not have their
      * `groupPattern` cross-contaminate in either source (Git or DB).
      *
-     * Background: a compat-test against prod (2026-05-15) flagged a single component
+     * Background: a prod comparison run (2026-05-15) flagged a single component
      * whose `groupPattern` on one version-range had two CSV tokens on candidate vs one
      * on baseline (direction-inverted relative to the other drift cases). Code
      * inspection ruled it out as a code regression:

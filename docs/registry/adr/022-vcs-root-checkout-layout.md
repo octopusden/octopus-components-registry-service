@@ -96,6 +96,10 @@ the build agent. The registry is the trust boundary (`VcsCheckoutLayoutValidator
 - Reserved Checkout Directories: `report-templates`, `sonar-config`, `target`, `sonar-report`,
   compared ignoring case.
 
+The values reach the registry by any write path, a component template included: a template may set
+`checkoutDirectory`, `sourcePath` and the Build Working Directory as free text, and the rendered
+value is checked by the same validator.
+
 So no field can escape the checkout directory, be absolute, or inject rule or parameter syntax
 (`=>`, `+:`, `%`, `;`, whitespace). A rejected write returns 400 naming the field
 (`vcsEntries[<i>].checkoutDirectory`, `vcsEntries[<i>].sourcePath`, `buildWorkingDirectory`,

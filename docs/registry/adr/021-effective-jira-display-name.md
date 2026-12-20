@@ -88,11 +88,11 @@ implemented** (see Consequences):
   four archived ones, and one already owned by a different component). Rendering achieves the
   visible outcome without touching the data or resolving those collisions.
 - **Apply the same fallback in the Groovy/DSL loader** so both sources agree. Rejected:
-  `known-deltas-git.json` is intentionally empty and encodes the deploy-without-migration
-  no-op invariant, enforced by the TeamCity `[2.3]` git-mode gate. Changing that loader makes
-  a git-mode candidate diverge from the 2.0.87 baseline by construction, and the file
-  explicitly rules out suppressing such a diff. The git resolver retires at the prod cutover;
-  the invariant is load-bearing until then.
+  git-mode output must stay what the pre-v3 (2.0.87) loader served, so deploying without
+  migration changes nothing. `GitVsDbValidationTest` (VAL-002/004/010/011) pins the resulting
+  divergence by rule: an explicit Jira display name must survive migration unchanged, and the
+  fallback applies only where Git has none. (The `[2.3]` git-mode gate that enforced this
+  against 2.0.87 was removed with the compat suite, #606.)
 
 ## Consequences
 

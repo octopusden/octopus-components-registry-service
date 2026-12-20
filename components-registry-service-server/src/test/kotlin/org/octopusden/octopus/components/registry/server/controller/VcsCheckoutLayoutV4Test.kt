@@ -1,62 +1,25 @@
 package org.octopusden.octopus.components.registry.server.controller
 
 import com.fasterxml.jackson.databind.JsonNode
-import com.fasterxml.jackson.databind.ObjectMapper
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.DisplayName
-import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.Timeout
-import org.octopusden.cloud.commons.security.client.AuthServerClient
-import org.octopusden.octopus.components.registry.server.ComponentRegistryServiceApplication
+import org.octopusden.octopus.components.registry.server.support.PostgresV4TestBase
 import org.octopusden.octopus.components.registry.server.support.adminJwt
-import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc
-import org.springframework.boot.test.context.SpringBootTest
-import org.springframework.boot.test.mock.mockito.MockBean
 import org.springframework.http.MediaType
-import org.springframework.test.annotation.DirtiesContext
-import org.springframework.test.context.ActiveProfiles
-import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.ResultActions
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
-import java.nio.file.Paths
 import java.util.UUID
 
 /**
  * ONB-001 — VCS entry checkout layout (`sourcePath` / `checkoutDirectory`) through the real v4 write
- * and read paths (ft-db = H2 + auto-migrate).
+ * and read paths (PostgreSQL).
  */
-@AutoConfigureMockMvc
-@SpringBootTest(
-    webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-    classes = [ComponentRegistryServiceApplication::class],
-)
-@ActiveProfiles("common", "ft-db")
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
-@Timeout(180)
-@Tag("integration")
-class VcsCheckoutLayoutV4Test {
-    @MockBean
-    @Suppress("UnusedPrivateProperty")
-    private lateinit var authServerClient: AuthServerClient
-
-    @Autowired
-    private lateinit var mvc: MockMvc
-
-    @Autowired
-    private lateinit var objectMapper: ObjectMapper
-
-    init {
-        val testResourcesPath =
-            Paths.get(VcsCheckoutLayoutV4Test::class.java.getResource("/expected-data")!!.toURI()).parent
-        System.setProperty("COMPONENTS_REGISTRY_SERVICE_TEST_DATA_DIR", testResourcesPath.toString())
-    }
-
+class VcsCheckoutLayoutV4Test : PostgresV4TestBase() {
     @Test
     @DisplayName("ONB-001: v4 round-trip of sourcePath and checkoutDirectory")
     fun `v4 round-trip`() {
@@ -64,8 +27,8 @@ class VcsCheckoutLayoutV4Test {
         patchComponent(
             id,
             """"baseConfiguration":{"vcsEntries":[""" +
-                """{"vcsPath":"$REPO_A","repositoryType":"GIT","sourcePath":"mapper"},""" +
-                """{"vcsPath":"$REPO_B","repositoryType":"GIT","sourcePath":"data","checkoutDirectory":"feature"}]}""",
+                """{"tag":"v1.0","vcsPath":"$REPO_A","repositoryType":"GIT","sourcePath":"mapper"},""" +
+                """{"tag":"v1.0","vcsPath":"$REPO_B","repositoryType":"GIT","sourcePath":"data","checkoutDirectory":"feature"}]}""",
         ).andExpect(status().isOk)
 
         val entries = baseVcsEntries(getComponent(id))
@@ -79,7 +42,8 @@ class VcsCheckoutLayoutV4Test {
         val id = newComponent()
         patchComponent(
             id,
-            """"baseConfiguration":{"vcsEntries":[{"vcsPath":"$REPO_A","repositoryType":"GIT","checkoutDirectory":"","sourcePath":" "}]}""",
+            """"baseConfiguration":{"vcsEntries":[{"tag":"v1.0","vcsPath":"$REPO_A",""" +
+                """"repositoryType":"GIT","checkoutDirectory":"","sourcePath":" "}]}""",
         ).andExpect(status().isOk)
 
         val entry = baseVcsEntries(getComponent(id)).single()
@@ -94,8 +58,8 @@ class VcsCheckoutLayoutV4Test {
         val body =
             createVcsMarker(
                 id,
-                """{"vcsPath":"$REPO_A","repositoryType":"GIT"},""" +
-                    """{"vcsPath":"$REPO_B","repositoryType":"GIT","sourcePath":"data","checkoutDirectory":"feature"}""",
+                """{"tag":"v1.0","vcsPath":"$REPO_A","repositoryType":"GIT"},""" +
+                    """{"tag":"v1.0","vcsPath":"$REPO_B","repositoryType":"GIT","sourcePath":"data","checkoutDirectory":"feature"}""",
             ).andExpect(status().is2xxSuccessful)
                 .andReturn()
                 .response.contentAsString
@@ -112,7 +76,7 @@ class VcsCheckoutLayoutV4Test {
         val error =
             patchComponent(
                 id,
-                """"baseConfiguration":{"vcsEntries":[{"vcsPath":"$REPO_A"},{"vcsPath":"$REPO_B"}]}""",
+                """"baseConfiguration":{"vcsEntries":[{"tag":"v1.0","vcsPath":"$REPO_A"},{"tag":"v1.0","vcsPath":"$REPO_B"}]}""",
             ).andExpect(status().isBadRequest)
                 .errorMessage()
         assertTrue(error.startsWith("vcsEntries[1].checkoutDirectory: "), error)
@@ -123,7 +87,7 @@ class VcsCheckoutLayoutV4Test {
     fun `marker row validated`() {
         val id = newComponent()
         val error =
-            createVcsMarker(id, """{"vcsPath":"$REPO_A"},{"vcsPath":"$REPO_B"}""")
+            createVcsMarker(id, """{"tag":"v1.0","vcsPath":"$REPO_A"},{"tag":"v1.0","vcsPath":"$REPO_B"}""")
                 .andExpect(status().isBadRequest)
                 .errorMessage()
         assertTrue(error.startsWith("vcsEntries[1].checkoutDirectory: "), error)
@@ -139,7 +103,7 @@ class VcsCheckoutLayoutV4Test {
                 """"fieldOverrides":[""" +
                     """{"overriddenAttribute":"build.buildFilePath","versionRange":"[5.0,6.0)","value":"FileA"},""" +
                     """{"overriddenAttribute":"vcs.settings","versionRange":"[1.0,2.0)",""" +
-                    """"markerChildren":{"vcsEntries":[{"vcsPath":"$REPO_A"},{"vcsPath":"$REPO_B"}]}}]""",
+                    """"markerChildren":{"vcsEntries":[{"tag":"v1.0","vcsPath":"$REPO_A"},{"tag":"v1.0","vcsPath":"$REPO_B"}]}}]""",
             ).andExpect(status().isBadRequest)
                 .errorMessage()
         assertTrue(error.startsWith("fieldOverrides[1].vcsEntries[1].checkoutDirectory: "), error)
@@ -151,7 +115,7 @@ class VcsCheckoutLayoutV4Test {
         val id = newComponent()
         val markerId = objectMapper
             .readTree(
-                createVcsMarker(id, """{"vcsPath":"$REPO_A"}""").andReturn().response.contentAsString,
+                createVcsMarker(id, """{"tag":"v1.0","vcsPath":"$REPO_A"}""").andReturn().response.contentAsString,
             )["id"]
             .asText()
         val error =
@@ -160,7 +124,7 @@ class VcsCheckoutLayoutV4Test {
                 """"fieldOverrides":[""" +
                     """{"overriddenAttribute":"build.buildFilePath","versionRange":"[5.0,6.0)","value":"FileA"},""" +
                     """{"id":"$markerId","overriddenAttribute":"vcs.settings","versionRange":"[1.0,2.0)",""" +
-                    """"markerChildren":{"vcsEntries":[{"vcsPath":"$REPO_A"},{"vcsPath":"$REPO_B"}]}}]""",
+                    """"markerChildren":{"vcsEntries":[{"tag":"v1.0","vcsPath":"$REPO_A"},{"tag":"v1.0","vcsPath":"$REPO_B"}]}}]""",
             ).andExpect(status().isBadRequest)
                 .errorMessage()
         assertTrue(error.startsWith("fieldOverrides[1].vcsEntries[1].checkoutDirectory: "), error)
@@ -173,7 +137,8 @@ class VcsCheckoutLayoutV4Test {
         val detail =
             patchComponent(
                 id,
-                """"baseConfiguration":{"vcsEntries":[{"vcsPath":"$REPO_A"},{"vcsPath":"$REPO_B","checkoutDirectory":"feature"}]}""",
+                """"baseConfiguration":{"vcsEntries":[{"tag":"v1.0","vcsPath":"$REPO_A"},""" +
+                    """{"tag":"v1.0","vcsPath":"$REPO_B","checkoutDirectory":"feature"}]}""",
             ).andExpect(status().isOk)
                 .json()
         assertEquals(listOf(CHAIN_WARNING), detail["warnings"].map { it.asText() })
@@ -184,19 +149,19 @@ class VcsCheckoutLayoutV4Test {
     @DisplayName("ONB-001: no chain warning without a linked project, on an unrelated edit, or on marker-row writes")
     fun `no chain mismatch warning`() {
         val unlinked = newComponent()
-        val vcs = """"baseConfiguration":{"vcsEntries":[{"vcsPath":"$REPO_A"}]}"""
+        val vcs = """"baseConfiguration":{"vcsEntries":[{"tag":"v1.0","vcsPath":"$REPO_A"}]}"""
         assertEquals(0, patchComponent(unlinked, vcs).andExpect(status().isOk).json()["warnings"].size())
 
         val linked = linkedComponent()
         assertEquals(0, patchComponent(linked, """"displayName":"Renamed $linked"""").andExpect(status().isOk).json()["warnings"].size())
 
-        val marker = createVcsMarker(linked, """{"vcsPath":"$REPO_A"}""").andExpect(status().is2xxSuccessful).json()
+        val marker = createVcsMarker(linked, """{"tag":"v1.0","vcsPath":"$REPO_A"}""").andExpect(status().is2xxSuccessful).json()
         assertTrue(marker["warnings"] == null, "field-override responses carry no warnings")
         val patched =
             patchComponent(
                 linked,
                 """"fieldOverrides":[{"id":"${marker["id"].asText()}","overriddenAttribute":"vcs.settings","versionRange":"[1.0,2.0)",""" +
-                    """"markerChildren":{"vcsEntries":[{"vcsPath":"$REPO_B"}]}}]""",
+                    """"markerChildren":{"vcsEntries":[{"tag":"v1.0","vcsPath":"$REPO_B"}]}}]""",
             ).andExpect(status().isOk)
                 .json()
         assertEquals(0, patched["warnings"].size())
@@ -208,7 +173,7 @@ class VcsCheckoutLayoutV4Test {
         val id = newComponent()
         patchComponent(
             id,
-            """"baseConfiguration":{"vcsEntries":[{"vcsPath":"$REPO_A"}],"buildWorkingDirectory":" mapper "}""",
+            """"baseConfiguration":{"vcsEntries":[{"tag":"v1.0","vcsPath":"$REPO_A"}],"buildWorkingDirectory":" mapper "}""",
         ).andExpect(status().isOk)
         assertEquals("mapper", baseRow(getComponent(id))["buildWorkingDirectory"]?.asText())
 
@@ -232,7 +197,8 @@ class VcsCheckoutLayoutV4Test {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(
                             """{"overriddenAttribute":"vcs.settings","versionRange":"[1.0,2.0)",""" +
-                                """"markerChildren":{"vcsEntries":[{"vcsPath":"$REPO_A"}],"buildWorkingDirectory":"mapper"}}""",
+                                """"markerChildren":{"vcsEntries":[{"tag":"v1.0",""" +
+                                """"vcsPath":"$REPO_A"}],"buildWorkingDirectory":"mapper"}}""",
                         ),
                 ).andExpect(status().is2xxSuccessful)
                 .json()
@@ -258,7 +224,8 @@ class VcsCheckoutLayoutV4Test {
         val id = newComponent()
         patchComponent(
             id,
-            """"baseConfiguration":{"vcsEntries":[{"vcsPath":"$REPO_A","checkoutDirectory":"core"},{"vcsPath":"$REPO_B"}]}""",
+            """"baseConfiguration":{"vcsEntries":[{"tag":"v1.0","vcsPath":"$REPO_A",""" +
+                """"checkoutDirectory":"core"},{"tag":"v1.0","vcsPath":"$REPO_B"}]}""",
         ).andExpect(status().isOk)
 
         val error = patchComponent(
@@ -273,7 +240,8 @@ class VcsCheckoutLayoutV4Test {
     @DisplayName("ONB-001 rev. 3: Build Working Directory errors of marker rows in a combined PATCH carry the fieldOverrides index")
     fun `combined patch prefixes build working directory errors`() {
         val id = newComponent()
-        val bothPlaced = """[{"vcsPath":"$REPO_A","checkoutDirectory":"core"},{"vcsPath":"$REPO_B","checkoutDirectory":"feature"}]"""
+        val bothPlaced = """[{"tag":"v1.0","vcsPath":"$REPO_A","checkoutDirectory":"core"},""" +
+            """{"tag":"v1.0","vcsPath":"$REPO_B","checkoutDirectory":"feature"}]"""
         val missing =
             patchComponent(
                 id,
@@ -306,7 +274,8 @@ class VcsCheckoutLayoutV4Test {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(
                             """{"overriddenAttribute":"vcs.settings","versionRange":"[1.0,2.0)",""" +
-                                """"markerChildren":{"vcsEntries":[{"vcsPath":"$REPO_A"}],"buildWorkingDirectory":"mapper"}}""",
+                                """"markerChildren":{"vcsEntries":[{"tag":"v1.0",""" +
+                                """"vcsPath":"$REPO_A"}],"buildWorkingDirectory":"mapper"}}""",
                         ),
                 ).andExpect(status().is2xxSuccessful)
                 .json()["id"]
@@ -316,7 +285,7 @@ class VcsCheckoutLayoutV4Test {
                 patch("/rest/api/4/components/$id/field-overrides/$markerId")
                     .with(adminJwt())
                     .contentType(MediaType.APPLICATION_JSON)
-                    .content("""{"markerChildren":{"vcsEntries":[{"vcsPath":"$REPO_A"}]}}"""),
+                    .content("""{"markerChildren":{"vcsEntries":[{"tag":"v1.0","vcsPath":"$REPO_A"}]}}"""),
             ).andExpect(status().is2xxSuccessful)
         val row = getComponent(id)["configurations"].first { it["id"].asText() == markerId }
         assertTrue(row["buildWorkingDirectory"] == null || row["buildWorkingDirectory"].isNull, "the payload replaces the row: $row")
@@ -328,7 +297,8 @@ class VcsCheckoutLayoutV4Test {
                         """{"name":"vcs-checkout-layout-${UUID.randomUUID().toString().take(8)}","componentOwner":"owner1",""" +
                             """"group":{"groupKey":"org.example.test","isFake":false},""" +
                             """"baseConfiguration":{"build":{"buildSystem":"MAVEN"},""" +
-                            """"vcsEntries":[{"vcsPath":"$REPO_A","checkoutDirectory":"core"}],"buildWorkingDirectory":"core"}}""",
+                            """"vcsEntries":[{"tag":"v1.0","vcsPath":"$REPO_A",""" +
+                            """"checkoutDirectory":"core"}],"buildWorkingDirectory":"core"}}""",
                     ),
                 ).andExpect(status().is2xxSuccessful)
                 .json()
@@ -341,7 +311,7 @@ class VcsCheckoutLayoutV4Test {
     @DisplayName("ONB-001 rev. 3: a base PATCH of only buildWorkingDirectory on a linked component warns")
     fun `chain mismatch warning on build working directory`() {
         val id = linkedComponent()
-        patchComponent(id, """"baseConfiguration":{"vcsEntries":[{"vcsPath":"$REPO_A"}]}""").andExpect(status().isOk)
+        patchComponent(id, """"baseConfiguration":{"vcsEntries":[{"tag":"v1.0","vcsPath":"$REPO_A"}]}""").andExpect(status().isOk)
 
         val detail = patchComponent(id, """"baseConfiguration":{"buildWorkingDirectory":"mapper"}""").andExpect(status().isOk).json()
         assertEquals(listOf(CHAIN_WARNING), detail["warnings"].map { it.asText() })

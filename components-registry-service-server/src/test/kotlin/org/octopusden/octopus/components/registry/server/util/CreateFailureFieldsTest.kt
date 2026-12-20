@@ -33,6 +33,16 @@ class CreateFailureFieldsTest {
         assertEquals(paths, CreateFailureFields.of(message))
     }
 
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("sourcePathMessages")
+    @DisplayName("SYS-122: a Source Path failure is attributed to the entry's sourcePath, a repeated repository to its vcsPath too")
+    fun `SYS-122 source path failures are attributed`(
+        message: String,
+        paths: List<String>,
+    ) {
+        assertEquals(paths, CreateFailureFields.of(message))
+    }
+
     @Test
     @DisplayName("Decision 9: a message no rule matches is attributed to no field")
     fun unmatched() {
@@ -55,14 +65,40 @@ class CreateFailureFieldsTest {
                     listOf("baseConfiguration.vcsEntries[2].checkoutDirectory"),
                 ),
                 Arguments.of(
-                    "vcsEntries[1].sourcePath: VCS root 1 (plugin) already checks out the same repository and " +
-                        "Source Path (the whole repository). Change the Source Path, or remove one of the VCS roots.",
-                    listOf("baseConfiguration.vcsEntries[1].vcsPath"),
-                ),
-                Arguments.of(
                     "buildWorkingDirectory: required: every VCS root has a Checkout Directory, so set the folder the build runs in, " +
                         "for example 'plugin' or 'plugin/app'.",
                     listOf("baseConfiguration.buildWorkingDirectory"),
+                ),
+            )
+
+        @JvmStatic
+        fun sourcePathMessages(): List<Arguments> =
+            listOf(
+                Arguments.of(
+                    "vcsEntries[1].sourcePath: VCS root 1 (plugin) already checks out the same repository and " +
+                        "Source Path ('services/api'). Change the Source Path, or remove one of the VCS roots.",
+                    listOf("baseConfiguration.vcsEntries[1].sourcePath", "baseConfiguration.vcsEntries[1].vcsPath"),
+                ),
+                Arguments.of(
+                    "vcsEntries[1].sourcePath: VCS root 1 (plugin) already checks out the same repository and " +
+                        "Source Path (the whole repository). Change the Source Path, or remove one of the VCS roots.",
+                    listOf("baseConfiguration.vcsEntries[1].sourcePath", "baseConfiguration.vcsEntries[1].vcsPath"),
+                ),
+                Arguments.of(
+                    "vcsEntries[0].sourcePath: '../x' is not a valid Source Path: use a relative path of '/'-separated folder names " +
+                        "(letters, digits, '.', '_', '-'; no '.' or '..'), for example 'services/api'.",
+                    listOf("baseConfiguration.vcsEntries[0].sourcePath"),
+                ),
+                Arguments.of(
+                    "vcsEntries[2].sourcePath: is 300 characters long; a Source Path can have at most 255",
+                    listOf("baseConfiguration.vcsEntries[2].sourcePath"),
+                ),
+                // A value that quotes the duplicate wording is still a format failure, not a repeated repository.
+                Arguments.of(
+                    "vcsEntries[0].sourcePath: 'VCS root 1 (x) already checks out the same repository' is not a valid Source Path: " +
+                        "use a relative path of '/'-separated folder names (letters, digits, '.', '_', '-'; no '.' or '..'), " +
+                        "for example 'services/api'.",
+                    listOf("baseConfiguration.vcsEntries[0].sourcePath"),
                 ),
             )
 

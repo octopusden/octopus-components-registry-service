@@ -105,6 +105,7 @@ Model a component's configuration as **two independent layers**:
 > zips, `file://` installers, dropped docker images, stale artifact names). These diffs are
 > suppressed as intentional known-deltas (`known-deltas-db.json`, "ADR-018 base-row amendment"
 > entries) until this release becomes the compat baseline, after which the entries match nothing.
+> (The compat suite and that file were removed in #606.)
 
 - `base = effective value at the OPEN-UPPER (newest) range` at `ALL_VERSIONS` — selected by
   `selectBaseConfig`: the all-versions block if declared, else the open-upper `[X,)` block, else

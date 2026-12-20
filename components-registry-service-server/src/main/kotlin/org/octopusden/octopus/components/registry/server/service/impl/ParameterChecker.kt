@@ -173,9 +173,20 @@ class ParameterChecker(
         }
 
         private fun crsList(parameter: TemplateParameter.CrsList) {
-            val allowed = lists.values(parameter.list)
-            value.filter { it !in allowed }.forEach {
-                fail(ParameterProblem.Check.P7_LIST_VALUE, "'$it' is not in the ${parameter.list.key} list")
+            val options = parameter.options
+            if (options == null) {
+                val allowed = lists.values(parameter.list)
+                value.filter { it !in allowed }.forEach {
+                    fail(ParameterProblem.Check.P7_LIST_VALUE, "'$it' is not in the ${parameter.list.key} list")
+                }
+            } else {
+                // An option missing from the list is the template's problem, reported by the template checks.
+                value.filter { it !in options }.forEach {
+                    fail(ParameterProblem.Check.P6_OPTION, "'$it' is not one of ${options.joinToString()}")
+                }
+            }
+            parameter.maxSelection?.let {
+                if (value.size > it) fail(ParameterProblem.Check.P9_MAX_SELECTION, "${parameter.label} takes at most $it values")
             }
         }
 

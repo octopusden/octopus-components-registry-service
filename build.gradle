@@ -29,7 +29,6 @@ plugins {
 // Deliberately NOT listed:
 //   components-registry-service-server, components-registry-cli — deployables (docker image on
 //     ghcr / built locally per the CLI README);
-//   components-registry-compat-test — internal harness;
 //   test-common — this repository's own test data. Its only non-empty artifact is the
 //     test-fixtures jar, which the client, light-client and server tests use as
 //     `testFixtures(project(':test-common'))`, so it needs no publication;
@@ -86,11 +85,11 @@ octopusQuality {
     }
     // NOTE: in octopus-quality 2.5.2 `excludeProjects` maps ONLY to coverage exclusion
     // (coverageExcludedProjects) — it does NOT exclude these modules from qualityStatic, which
-    // runs checkstyle/pmd/codenarc/detekt/ktlint over ALL subprojects. These four are excluded
-    // from the aggregate coverage gate (CLI/automation/compat-test/test-common are tooling/test
+    // runs checkstyle/pmd/codenarc/detekt/ktlint over ALL subprojects. These three are excluded
+    // from the aggregate coverage gate (CLI/automation/test-common are tooling/test
     // modules where unit coverage is not meaningful). Their static analysis (incl. detekt/ktlint)
     // still runs and is gated via each module's baseline.
-    excludeProjects('components-registry-automation', 'components-registry-compat-test', 'test-common', 'components-registry-cli')
+    excludeProjects('components-registry-automation', 'test-common', 'components-registry-cli')
     // `errorProne` runs ErrorProne on every module whose Java sources reach javac; only its
     // on-by-default ERROR checks are active, and `failOnViolation` governs whether they fail
     // the compile.
@@ -107,6 +106,14 @@ octopusQuality {
         // `qualityCoverage` stays the entry point, so the shared workflow's default command holds.
         enabled = false
     }
+    // Library families (octopus-quality 3.5.0 defaults): every module of a family (Spring, Micrometer,
+    // Jackson, ...) resolves to one version, the highest any dependency asks for (a force or strictly
+    // pin moves the whole family to the pinned version instead), and check fails on a family that is
+    // still mixed. Today it lifts the Spring 6.1.3 modules to 6.1.5 and Micrometer 1.12.2 to 1.12.4.
+    // Caveat: a newer family module brought in by any library lifts the whole family above
+    // Spring Boot's managed versions, silently. Bumping spring-boot.version to 3.2.4+ (manages
+    // Spring 6.1.5 / Micrometer 1.12.4) removes today's split at its source.
+    // To opt out: familyVersions { align = false; failOnViolation = false }.
 }
 
 def adocProperties = [:]
@@ -209,20 +216,6 @@ allprojects {
 allprojects {
     repositories {
         mavenLocal()
-        // The legacy org.gradle artifacts (gradle-core 1.6 and friends in component-resolver-core) come only
-        // from Gradle's own repository. Central republished old gradle-core versions with Gradle module
-        // metadata that declares a single `gradle-distribution` variant and no library, so resolving them
-        // from Central fails with "No matching variant" on any build without a warm cache.
-        exclusiveContent {
-            forRepository {
-                maven {
-                    url = uri("https://repo.gradle.org/gradle/libs-releases-local")
-                }
-            }
-            filter {
-                includeGroup("org.gradle")
-            }
-        }
         mavenCentral()
         maven {
             url = uri("https://repo.gradle.org/gradle/libs-releases-local")
@@ -571,7 +564,7 @@ gradle.projectsEvaluated {
         // components-registry-cli is a standalone CLI tool (like -automation): much of its code is
         // Clikt wiring / main() / gated interactive auth paths that unit coverage can't meaningfully
         // reach. Excluded from the aggregate coverage gate, consistent with octopusQuality.excludeProjects.
-        !(it.name in ['components-registry-automation', 'components-registry-compat-test', 'test-common', 'components-registry-cli'])
+        !(it.name in ['components-registry-automation', 'test-common', 'components-registry-cli'])
     }
     def testTargets = coverageProjects.findAll { it.tasks.findByName('test') != null }
 

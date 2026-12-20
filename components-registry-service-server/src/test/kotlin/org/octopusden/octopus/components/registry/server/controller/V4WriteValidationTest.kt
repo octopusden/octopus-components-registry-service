@@ -1,27 +1,17 @@
 package org.octopusden.octopus.components.registry.server.controller
 
-import com.fasterxml.jackson.databind.ObjectMapper
+import org.hamcrest.Matchers.containsString
 import org.junit.jupiter.api.DisplayName
-import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.Timeout
-import org.octopusden.cloud.commons.security.client.AuthServerClient
-import org.octopusden.octopus.components.registry.server.ComponentRegistryServiceApplication
+import org.octopusden.octopus.components.registry.server.support.PostgresV4TestBase
 import org.octopusden.octopus.components.registry.server.support.adminJwt
 import org.octopusden.octopus.components.registry.server.support.viewerJwt
-import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc
-import org.springframework.boot.test.context.SpringBootTest
-import org.springframework.boot.test.mock.mockito.MockBean
 import org.springframework.http.MediaType
-import org.springframework.test.annotation.DirtiesContext
-import org.springframework.test.context.ActiveProfiles
-import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.content
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
-import java.nio.file.Paths
 import java.util.UUID
 
 /**
@@ -35,32 +25,7 @@ import java.util.UUID
  * either persisted the bad value (and would later surface as a 500 on read) or
  * silently succeeded.
  */
-@AutoConfigureMockMvc
-@SpringBootTest(
-    webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-    classes = [ComponentRegistryServiceApplication::class],
-)
-@ActiveProfiles("common", "ft-db")
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
-@Timeout(120)
-@Tag("integration")
-class V4WriteValidationTest {
-    @MockBean
-    @Suppress("UnusedPrivateProperty")
-    private lateinit var authServerClient: AuthServerClient
-
-    @Autowired
-    private lateinit var mvc: MockMvc
-
-    @Autowired
-    private lateinit var objectMapper: ObjectMapper
-
-    init {
-        val testResourcesPath =
-            Paths.get(V4WriteValidationTest::class.java.getResource("/expected-data")!!.toURI()).parent
-        System.setProperty("COMPONENTS_REGISTRY_SERVICE_TEST_DATA_DIR", testResourcesPath.toString())
-    }
-
+class V4WriteValidationTest : PostgresV4TestBase() {
     private fun postCreate(body: String) =
         mvc
             .perform(
@@ -140,6 +105,110 @@ class V4WriteValidationTest {
             }
             """.trimIndent()
         postCreate(body).andExpect(status().isBadRequest)
+    }
+
+    // ── vcsEntry.tag required for GIT entries (#600) ──
+    // A GIT (or null → GIT) entry with no tag persisted and then crashed the v3
+    // list endpoint (VCSSettingsConverter builds a non-null tag). Rejected on
+    // every write path that replaces vcsEntries: create, patch, field-override marker.
+
+    private fun vcsWithoutTagBody(entry: String) =
+        """
+        {
+          "name": "validation-test-comp-tag-${uniqueSuffix()}",
+          "componentOwner": "owner1",
+          "group": {"groupKey": "org.example.test", "isFake": false},
+          "baseConfiguration": {
+            "build": {"buildSystem": "MAVEN"},
+            "vcsEntries": [ $entry ]
+          }
+        }
+        """.trimIndent()
+
+    @Test
+    @DisplayName("#600 CREATE rejects a GIT vcsEntry with null tag")
+    fun create_rejects_gitVcsEntryWithoutTag() {
+        val body = vcsWithoutTagBody("""{"vcsPath": "ssh://git@example/x.git", "repositoryType": "GIT"}""")
+        postCreate(body)
+            .andExpect(status().isBadRequest)
+            .andExpect(content().string(containsString("vcsEntry.tag must not be blank for a GIT entry")))
+    }
+
+    @Test
+    @DisplayName("#600 CREATE rejects a GIT vcsEntry with blank tag")
+    fun create_rejects_gitVcsEntryWithBlankTag() {
+        val body =
+            vcsWithoutTagBody("""{"vcsPath": "ssh://git@example/x.git", "repositoryType": "GIT", "tag": "  "}""")
+        postCreate(body).andExpect(status().isBadRequest)
+    }
+
+    @Test
+    @DisplayName("#600 CREATE rejects a vcsEntry with null repositoryType (defaults to GIT) and no tag")
+    fun create_rejects_nullRepositoryTypeVcsEntryWithoutTag() {
+        val body = vcsWithoutTagBody("""{"vcsPath": "ssh://git@example/x.git"}""")
+        postCreate(body).andExpect(status().isBadRequest)
+    }
+
+    @Test
+    @DisplayName("#600 CREATE accepts a non-GIT vcsEntry without tag")
+    fun create_accepts_nonGitVcsEntryWithoutTag() {
+        val body = vcsWithoutTagBody("""{"vcsPath": "ssh://git@example/x.git", "repositoryType": "CVS"}""")
+        postCreate(body).andExpect(status().isCreated)
+    }
+
+    @Test
+    @DisplayName("#600 CREATE accepts a GIT vcsEntry with a tag")
+    fun create_accepts_gitVcsEntryWithTag() {
+        val body =
+            vcsWithoutTagBody("""{"vcsPath": "ssh://git@example/x.git", "repositoryType": "GIT", "tag": "v1.0"}""")
+        postCreate(body).andExpect(status().isCreated)
+    }
+
+    @Test
+    @DisplayName("#600 PATCH rejects a GIT vcsEntry without tag")
+    fun patch_rejects_gitVcsEntryWithoutTag() {
+        val seed = objectMapper.readTree(
+            postCreate(validSeedBody("validation-test-comp-tag-patch"))
+                .andExpect(status().is2xxSuccessful)
+                .andReturn()
+                .response.contentAsString,
+        )
+        val id = seed["id"].asText()
+        val versionLock = seed["version"].asLong()
+        val patchBody =
+            """{"version": $versionLock, "baseConfiguration": {"vcsEntries": """ +
+                """[ {"vcsPath": "ssh://git@example/x.git", "repositoryType": "GIT"} ]}}"""
+        mvc
+            .perform(
+                patch("/rest/api/4/components/$id")
+                    .with(adminJwt())
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(patchBody),
+            ).andExpect(status().isBadRequest)
+    }
+
+    @Test
+    @DisplayName("#600 field-override marker `vcs.settings` rejects a GIT vcsEntry without tag")
+    fun fieldOverride_rejects_gitVcsEntryWithoutTagInMarker() {
+        val id = objectMapper
+            .readTree(
+                postCreate(validSeedBody("validation-test-comp-tag-fo"))
+                    .andExpect(status().is2xxSuccessful)
+                    .andReturn()
+                    .response.contentAsString,
+            )["id"]
+            .asText()
+        val payload =
+            """
+            {
+              "overriddenAttribute": "vcs.settings",
+              "versionRange": "[99.0.0,)",
+              "markerChildren": {
+                "vcsEntries": [ {"vcsPath": "ssh://git@example/x.git"} ]
+              }
+            }
+            """.trimIndent()
+        postFieldOverride(id, payload).andExpect(status().isBadRequest)
     }
 
     // ── distribution.mavenArtifacts coordinate validation (TD-011 / #349) ──
@@ -253,7 +322,7 @@ class V4WriteValidationTest {
         val body =
             """
             {
-              "name": "validation-test-comp-mvn-ok",
+              "name": "validation-test-comp-mvn-ok-${UUID.randomUUID().toString().take(8)}",
               "componentOwner": "owner1",
               "group": {"groupKey": "org.example.test", "isFake": false},
               "baseConfiguration": {

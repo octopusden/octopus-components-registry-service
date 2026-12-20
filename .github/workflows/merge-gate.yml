@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   build:
-    uses: octopusden/octopus-base/.github/workflows/common-java-gradle-build.yml@v3.4.1
+    uses: octopusden/octopus-base/.github/workflows/common-java-gradle-build.yml@v3.6.0
     with:
       java-version: '21'
       flow-type: hybrid
@@ -19,14 +19,14 @@ jobs:
 
   quality:
     # octopus-base defaults to ubuntu-24.04; run dbTest on Docker 29 (ubuntu-26.04), see TD-031.
-    uses: octopusden/octopus-base/.github/workflows/common-java-gradle-quality-gates.yml@v3.4.1
+    uses: octopusden/octopus-base/.github/workflows/common-java-gradle-quality-gates.yml@v3.6.0
     with:
       java-version: '21'
       runs-on: ubuntu-26.04
     secrets: inherit
 
   security:
-    uses: octopusden/octopus-base/.github/workflows/common-java-gradle-security-reports.yml@v3.4.1
+    uses: octopusden/octopus-base/.github/workflows/common-java-gradle-security-reports.yml@v3.6.0
     with:
       java-version: '21'
       enable-codeql: true
@@ -127,13 +127,32 @@ jobs:
           CHECKED: ${{ github.sha }}
         run: scripts/ci/check-migrations-append-only.sh "$CHECKED^1" "$CHECKED"
 
+  # The committed v4 spec against the Octopus REST API Guidelines. The spec is
+  # the one OpenApiV4SpecTest keeps equal to the controllers, so this job needs
+  # only Node. The ruleset is pinned in .spectral.yaml; existing violations are
+  # overrides there, tracked in #588.
+  rest-api-lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Lint the v4 spec
+        run: npx --yes --ignore-scripts @stoplight/spectral-cli@6.17.1 lint --ruleset .spectral.yaml --fail-severity=warn components-registry-service-server/src/main/resources/openapi/v4.json
+
   gate-merge:
     name: gate/merge
-    needs: [ build, quality, security, api-changelog, migrations-append-only ]
+    needs: [ build, quality, security, api-changelog, migrations-append-only, rest-api-lint ]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: octopusden/octopus-base/.github/actions/merge-gate@v3.4.1
+      - uses: octopusden/octopus-base/.github/actions/merge-gate@v3.6.0
         with:
           needs: ${{ toJson(needs) }}

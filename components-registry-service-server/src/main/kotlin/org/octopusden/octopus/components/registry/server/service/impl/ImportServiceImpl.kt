@@ -1414,7 +1414,6 @@ class ImportServiceImpl(
         entity.archived = cfg.archived
         // SYS-099: the legacy label marks a test component (same rule as V11__); the DSL has no flag.
         entity.testComponent = cfg.labels?.contains(TestComponentFlags.TEST_COMPONENT_LABEL) == true
-        if (entity.testComponent) testComponentFlags?.evictAfterCommit()
         entity.solution = cfg.solution
         // CSV → ordered list happens HERE (the single split site). The accessor
         // does trim → drop blank → keep-first dedupe, so import only needs the
@@ -1424,11 +1423,10 @@ class ImportServiceImpl(
         entity.copyright = cfg.copyright
         entity.releasesInDefaultBranch = cfg.releasesInDefaultBranch
 
-        // jira.displayName and jira.hotfixVersionFormat go to component-level columns
+        // jira.displayName goes to a component-level column; jira.hotfixVersionFormat is written to the
+        // configuration rows only (SYS-116).
         cfg.jiraConfiguration?.let { jira ->
             entity.jiraDisplayName = jira.displayName?.takeIf { it.isNotBlank() }
-            entity.jiraHotfixVersionFormat =
-                jira.componentVersionFormat?.hotfixVersionFormat?.takeIf { it.isNotBlank() }
         }
 
         // vcs.externalRegistry is per-component. CRS-C bridge: the legacy
@@ -1457,6 +1455,8 @@ class ImportServiceImpl(
             entity.distributionExplicit = dist.explicit()
             entity.distributionExternal = dist.external()
         }
+        // SYS-120: only a component whose external flag or test flag is set can change the effective sets.
+        if (entity.testComponent || entity.distributionExternal != null) testComponentFlags?.evictAfterCommit()
 
         // Artifact ownership: the base (all-versions) mapping. Classify the DSL
         // groupId/artifactId into a mode (EXPLICIT / ALL_EXCEPT_CLAIMED / ALL) and
@@ -1709,11 +1709,7 @@ class ImportServiceImpl(
                 row.jiraReleaseVersionFormat = cvf.releaseVersionFormat
                 row.jiraBuildVersionFormat = cvf.buildVersionFormat
                 row.jiraLineVersionFormat = cvf.lineVersionFormat
-                // hotfixVersionFormat is also stored per-range so per-range DSL
-                // overrides survive into component_configurations. The
-                // per-component base value (Defaults / top-level DSL) is
-                // additionally captured on components.jira_hotfix_version_format
-                // in buildComponentEntity; the resolver layers per-range over base.
+                // Like the other Jira formats, hotfixVersionFormat lives on the rows only (SYS-116).
                 row.jiraHotfixVersionFormat = cvf.hotfixVersionFormat
             }
             jira.componentInfo?.let { info ->

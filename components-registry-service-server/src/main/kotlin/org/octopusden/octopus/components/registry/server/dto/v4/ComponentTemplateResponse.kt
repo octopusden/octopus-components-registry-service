@@ -35,7 +35,11 @@ data class ComponentTemplateResponse(
         val maxSelection: Int? = null,
         @field:Schema(allowableValues = ["build-systems", "escrow-generation", "labels"])
         val list: String? = null,
-        @field:Schema(description = "A crs-list parameter's list, as it is at the time of the call.")
+        @field:Schema(
+            description =
+                "A crs-list parameter's allowed values: its options in configured order, " +
+                    "or else its list as it is at the time of the call.",
+        )
         val values: List<String>? = null,
     )
 
@@ -90,7 +94,8 @@ data class ComponentTemplateResponse(
                         type = "crs-list",
                         default = parameter.default,
                         list = parameter.list.key,
-                        values = lists.values(parameter.list).sorted(),
+                        values = parameter.options ?: lists.values(parameter.list).sorted(),
+                        maxSelection = parameter.maxSelection,
                     )
                 is TemplateParameter.Person ->
                     common.copy(

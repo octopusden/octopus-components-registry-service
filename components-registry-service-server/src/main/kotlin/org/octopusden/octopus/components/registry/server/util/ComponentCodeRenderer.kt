@@ -16,6 +16,8 @@ import org.octopusden.octopus.components.registry.server.mapper.ComponentConfigu
 import org.octopusden.octopus.components.registry.server.mapper.MarkerAttributes
 import org.octopusden.octopus.components.registry.server.mapper.NOT_AVAILABLE_EXTERNAL_REGISTRY
 import org.octopusden.octopus.components.registry.server.mapper.extractScalarValue
+import org.octopusden.octopus.components.registry.server.mapper.isInCoverage
+import org.octopusden.octopus.components.registry.server.mapper.overrideRangeContains
 import org.octopusden.octopus.components.registry.server.service.rms.ComponentBuildRanges
 import org.octopusden.octopus.components.registry.server.service.rms.RegisteredBuildParametersMapper
 import org.octopusden.releng.versions.NumericVersionFactory
@@ -132,7 +134,7 @@ class ComponentCodeRenderer(
             cb = cb,
             component = component,
             scalars = ComponentConfigurationView.from(base),
-            vcsEntries = base.vcsEntries.toList(),
+            vcsRow = base,
             mavenArtifacts = base.mavenArtifacts.toList(),
             fileUrlArtifacts = base.fileUrlArtifacts.toList(),
             dockerImages = base.dockerImages.toList(),
@@ -203,44 +205,16 @@ class ComponentCodeRenderer(
                 return null
             }
 
-        // Mirror EntityMappers.toResolvedEscrowModuleConfig's coverage gate (MIG-042 / ADR-018):
-        // a version outside `supported` resolves to NO config (404). In the decoupled model the
-        // base is the ALL_VERSIONS default and coverage is the union of RANGE_PRESENCE / override
-        // rows (plus a bounded base range for legacy/API components); the gate is skipped only when
-        // there is no coverage restriction (ALL_VERSIONS base AND no RANGE_PRESENCE rows). Without
-        // this the as-code resolved view was more lenient than the real resolver and would render a
-        // component for a version the v2 endpoints return 404 for. Canonical logic lives in
-        // EntityMappers.kt; kept in sync by tests on both sides.
-        val hasBoundedBase = base.versionRange != ALL_VERSIONS
-        val hasRangePresence = configs.any { it.rowType == ROW_RANGE_PRESENCE }
-        if (hasBoundedBase || hasRangePresence) {
-            val containsVersion = { range: String? ->
-                range.isNullOrBlank() ||
-                    range == ALL_VERSIONS ||
-                    try {
-                        versionRangeFactory.create(range).containsVersion(numericVersion)
-                    } catch (_: Exception) {
-                        true
-                    }
-            }
-            // Coverage = RANGE_PRESENCE rows (+ bounded base) only; overrides do NOT extend supported
-            // (ADR-018). Mirror of the EntityMappers gate — kept in sync by tests on both sides.
-            val inSupported =
-                configs.any { it.rowType == ROW_RANGE_PRESENCE && containsVersion(it.versionRange) } ||
-                    (hasBoundedBase && containsVersion(base.versionRange))
-            if (!inSupported) return null
-        }
+        // Same coverage gate as EntityMappers.toResolvedEscrowModuleConfig (MIG-042 / ADR-018, shared
+        // isInCoverage): a version outside `supported` resolves to NO config (404), so the as-code
+        // resolved view is never more lenient than the v2 endpoints.
+        val presenceRanges = configs.filter { it.rowType == ROW_RANGE_PRESENCE }.map { it.versionRange }
+        if (!versionRangeFactory.isInCoverage(presenceRanges, base.versionRange, numericVersion)) return null
 
         val matching =
             configs
                 .filter { it.rowType == ROW_SCALAR_OVERRIDE || it.rowType == ROW_MARKER }
-                .filter { override ->
-                    try {
-                        versionRangeFactory.create(override.versionRange).containsVersion(numericVersion)
-                    } catch (_: Exception) {
-                        false
-                    }
-                }
+                .filter { versionRangeFactory.overrideRangeContains(it.versionRange, numericVersion) }
         val scalarOverrides = matching.filter { it.rowType == ROW_SCALAR_OVERRIDE }
         val markerOverrides = matching.filter { it.rowType == ROW_MARKER }
 
@@ -253,8 +227,8 @@ class ComponentCodeRenderer(
             if (actualMaven != null) view.mavenVersion = actualMaven
         }
 
-        val vcs =
-            pickMarkerChildren(MarkerAttributes.VCS_SETTINGS, markerOverrides, base.vcsEntries.toList()) { it.vcsEntries.toList() }
+        // The row that supplies the VCS entries also supplies the build working directory (ONB-001).
+        val vcsRow = markerOverrides.firstOrNull { it.overriddenAttribute == MarkerAttributes.VCS_SETTINGS } ?: base
         val maven =
             pickMarkerChildren(MarkerAttributes.DISTRIBUTION_MAVEN, markerOverrides, base.mavenArtifacts.toList()) {
                 it.mavenArtifacts.toList()
@@ -290,13 +264,7 @@ class ComponentCodeRenderer(
             ownershipByRange.keys
                 .filter { it != ALL_VERSIONS_RANGE }
                 .sorted()
-                .firstOrNull { range ->
-                    try {
-                        versionRangeFactory.create(range).containsVersion(numericVersion)
-                    } catch (_: Exception) {
-                        false
-                    }
-                }
+                .firstOrNull { versionRangeFactory.overrideRangeContains(it, numericVersion) }
         val effectiveOwnership =
             overrideOwnershipRange?.let { ownershipByRange[it] } ?: ownershipByRange[ALL_VERSIONS_RANGE].orEmpty()
 
@@ -306,7 +274,7 @@ class ComponentCodeRenderer(
             cb = cb,
             component = component,
             scalars = view,
-            vcsEntries = vcs,
+            vcsRow = vcsRow,
             mavenArtifacts = maven,
             fileUrlArtifacts = fileUrl,
             dockerImages = docker,
@@ -330,7 +298,7 @@ class ComponentCodeRenderer(
         cb: CodeBuilder,
         component: ComponentEntity,
         scalars: ComponentConfigurationView,
-        vcsEntries: List<VcsSettingsEntryEntity>,
+        vcsRow: ComponentConfigurationEntity,
         mavenArtifacts: List<DistributionMavenArtifactEntity>,
         fileUrlArtifacts: List<DistributionFileUrlArtifactEntity>,
         dockerImages: List<DistributionDockerImageEntity>,
@@ -352,6 +320,11 @@ class ComponentCodeRenderer(
         cb.str("clientCode", component.clientCode)
         cb.bool("solution", component.solution)
         cb.bool("archived", component.archived.takeIf { it })
+        cb.bool("testComponent", component.testComponent.takeIf { it })
+        cb.bool("autoRelease", component.autoRelease.takeIf { it })
+        cb.bool("autoMerge", component.autoMerge.takeIf { it })
+        cb.bool("autoReleaseNoImpact", component.autoReleaseNoImpact.takeIf { it })
+        cb.bool("generateVulnerabilityIssues", component.generateVulnerabilityIssues.takeIf { it })
         cb.bool("canBeParent", component.canBeParent.takeIf { it })
         cb.bool("releasesInDefaultBranch", component.releasesInDefaultBranch)
         cb.str("copyright", component.copyright)
@@ -363,11 +336,10 @@ class ComponentCodeRenderer(
         // CRS-C bridge: emit the DSL literal `externalRegistry = "NOT_AVAILABLE"` for the
         // dedicated skipCommitCheck flag so the as-code DSL contract is unchanged. Flag wins
         // over any real registry (mirrors the legacy read; mutually exclusive by Q13).
-        writeVcs(
-            cb,
-            vcsEntries,
-            if (component.skipCommitCheck) NOT_AVAILABLE_EXTERNAL_REGISTRY else component.vcsExternalRegistry,
-        )
+        val externalRegistry = if (component.skipCommitCheck) NOT_AVAILABLE_EXTERNAL_REGISTRY else component.vcsExternalRegistry
+        if (vcsRow.vcsEntries.isNotEmpty() || vcsRow.buildWorkingDirectory != null || externalRegistry != null) {
+            writeVcs(cb, vcsRow, externalRegistry)
+        }
         writeBuild(cb, scalars, requiredTools, buildToolBeans)
         writeArtifactIds(cb, ownershipMappings, ownershipExportPatterns)
         writeJira(cb, scalars, component)
@@ -382,17 +354,17 @@ class ComponentCodeRenderer(
 
     private fun writeVcs(
         cb: CodeBuilder,
-        entries: List<VcsSettingsEntryEntity>,
+        row: ComponentConfigurationEntity,
         externalRegistry: String?,
     ) {
-        if (entries.isEmpty() && externalRegistry == null) return
         cb.open("vcsSettings")
         cb.str("externalRegistry", externalRegistry)
-        val sorted = entries.sortedBy { it.sortOrder }
-        if (sorted.size <= 1) {
-            sorted.firstOrNull()?.let { writeVcsRootFields(cb, it) }
+        cb.str("buildWorkingDirectory", row.buildWorkingDirectory)
+        val sorted = row.vcsEntries.sortedBy { it.sortOrder }
+        if (sorted.singleOrNull()?.name == DEFAULT_VCS_ROOT_NAME) {
+            writeVcsRootFields(cb, sorted.single())
         } else {
-            // Multiple named roots → one named sub-block each (name is always quoted).
+            // Several roots, or one with its own name → one named sub-block each (name is always quoted).
             sorted.forEach { root ->
                 cb.open(doubleQuoted(root.name))
                 writeVcsRootFields(cb, root)
@@ -411,6 +383,8 @@ class ComponentCodeRenderer(
         cb.str("branch", root.branch)
         cb.str("tag", root.tag)
         cb.str("hotfixBranch", root.hotfixBranch)
+        cb.str("sourcePath", root.sourcePath)
+        cb.str("checkoutDirectory", root.checkoutDirectory)
     }
 
     private fun writeBuild(
@@ -447,7 +421,7 @@ class ComponentCodeRenderer(
         cb.str("systemProperties", s.systemProperties)
         cb.str("buildTasks", s.buildTasks)
         cb.strList("requiredTools", requiredTools)
-        writeBuildToolBeans(cb, buildToolBeans)
+        if (buildToolBeans.isNotEmpty()) writeBuildToolBeans(cb, buildToolBeans)
         cb.close()
     }
 
@@ -455,7 +429,6 @@ class ComponentCodeRenderer(
         cb: CodeBuilder,
         beans: List<ComponentBuildToolBeanEntity>,
     ) {
-        if (beans.isEmpty()) return
         cb.open("buildTools")
         beans.sortedBy { it.sortOrder }.forEach { bean ->
             cb.open("tool")
@@ -480,7 +453,7 @@ class ComponentCodeRenderer(
         // uses the sibling-aware export pattern from [exportPatterns] when supplied.
         // Normalized storage keeps one groupId per row; re-compose contiguous split-equivalent rows
         // (fragments of one legacy pair) into a SINGLE `artifact` block with the group re-joined by ','
-        // so view-as-code stays byte-stable against the legacy DSL. Genuinely-distinct same-range
+        // so the patterns stay byte-stable against the legacy DSL. Genuinely-distinct same-range
         // mappings (different tokens / ALL_EXCEPT groups) stay separate blocks (their own runs).
         val runs = ArtifactOwnershipGrouping.collapseRuns(mappings)
         if (runs.isEmpty()) return
@@ -489,6 +462,8 @@ class ComponentCodeRenderer(
             cb.open("artifact")
             cb.str("groupPattern", ArtifactOwnershipGrouping.joinGroupPattern(run))
             cb.str("artifactPattern", artifactPatternFor(run.first(), exportPatterns))
+            // Without claiming siblings its pattern equals the one of ALL, so the mode is named.
+            if (run.first().artifactIdMode == ArtifactIdMode.ALL_EXCEPT_CLAIMED.name) cb.bare("mode", run.first().artifactIdMode)
             cb.close()
         }
         cb.close()
@@ -510,16 +485,8 @@ class ComponentCodeRenderer(
         s: ComponentConfigurationView,
         component: ComponentEntity,
     ) {
-        // hotfixVersionFormat has a per-component fallback layer. Mirror the resolver
-        // (`EntityMappers.buildJiraComponent`): once a per-range SCALAR_OVERRIDE has set it
-        // (`jiraHotfixVersionFormatOverridden`), the merged value wins as-is — including a
-        // null-clear; otherwise fall back to the per-component base value.
-        val effectiveHotfix =
-            if (s.jiraHotfixVersionFormatOverridden) {
-                s.jiraHotfixVersionFormat
-            } else {
-                s.jiraHotfixVersionFormat ?: component.jiraHotfixVersionFormat
-            }
+        // Like the other Jira formats: BASE, or the per-range override (a null-clear included).
+        val effectiveHotfix = s.jiraHotfixVersionFormat
         val hasContent =
             listOf(
                 s.jiraProjectKey,
@@ -716,7 +683,8 @@ class ComponentCodeRenderer(
         cb.open(aspect)
         scalars.forEach { row -> writeScalarOverrideLine(cb, row) }
         if (aspect == "build") {
-            toolMarker?.let { cb.strList("requiredTools", it.requiredToolJunctions.map { j -> j.toolName }) }
+            // An empty list here clears the base value for the range, so it is written out.
+            toolMarker?.let { cb.strListRaw("requiredTools", it.requiredToolJunctions.map { j -> j.toolName }) }
             beanMarker?.let { writeBuildToolBeans(cb, it.buildToolBeans.toList()) }
         }
         cb.close()
@@ -746,8 +714,9 @@ class ComponentCodeRenderer(
         markers: List<ComponentConfigurationEntity>,
     ) {
         val vcs = markers.firstOrNull { it.overriddenAttribute == MarkerAttributes.VCS_SETTINGS } ?: return
-        // externalRegistry is per-component (not per-range), so range vcs blocks carry only roots.
-        writeVcs(cb, vcs.vcsEntries.toList(), externalRegistry = null)
+        // externalRegistry is per-component (not per-range). A marker without entries clears the roots
+        // of the range and renders as an empty block.
+        writeVcs(cb, vcs, externalRegistry = null)
     }
 
     private fun writeMarkerDistribution(
@@ -761,39 +730,48 @@ class ComponentCodeRenderer(
         val generic = markers.firstOrNull { it.overriddenAttribute == MarkerAttributes.DISTRIBUTION_GENERIC }
         if (listOf(maven, fileUrl, docker, pkgs, generic).all { it == null }) return
         cb.open("distribution")
-        maven?.mavenArtifacts?.sortedBy { it.sortOrder }?.forEach { m ->
-            cb.open("maven")
+        writeMarkerList(cb, "maven", maven?.mavenArtifacts?.sortedBy { it.sortOrder }) { m ->
             cb.str("groupPattern", m.groupPattern)
             cb.str("artifactPattern", m.artifactPattern)
             cb.str("extension", m.extension)
             cb.str("classifier", m.classifier)
-            cb.close()
         }
-        fileUrl?.fileUrlArtifacts?.sortedBy { it.sortOrder }?.forEach { f ->
-            cb.open("fileUrl")
+        writeMarkerList(cb, "fileUrl", fileUrl?.fileUrlArtifacts?.sortedBy { it.sortOrder }) { f ->
             cb.str("url", f.url)
             cb.str("artifactId", f.artifactId)
             cb.str("classifier", f.classifier)
-            cb.close()
         }
-        docker?.dockerImages?.sortedBy { it.sortOrder }?.forEach { d ->
-            cb.open("docker")
+        writeMarkerList(cb, "docker", docker?.dockerImages?.sortedBy { it.sortOrder }) { d ->
             cb.str("imageName", d.imageName)
             cb.str("flavor", d.flavor)
-            cb.close()
         }
-        pkgs?.packages?.sortedBy { it.sortOrder }?.forEach { p ->
-            cb.open("package")
+        writeMarkerList(cb, "package", pkgs?.packages?.sortedBy { it.sortOrder }) { p ->
             cb.bare("type", p.packageType)
             cb.str("name", p.packageName)
-            cb.close()
         }
-        generic?.genericArtifacts?.sortedBy { it.sortOrder }?.forEach { g ->
-            cb.open("generic")
+        writeMarkerList(cb, "generic", generic?.genericArtifacts?.sortedBy { it.sortOrder }) { g ->
             cb.str("path", g.path)
-            cb.close()
         }
         cb.close()
+    }
+
+    /** One [header] block per item; an empty list (the range clears it) is one empty block, no marker (null) is nothing. */
+    private fun <T> writeMarkerList(
+        cb: CodeBuilder,
+        header: String,
+        items: List<T>?,
+        writeItem: (T) -> Unit,
+    ) {
+        if (items == null) return
+        if (items.isEmpty()) {
+            cb.open(header)
+            cb.close()
+        }
+        items.forEach { item ->
+            cb.open(header)
+            writeItem(item)
+            cb.close()
+        }
     }
 
     // ============================================================
@@ -847,6 +825,9 @@ class ComponentCodeRenderer(
         const val ROW_MARKER = "MARKER"
         const val ROW_RANGE_PRESENCE = "RANGE_PRESENCE"
         const val ALL_VERSIONS_RANGE = "(,0),[0,)"
+
+        /** Name of a root declared without one; such a single root renders flat. */
+        const val DEFAULT_VCS_ROOT_NAME = "main"
         val IDENTIFIER_RE = Regex("^[A-Za-z_][A-Za-z0-9_]*$")
     }
 }
@@ -921,7 +902,15 @@ internal class CodeBuilder {
         name: String,
         values: List<String>,
     ) {
-        if (values.isNotEmpty()) raw("$name = ${groovyList(values)}")
+        if (values.isNotEmpty()) strListRaw(name, values)
+    }
+
+    /** List of strings, always emitted (empty → `[]`). For per-range overrides that clear the list. */
+    fun strListRaw(
+        name: String,
+        values: List<String>,
+    ) {
+        raw("$name = ${groovyList(values)}")
     }
 
     /** A single-line `// text` comment, at the current indentation level. */

@@ -141,11 +141,8 @@ class ComponentConfigurationEntity(
     @Column(name = "jira_version_format")
     var jiraVersionFormat: String? = null,
     /**
-     * Per-range override for `jira.componentVersionFormat.hotfixVersionFormat`.
-     * Sibling column to `jira_release_version_format` etc. The per-component
-     * base value (Defaults / top-level DSL) lives on
-     * `components.jira_hotfix_version_format`; the resolver layers this column
-     * on top when the row applies for the requested version range.
+     * `jira.componentVersionFormat.hotfixVersionFormat`, like its sibling format columns: the base value
+     * on the BASE row, a per-range value (or a null-clear) on a SCALAR_OVERRIDE row (SYS-116).
      */
     @Column(name = "jira_hotfix_version_format")
     var jiraHotfixVersionFormat: String? = null,
@@ -181,7 +178,10 @@ class ComponentConfigurationEntity(
     @OneToMany(mappedBy = "componentConfiguration", cascade = [CascadeType.ALL], orphanRemoval = true, fetch = FetchType.LAZY)
     @BatchSize(size = BATCH_FETCH_SIZE)
     var genericArtifacts: MutableList<DistributionGenericArtifactEntity> = mutableListOf(),
-    @OneToMany(mappedBy = "componentConfiguration", fetch = FetchType.LAZY)
+    // REMOVE is needed although the FK has ON DELETE CASCADE: a junction row already loaded in the session
+    // still references the removed configuration, and Hibernate fails at flush with TransientObjectException.
+    // A path must not sync a row's tools and remove that row in the same transaction.
+    @OneToMany(mappedBy = "componentConfiguration", cascade = [CascadeType.REMOVE], fetch = FetchType.LAZY)
     @BatchSize(size = BATCH_FETCH_SIZE)
     var requiredToolJunctions: MutableList<ComponentRequiredToolEntity> = mutableListOf(),
     @OneToMany(mappedBy = "componentConfiguration", cascade = [CascadeType.ALL], orphanRemoval = true, fetch = FetchType.LAZY)

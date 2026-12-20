@@ -41,6 +41,10 @@ data class ComponentUpdateRequest(
     val archived: Boolean? = null,
     val testComponent: Boolean? = null,
     val autoRelease: Boolean? = null,
+    val autoMerge: Boolean? = null,
+    val autoReleaseNoImpact: Boolean? = null,
+    // SYS-120: see ComponentCreateRequest.generateVulnerabilityIssues.
+    val generateVulnerabilityIssues: Boolean? = null,
     // Ordered multi-value (first = primary). PATCH: null = "don't touch";
     // a provided list (including empty = clear) replaces the whole ordered list.
     val releaseManager: List<String>? = null,
@@ -76,7 +80,8 @@ data class ComponentUpdateRequest(
     /**
      * Field overrides as a desired-FULL-SET (item D): when present, this is the
      * complete set of V4-editable overrides for the component — entries with an
-     * id upsert that row, entries without an id create one, and any existing
+     * id upsert that row, entries without an id update the existing override with the same
+     * attribute and range (or create one), and any existing
      * editable override absent from the list is deleted, all in this PATCH's
      * transaction. null = don't touch overrides (so a component-only PATCH never
      * wipes them). Import-managed markers (group-artifact-pattern) are out of
