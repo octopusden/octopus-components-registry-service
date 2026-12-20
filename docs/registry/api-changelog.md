@@ -18,6 +18,18 @@ refresh it with `./gradlew :components-registry-service-server:generateOpenApiDo
 
 ## Unreleased
 
+- **`POST /rest/api/4/components/{idOrName}/distribution/preview` added (SYS-123).** Read-only:
+  for a concrete `version`, reports which source each `distribution.*` marker path takes over a
+  candidate override set. Body `DistributionPreviewRequest { version, fieldOverrides?,
+  supportedVersions? }` — `fieldOverrides` is a `DistributionPreviewOverride { overriddenAttribute?,
+  versionRange? }` list; the list a component PATCH sends is accepted as is (other fields are ignored) and, when present, replaces the saved overrides entirely (only `distribution.*` entries are
+  evaluated); `supportedVersions` is `DistributionPreviewCoverage { all?, ranges? }`; an omitted field
+  means the saved state. Response `DistributionPreviewResponse { version, supported, paths }`, one
+  `DistributionPathPreview { attribute, source, matchedRanges, unevaluableRanges }` per
+  `distribution.*` family (`source` = `BASE` | `OVERRIDE` | `CONFLICT`); `paths` is `[]` when
+  `supported=false`. Ranges are echoed exactly as sent. A missing/blank/non-numeric `version` is `400`
+  (for blank/non-numeric, `errorMessage` starts with `version`); an unfinished candidate row never fails the request. Requires
+  `ACCESS_COMPONENTS` (no edit rights); unauthenticated → `401`, unknown component → `404`.
 - **Required tools follow the field-config (SYS-067).** `baseConfiguration.requiredTools` and override `requiredTools`
   are gated like the other build fields. A changed list on a `build.requiredTools` field that is not editable gives
   `422`; on an admin-only field it gives `403` for a non-admin. The same tools in another order are not a change. On a
