@@ -3,8 +3,6 @@
 # Linux only. Process arguments are matched but never printed: they can contain tokens.
 # postgres is an upper bound: RSS counts shared buffers once per backend.
 # pg-servers / pg-clients: postmaster and client-backend process counts.
-# containers / containers-mb: running Docker containers and their memory (cgroup, MB); a Docker call
-# that hangs gives up after 5 s.
 # Usage: log-memory.sh <pid> <output-file>
 {
     echo "containers at start (image, age, status):"
@@ -28,12 +26,8 @@
             END {
                 n = split("test-jvm gradle kotlin-daemon postgres other", names, " ")
                 for (i = 1; i <= n; i++) printf " %s=%d", names[i], rss[names[i]] / 1024
-                printf " pg-servers=%d pg-clients=%d", servers, clients
+                printf " pg-servers=%d pg-clients=%d\n", servers, clients
             }'
-        timeout 5 docker stats --no-stream --format '{{.MemUsage}}' 2>/dev/null | awk '
-            { v = $1; u = v; sub(/[0-9.]+/, "", u); sub(/[A-Za-z]+$/, "", v)
-              mb += v * (u ~ /^G/ ? 1024 : u ~ /^[kK]/ ? 1 / 1024 : u == "B" ? 1 / 1048576 : 1); n++ }
-            END { printf " containers=%d containers-mb=%d\n", n, mb }'
         sleep 10
     done
 } >"$2"
