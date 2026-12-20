@@ -14,6 +14,7 @@ import org.octopusden.octopus.components.registry.server.dto.v4.HistoryMigration
 import org.octopusden.octopus.components.registry.server.service.GitHistoryImportService
 import org.octopusden.octopus.components.registry.server.service.HistoryImportProgressListener
 import org.octopusden.octopus.components.registry.server.service.JobState
+import org.octopusden.octopus.components.registry.server.support.SharedPostgres
 import org.octopusden.octopus.components.registry.server.support.adminJwt
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc
@@ -33,7 +34,6 @@ import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
-import org.testcontainers.containers.PostgreSQLContainer
 import java.nio.file.Paths
 import java.util.concurrent.atomic.AtomicReference
 
@@ -237,14 +237,14 @@ class MigrateHistoryAsyncEndpointTest {
 
     companion object {
         @JvmStatic
-        val postgres = PostgreSQLContainer("postgres:16-alpine").apply { start() }
+        val postgres = SharedPostgres.newDatabase()
 
         @DynamicPropertySource
         @JvmStatic
         fun configureProperties(registry: DynamicPropertyRegistry) {
-            registry.add("spring.datasource.url", postgres::getJdbcUrl)
-            registry.add("spring.datasource.username", postgres::getUsername)
-            registry.add("spring.datasource.password", postgres::getPassword)
+            registry.add("spring.datasource.url", postgres::jdbcUrl)
+            registry.add("spring.datasource.username", postgres::username)
+            registry.add("spring.datasource.password", postgres::password)
         }
     }
 }

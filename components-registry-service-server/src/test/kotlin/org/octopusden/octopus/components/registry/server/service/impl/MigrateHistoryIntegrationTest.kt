@@ -16,6 +16,7 @@ import org.octopusden.octopus.components.registry.server.entity.GitHistoryImport
 import org.octopusden.octopus.components.registry.server.repository.AuditLogRepository
 import org.octopusden.octopus.components.registry.server.repository.ComponentRepository
 import org.octopusden.octopus.components.registry.server.repository.GitHistoryImportStateRepository
+import org.octopusden.octopus.components.registry.server.support.SharedPostgres
 import org.octopusden.octopus.components.registry.server.support.adminJwt
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc
@@ -32,7 +33,6 @@ import org.springframework.test.context.DynamicPropertySource
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
-import org.testcontainers.containers.PostgreSQLContainer
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.Paths
@@ -220,7 +220,7 @@ class MigrateHistoryIntegrationTest {
 
     companion object {
         @JvmStatic
-        val postgres = PostgreSQLContainer("postgres:16-alpine").apply { start() }
+        val postgres = SharedPostgres.newDatabase()
 
         private lateinit var workDir: Path
         private lateinit var gitRoot: Path
@@ -316,9 +316,9 @@ class MigrateHistoryIntegrationTest {
         @DynamicPropertySource
         @JvmStatic
         fun configureProperties(registry: DynamicPropertyRegistry) {
-            registry.add("spring.datasource.url", postgres::getJdbcUrl)
-            registry.add("spring.datasource.username", postgres::getUsername)
-            registry.add("spring.datasource.password", postgres::getPassword)
+            registry.add("spring.datasource.url", postgres::jdbcUrl)
+            registry.add("spring.datasource.username", postgres::username)
+            registry.add("spring.datasource.password", postgres::password)
             registry.add("components-registry.work-dir") { workDir.toString() }
             registry.add("components-registry.groovy-path") { workDir.toString() }
             registry.add("components-registry.vcs.root") { "file://$gitRoot" }
