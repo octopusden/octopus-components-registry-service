@@ -1,0 +1,7 @@
+# Added on top of the octopus-quality detekt config.
+style:
+  ForbiddenImport:
+    active: true
+    imports:
+      - value: 'org.testcontainers.containers.PostgreSQLContainer'
+        reason: 'Use SharedPostgres.newDatabase(); a container kept in a companion object is never stopped. A test that stops its own container (use {}) suppresses this per file.'

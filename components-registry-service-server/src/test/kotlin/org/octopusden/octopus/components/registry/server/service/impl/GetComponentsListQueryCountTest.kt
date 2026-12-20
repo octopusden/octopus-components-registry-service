@@ -22,6 +22,7 @@ import org.octopusden.octopus.components.registry.server.entity.VcsSettingsEntry
 import org.octopusden.octopus.components.registry.server.repository.ComponentRepository
 import org.octopusden.octopus.components.registry.server.repository.ComponentRequiredToolRepository
 import org.octopusden.octopus.components.registry.server.repository.ToolRepository
+import org.octopusden.octopus.components.registry.server.support.SharedPostgres
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
@@ -29,7 +30,6 @@ import org.springframework.boot.test.mock.mockito.MockBean
 import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
-import org.testcontainers.containers.PostgreSQLContainer
 import java.nio.file.Paths
 
 /**
@@ -251,14 +251,14 @@ class GetComponentsListQueryCountTest {
         private const val STATEMENT_BOUND = 40L
 
         @JvmStatic
-        val postgres = PostgreSQLContainer("postgres:16-alpine").apply { start() }
+        val postgres = SharedPostgres.newDatabase()
 
         @DynamicPropertySource
         @JvmStatic
         fun configureProperties(registry: DynamicPropertyRegistry) {
-            registry.add("spring.datasource.url", postgres::getJdbcUrl)
-            registry.add("spring.datasource.username", postgres::getUsername)
-            registry.add("spring.datasource.password", postgres::getPassword)
+            registry.add("spring.datasource.url", postgres::jdbcUrl)
+            registry.add("spring.datasource.username", postgres::username)
+            registry.add("spring.datasource.password", postgres::password)
             registry.add("spring.jpa.properties.hibernate.generate_statistics") { "true" }
         }
     }

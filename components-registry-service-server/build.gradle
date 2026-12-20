@@ -387,3 +387,7 @@ dockerBuildImage {
     dependsOn dockerSyncBuildContext
     dependsOn bootJar
 }
+
+detekt {
+    config.from(file('detekt-local.yml'))
+}

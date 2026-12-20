@@ -6,7 +6,7 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Timeout
-import org.testcontainers.containers.PostgreSQLContainer
+import org.octopusden.octopus.components.registry.server.support.SharedPostgres
 import java.sql.DriverManager
 import java.util.UUID
 
@@ -96,6 +96,6 @@ class V8VcsCheckoutLayoutMigrationTest {
 
     companion object {
         @JvmStatic
-        val postgres = PostgreSQLContainer("postgres:16-alpine").apply { start() }
+        val postgres = SharedPostgres.newDatabase()
     }
 }
