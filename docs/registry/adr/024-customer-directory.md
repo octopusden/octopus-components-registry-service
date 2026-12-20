@@ -90,10 +90,25 @@ scripts) gets it, not only the Portal form. **Scope is the same as ADR-015:** v4
   write. A retained snapshot still serves the dictionary endpoint (see below) until a
   refresh succeeds. There are a few hundred customers at most. The TTL adds nothing
   meaningful on top of the daily sync.
+- **Implausible result.** A refresh that reads every page but returns no customers, or fewer
+  than half of the last good snapshot, counts as **failed**: the upstream cache may be wiped
+  or mid-rewrite by the nightly sync. Without this rule such a result would be fresh, turn
+  every code `UNKNOWN` and reject every write that has one. The outcome stays `UNAVAILABLE`
+  until a refresh returns a plausible list.
+- **Refresh in the background.** One scheduled job refreshes the snapshot when the TTL
+  expires, single-flight, with a timeout per refresh (configurable, ~30 s) and a retry
+  interval after a failure (configurable, ~1 min). A write never waits for a refresh and
+  never starts one: it reads the current snapshot and its freshness.
 - **Statuses are configuration.** `customer-service.active-statuses` and
   `customer-service.inactive-statuses` list the `status` values that count as active and
   inactive. A value in neither list is "not recognised". Upstream stores `status` as a free
-  string set by the sync job, so neither set is hard-coded (open question 2).
+  string set by the sync job, so neither set is hard-coded (open question 2). With the
+  integration enabled, CRS **fails at startup** if `active-statuses` is empty or a value is
+  in both lists, so a misconfiguration is not a silent `UNAVAILABLE` on every write.
+- **Matching.** The snapshot keys each upstream `code` trimmed and upper-cased, and the
+  lookup is exact against `clientCode`, which ADR-020 fixes as `[A-Z_0-9]+`. An upstream code
+  that does not match that pattern after normalisation is left out of the snapshot and
+  logged at WARN once per refresh.
 - **Fail-open semantics** (same split as ADR-015):
 
   | Outcome | Status | Effect on the write |
