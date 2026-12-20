@@ -953,3 +953,22 @@ tasks.register('qualityReportsIndex') {
         writeQualityReportsIndex()
     }
 }
+
+// On TeamCity, remove Testcontainers containers left by earlier builds before any dbTest starts
+// (build/reports/dbTest-docker-cleanup.log, published with the reports).
+if (System.getenv('TEAMCITY_VERSION')) {
+    def removeLeftoverTestcontainers = tasks.register('removeLeftoverTestcontainers', Exec) {
+        def log = layout.buildDirectory.file('reports/dbTest-docker-cleanup.log').get().asFile
+        commandLine 'sh', file('scripts/teamcity/remove-leftover-testcontainers.sh').path
+        ignoreExitValue = true
+        outputs.upToDateWhen { false }
+        doFirst {
+            log.parentFile.mkdirs()
+            standardOutput = new FileOutputStream(log)
+            errorOutput = standardOutput
+        }
+    }
+    subprojects {
+        tasks.matching { it.name == 'dbTest' }.configureEach { dependsOn removeLeftoverTestcontainers }
+    }
+}

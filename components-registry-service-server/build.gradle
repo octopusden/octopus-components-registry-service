@@ -136,22 +136,14 @@ tasks.matching { it.name in ['dbTest', 'perfTest'] }.configureEach {
     systemProperty 'spring.datasource.hikari.minimum-idle', '1'
 }
 
-// On TeamCity, remove Testcontainers containers left by earlier builds (build/reports/dbTest-docker-cleanup.log),
-// then log memory per process group to build/reports/dbTest-memory.log until the single-use Gradle process exits.
-// Both reports are published as artifacts.
+// On TeamCity, log memory per process group to build/reports/dbTest-memory.log (published as an artifact)
+// until the single-use Gradle process exits.
 if (System.getenv('TEAMCITY_VERSION')) {
-    def cleanup = rootProject.file('scripts/teamcity/remove-leftover-testcontainers.sh').path
-    def cleanupLog = layout.buildDirectory.file('reports/dbTest-docker-cleanup.log').get().asFile
     def memoryLogger = rootProject.file('scripts/teamcity/log-memory.sh').path
     def memoryLog = layout.buildDirectory.file('reports/dbTest-memory.log').get().asFile
     tasks.matching { it.name == 'dbTest' }.configureEach {
         doFirst {
             memoryLog.parentFile.mkdirs()
-            new ProcessBuilder(cleanup)
-                .redirectErrorStream(true)
-                .redirectOutput(cleanupLog)
-                .start()
-                .waitFor(2, java.util.concurrent.TimeUnit.MINUTES)
             new ProcessBuilder(memoryLogger, ProcessHandle.current().pid().toString(), memoryLog.path)
                 .redirectErrorStream(true)
                 .redirectOutput(ProcessBuilder.Redirect.DISCARD)
