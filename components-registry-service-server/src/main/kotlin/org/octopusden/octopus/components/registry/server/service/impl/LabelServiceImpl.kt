@@ -15,6 +15,7 @@ import org.octopusden.octopus.components.registry.server.repository.ComponentLab
 import org.octopusden.octopus.components.registry.server.repository.LabelRepository
 import org.octopusden.octopus.components.registry.server.security.CurrentUserResolver
 import org.octopusden.octopus.components.registry.server.service.LabelService
+import org.slf4j.LoggerFactory
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.data.domain.Sort
 import org.springframework.http.HttpStatus
@@ -51,6 +52,7 @@ class LabelServiceImpl(
                 ),
             )
         publishAudit("CREATE", saved.id!!, emptyMap(), saved.toAuditValue())
+        log.info("Label created: id=${saved.id}, value='${saved.value}'")
         return saved.toLabelResponse()
     }
 
@@ -79,6 +81,7 @@ class LabelServiceImpl(
         }
         val saved = labelRepository.saveAndFlush(entity)
         publishAudit("UPDATE", id, oldValue, saved.toAuditValue())
+        log.info("Label updated: id=$id, value='${saved.value}'")
         return saved.toLabelResponse()
     }
 
@@ -95,6 +98,7 @@ class LabelServiceImpl(
         }
         labelRepository.delete(entity)
         publishAudit("DELETE", id, entity.toAuditValue(), emptyMap())
+        log.info("Label deleted: id=$id, value='${entity.value}'")
     }
 
     private fun publishAudit(
@@ -120,5 +124,6 @@ class LabelServiceImpl(
 
     private companion object {
         private const val ENTITY_TYPE = "Label"
+        private val log = LoggerFactory.getLogger(LabelServiceImpl::class.java)
     }
 }
