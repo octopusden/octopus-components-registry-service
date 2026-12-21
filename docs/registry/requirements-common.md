@@ -1272,7 +1272,7 @@ Two additions to the v4 component surface.
    ```
    `?labels=`, `?labels=,,`, and `?labels=,A,,B,` all canonicalise to the same shape as `?labels=A,B` (or "no filter" when the result is empty); `?labels=A,A` dedupes to a single-element list. AND semantics in the JPA Specification is implemented as one join + one predicate per label code — a single join + `IN(...)` would silently relax to OR.
 
-2. **`GET /rest/api/4/components/meta/labels`** — returns sorted distinct label codes currently attached to at least one component, sourced from the `component_labels` junction via a new repository method `ComponentLabelRepository.findDistinctLabelCodes()`. NOT sourced from the master `LabelEntity` table, which may contain orphan codes that no component carries — advertising those would create dead options in the Portal picker. Mirrors `/meta/owners` in shape and intent.
+2. **`GET /rest/api/4/components/meta/labels`** — returns sorted distinct label codes currently attached to at least one component, sourced from the `component_labels` junction via a new repository method `ComponentLabelRepository.findDistinctLabelValues()`. NOT sourced from the master `LabelEntity` table, which may contain orphan codes that no component carries — advertising those would create dead options in the Portal picker. Mirrors `/meta/owners` in shape and intent.
 
    **Dictionary variant (UI-swift-sloth):** `GET /rest/api/4/components/meta/labels/dictionary` and `GET /rest/api/4/components/meta/systems/dictionary` expose **every row** of the master `labels` / `systems` tables, sorted ascending. The Portal's editor multi-select uses the dictionary variant so admin-seeded codes that no component carries yet are still selectable. The legacy junction-sourced variants (`/meta/labels`, `/meta/systems`) stay as-is for the filter-bar pickers, which deliberately want in-use values only.
 
@@ -1365,7 +1365,7 @@ Two additions to the v4 component surface, mirroring SYS-040 (labels) and SYS-04
 
 1. **`GET /rest/api/4/components?system=A,B`** — multi-value OR filter over the `component_systems` M:N junction. A component matches when ANY of its system memberships is in the list. The Specification JOINs `systemJunctions` + `systemCode IN (...)` + `query.distinct(true)` (distinct dedupes the row multiplication a multi-system component would otherwise cause). CSV is the primary wire format; Spring also accepts repeatable params. The controller normalises both shapes through the same pipeline used for labels and buildSystem (split → trim → filter empty → distinct → null-if-empty).
 
-2. **`GET /rest/api/4/components/meta/systems`** — returns sorted distinct system codes currently attached to at least one component, sourced from the `component_systems` junction via `ComponentSystemRepository.findDistinctSystemCodes()`. Same blank/null defence as `findDistinctLabelCodes` and `findDistinctOwners`. Mirrors `/meta/owners` and `/meta/labels` in shape and intent.
+2. **`GET /rest/api/4/components/meta/systems`** — returns sorted distinct system codes currently attached to at least one component, sourced from the `component_systems` junction via `ComponentSystemRepository.findDistinctSystemCodes()`. Same blank/null defence as `findDistinctLabelValues` and `findDistinctOwners`. Mirrors `/meta/owners` and `/meta/labels` in shape and intent.
 
 Auth: both gated by `ACCESS_COMPONENTS`, matching the rest of the v4 read surface.
 

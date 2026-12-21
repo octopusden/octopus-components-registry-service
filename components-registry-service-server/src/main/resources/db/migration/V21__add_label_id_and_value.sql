@@ -20,5 +20,4 @@ ALTER TABLE component_labels DROP COLUMN label_code;
 
 ALTER TABLE component_labels ADD CONSTRAINT component_labels_label_id_fkey FOREIGN KEY (label_id) REFERENCES labels(id);
 
--- DROP INDEX idx_component_labels_label;
 CREATE INDEX idx_component_labels_label ON component_labels(label_id);

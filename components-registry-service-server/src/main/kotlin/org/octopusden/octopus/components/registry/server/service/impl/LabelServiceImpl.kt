@@ -32,11 +32,10 @@ class LabelServiceImpl(
     private val currentUserResolver: CurrentUserResolver,
     private val objectMapper: ObjectMapper,
 ) : LabelService {
-    override fun findAll(): List<LabelResponse> {
-        return labelRepository
-            .findAll(Sort.by(Sort.Direction.ASC, "value"))
-            .map { it.toLabelResponse() }
-    }
+    override fun findAll(): List<LabelResponse> =
+        labelRepository
+            .findAll(Sort.by("value"))
+            .map(LabelEntity::toLabelResponse)
 
     @Transactional
     override fun create(request: LabelCreateRequest): LabelResponse {
@@ -60,7 +59,8 @@ class LabelServiceImpl(
         id: UUID,
         request: LabelUpdateRequest,
     ): LabelResponse {
-        val entity = labelRepository.findById(id)
+        val entity = labelRepository
+            .findById(id)
             .orElseThrow { NotFoundException("Label not found: '$id'") }
         val oldValue = entity.toAuditValue()
         request.value?.trim()?.let { value ->

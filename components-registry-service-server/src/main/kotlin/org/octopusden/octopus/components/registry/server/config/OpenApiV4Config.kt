@@ -49,7 +49,7 @@ class OpenApiV4Config {
                 "/rest/api/4/component-profiles",
                 // ComponentTemplateControllerV4 — describe a template, dry run and create from it.
                 "/rest/api/4/component-templates/**",
-                // LabelControllerV4 — admin CRUD over the labels dictionary (SYS-117).
+                // LabelControllerV4 — admin CRUD over the labels dictionary (SYS-123).
                 "/rest/api/4/labels/**",
                 // AuthController at /auth/me — outside /rest/api/4.
                 "/auth/**",

@@ -104,8 +104,8 @@ class LabelControllerV4Test {
     }
 
     @Test
-    @DisplayName("SYS-117: GET /labels returns the full-label listing (200 + array)")
-    fun `SYS-117 GET labels lists dictionary rows`() {
+    @DisplayName("SYS-123: GET /labels returns the full-label listing (200 + array)")
+    fun `SYS-123 GET labels lists dictionary rows`() {
         mvc
             .perform(get("/rest/api/4/labels").with(viewerJwt()))
             .andExpect(status().isOk)
@@ -113,8 +113,8 @@ class LabelControllerV4Test {
     }
 
     @Test
-    @DisplayName("SYS-117: POST /labels creates a label and returns id/value/description")
-    fun `SYS-117 POST labels creates a label`() {
+    @DisplayName("SYS-123: POST /labels creates a label and returns id/value/description")
+    fun `SYS-123 POST labels creates a label`() {
         val value = uniqueValue()
 
         mvc
@@ -130,8 +130,8 @@ class LabelControllerV4Test {
     }
 
     @Test
-    @DisplayName("SYS-117: POST /labels with a duplicate value returns 409")
-    fun `SYS-117 POST labels duplicate value is 409`() {
+    @DisplayName("SYS-123: POST /labels with a duplicate value returns 409")
+    fun `SYS-123 POST labels duplicate value is 409`() {
         val value = uniqueValue()
         createLabel(value)
 
@@ -145,8 +145,8 @@ class LabelControllerV4Test {
     }
 
     @Test
-    @DisplayName("SYS-117: POST /labels with a blank value returns 400")
-    fun `SYS-117 POST labels blank value is 400`() {
+    @DisplayName("SYS-123: POST /labels with a blank value returns 400")
+    fun `SYS-123 POST labels blank value is 400`() {
         mvc
             .perform(
                 post("/rest/api/4/labels")
@@ -157,8 +157,8 @@ class LabelControllerV4Test {
     }
 
     @Test
-    @DisplayName("SYS-117: POST /labels with an over-long value returns 400")
-    fun `SYS-117 POST labels over-long value is 400`() {
+    @DisplayName("SYS-123: POST /labels with an over-long value returns 400")
+    fun `SYS-123 POST labels over-long value is 400`() {
         mvc
             .perform(
                 post("/rest/api/4/labels")
@@ -169,8 +169,8 @@ class LabelControllerV4Test {
     }
 
     @Test
-    @DisplayName("SYS-117: a viewer without EDIT_METADATA gets 403 on POST /labels")
-    fun `SYS-117 POST labels as viewer is 403`() {
+    @DisplayName("SYS-123: a viewer without EDIT_METADATA gets 403 on POST /labels")
+    fun `SYS-123 POST labels as viewer is 403`() {
         mvc
             .perform(
                 post("/rest/api/4/labels")
@@ -181,8 +181,8 @@ class LabelControllerV4Test {
     }
 
     @Test
-    @DisplayName("SYS-117: PATCH /labels/{id} edits value and description")
-    fun `SYS-117 PATCH labels edits value and description`() {
+    @DisplayName("SYS-123: PATCH /labels/{id} edits value and description")
+    fun `SYS-123 PATCH labels edits value and description`() {
         val id = createLabel(uniqueValue(), description = "old-desc")
 
         mvc
@@ -198,8 +198,8 @@ class LabelControllerV4Test {
     }
 
     @Test
-    @DisplayName("SYS-117: PATCH /labels/{id} with a blank value returns 400")
-    fun `SYS-117 PATCH labels blank value is 400`() {
+    @DisplayName("SYS-123: PATCH /labels/{id} with a blank value returns 400")
+    fun `SYS-123 PATCH labels blank value is 400`() {
         val id = createLabel(uniqueValue())
 
         mvc
@@ -212,8 +212,8 @@ class LabelControllerV4Test {
     }
 
     @Test
-    @DisplayName("SYS-117: PATCH /labels/{id} for an unknown id returns 404")
-    fun `SYS-117 PATCH labels unknown id is 404`() {
+    @DisplayName("SYS-123: PATCH /labels/{id} for an unknown id returns 404")
+    fun `SYS-123 PATCH labels unknown id is 404`() {
         mvc
             .perform(
                 patch("/rest/api/4/labels/${UUID.randomUUID()}")
@@ -224,22 +224,22 @@ class LabelControllerV4Test {
     }
 
     @Test
-    @DisplayName("SYS-117: DELETE /labels/{id} removes an unused label (204)")
-    fun `SYS-117 DELETE labels removes an unused label`() {
+    @DisplayName("SYS-123: DELETE /labels/{id} removes an unused label (204)")
+    fun `SYS-123 DELETE labels removes an unused label`() {
         val id = createLabel(uniqueValue())
 
         mvc.perform(delete("/rest/api/4/labels/$id").with(adminJwt())).andExpect(status().isNoContent)
     }
 
     @Test
-    @DisplayName("SYS-117: DELETE /labels/{id} for an unknown id returns 404")
-    fun `SYS-117 DELETE labels unknown id is 404`() {
+    @DisplayName("SYS-123: DELETE /labels/{id} for an unknown id returns 404")
+    fun `SYS-123 DELETE labels unknown id is 404`() {
         mvc.perform(delete("/rest/api/4/labels/${UUID.randomUUID()}").with(adminJwt())).andExpect(status().isNotFound)
     }
 
     @Test
-    @DisplayName("SYS-117: DELETE /labels/{id} for an in-use label returns 409")
-    fun `SYS-117 DELETE labels in-use label is 409`() {
+    @DisplayName("SYS-123: DELETE /labels/{id} for an in-use label returns 409")
+    fun `SYS-123 DELETE labels in-use label is 409`() {
         val id = createLabel(uniqueValue())
         val componentId = componentRepository.findAll().firstOrNull()?.id ?: error("ft-db must seed a component")
         componentLabelRepository.save(ComponentLabelEntity(componentId = componentId, labelId = id))
