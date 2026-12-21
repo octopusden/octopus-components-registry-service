@@ -1,12 +1,5 @@
-package org.octopusden.octopus.components.registry.server.util
+package org.octopusden.octopus.components.registry.server.audit
 
-/**
- * Field-level diff of two map snapshots. Format:
- * `{ fieldName -> { "old" -> oldValue, "new" -> newValue } }`.
- *
- * Used by the runtime `AuditEventListener` and the history backfill importer
- * so both produce identical `audit_log.change_diff` payloads.
- */
 object AuditDiff {
     fun compute(
         old: Map<String, Any?>?,

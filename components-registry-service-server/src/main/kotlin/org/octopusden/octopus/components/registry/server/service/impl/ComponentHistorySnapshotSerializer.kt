@@ -11,7 +11,7 @@ import org.springframework.stereotype.Component
  * Produces a stable, comparable snapshot of a single `EscrowModule` for
  * history backfill. The output is intentionally a pure `Map<String, Any?>` so
  * it can be stored as JSONB in `audit_log.old_value` / `new_value` and diffed
- * via [org.octopusden.octopus.components.registry.server.util.AuditDiff].
+ * via [org.octopusden.octopus.components.registry.server.audit.AuditDiff].
  *
  * Ordering is stable (LinkedHashMap at the top level, alphabetical in nested
  * maps) so byte-for-byte equal inputs yield byte-for-byte equal output.

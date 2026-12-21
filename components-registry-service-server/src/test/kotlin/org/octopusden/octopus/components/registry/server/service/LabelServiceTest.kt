@@ -13,10 +13,14 @@ import org.mockito.Mockito.mock
 import org.mockito.Mockito.never
 import org.mockito.Mockito.verify
 import org.octopusden.octopus.components.registry.core.exceptions.NotFoundException
+import org.octopusden.octopus.components.registry.server.audit.AuditAction
+import org.octopusden.octopus.components.registry.server.audit.AuditCorrelationIdProvider
+import org.octopusden.octopus.components.registry.server.audit.AuditEntityType
+import org.octopusden.octopus.components.registry.server.audit.AuditEvent
+import org.octopusden.octopus.components.registry.server.audit.AuditPublisher
 import org.octopusden.octopus.components.registry.server.dto.v4.LabelCreateRequest
 import org.octopusden.octopus.components.registry.server.dto.v4.LabelUpdateRequest
 import org.octopusden.octopus.components.registry.server.entity.LabelEntity
-import org.octopusden.octopus.components.registry.server.event.AuditEvent
 import org.octopusden.octopus.components.registry.server.repository.ComponentLabelRepository
 import org.octopusden.octopus.components.registry.server.repository.LabelRepository
 import org.octopusden.octopus.components.registry.server.security.CurrentUserResolver
@@ -43,13 +47,18 @@ class LabelServiceTest {
         labelRepository = mock(LabelRepository::class.java)
         componentLabelRepository = mock(ComponentLabelRepository::class.java)
         applicationEventPublisher = mock(ApplicationEventPublisher::class.java)
+        val auditPublisher =
+            AuditPublisher(
+                applicationEventPublisher,
+                mock(CurrentUserResolver::class.java),
+                AuditCorrelationIdProvider(),
+                ObjectMapper(),
+            )
         service =
             LabelServiceImpl(
                 labelRepository,
                 componentLabelRepository,
-                applicationEventPublisher,
-                mock(CurrentUserResolver::class.java),
-                ObjectMapper(),
+                auditPublisher,
             )
 
         whenMock(labelRepository.saveAndFlush(any(LabelEntity::class.java))).thenAnswer {
@@ -70,8 +79,8 @@ class LabelServiceTest {
         val captor = ArgumentCaptor.forClass(AuditEvent::class.java)
         verify(applicationEventPublisher).publishEvent(captor.capture())
         val event = captor.value
-        assertEquals("CREATE", event.action)
-        assertEquals("Label", event.entityType)
+        assertEquals(AuditAction.CREATE, event.action)
+        assertEquals(AuditEntityType.LABEL, event.entityType)
         assertEquals(response.id.toString(), event.entityId)
         assertEquals("foo", event.newValue?.get("value"))
     }
@@ -160,7 +169,7 @@ class LabelServiceTest {
         val captor = ArgumentCaptor.forClass(AuditEvent::class.java)
         verify(applicationEventPublisher).publishEvent(captor.capture())
         val event = captor.value
-        assertEquals("DELETE", event.action)
+        assertEquals(AuditAction.DELETE, event.action)
         assertEquals(id.toString(), event.entityId)
         assertEquals("foo", event.oldValue?.get("value"))
     }

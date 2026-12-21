@@ -367,7 +367,7 @@ Plain edits use the ownership/admin predicate; archive/rename payloads fail clos
 
 ### 6.4 Audit `changedBy` wiring
 
-Every `applicationEventPublisher.publishEvent(AuditEvent(...))` call site sets `changedBy = currentUserResolver.currentUsername()`. `CurrentUserResolver` reads the active Spring Security context:
+Every audit event is published through the central `AuditPublisher` (`server.audit`), which resolves `changedBy = currentUserResolver.currentUsername()` (unless a write path supplies an explicit override) and mints the per-save correlation id. `CurrentUserResolver` reads the active Spring Security context:
 - `JwtAuthenticationToken` → `preferred_username` claim (Keycloak's canonical username), falling back to `auth.name` (JWT subject);
 - non-JWT `Authentication` (rare) → `auth.name`;
 - no authenticated context (background jobs, async tasks outside an HTTP thread) → `"system"`.
@@ -376,7 +376,7 @@ The fallback path is exercised by code paths that don't carry a request context.
 
 #### 6.4.1 Action semantics, noise suppression, and coverage
 
-- **Actions:** `CREATE | UPDATE | DELETE | RENAME | MIGRATED`. `MIGRATED` (`AuditLogEntity.ACTION_MIGRATED`) is written by `/admin/migrate-history` for a component's first appearance instead of `CREATE`; both read endpoints hide it by default behind `includeMigrated` (SYS-049). See ADR-005 "Refinements".
+- **Actions:** `CREATE | UPDATE | DELETE | RENAME | MIGRATED`. `MIGRATED` (`AuditAction.MIGRATED`) is written by `/admin/migrate-history` for a component's first appearance instead of `CREATE`; both read endpoints hide it by default behind `includeMigrated` (SYS-049). See ADR-005 "Refinements".
 - **No-op suppression:** `AuditEventListener` drops any event whose `oldValue` and `newValue` are both present but produce an empty `change_diff`, so a Save that changes nothing leaves no row. CREATE/DELETE are unaffected (SYS-048).
 - **Field-override coverage:** `createFieldOverride` / `updateFieldOverride` / `deleteFieldOverride` publish a Component `UPDATE` event keyed by `fieldOverride[<attr>]`, so version-range edits are auditable like top-level attribute edits (SYS-050).
 - **TeamCity sync not audited:** the automated `changedBy=system` reconciliation in `TeamcitySyncService` writes no `audit_log` row (it was noise); the re-link is logged at INFO instead (SYS-051).

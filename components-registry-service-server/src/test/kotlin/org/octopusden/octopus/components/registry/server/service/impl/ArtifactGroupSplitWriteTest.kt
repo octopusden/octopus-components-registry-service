@@ -1,5 +1,6 @@
 package org.octopusden.octopus.components.registry.server.service.impl
 
+import com.fasterxml.jackson.databind.ObjectMapper
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
@@ -7,6 +8,8 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Timeout
 import org.mockito.Mockito.mock
+import org.octopusden.octopus.components.registry.server.audit.AuditCorrelationIdProvider
+import org.octopusden.octopus.components.registry.server.audit.AuditPublisher
 import org.octopusden.octopus.components.registry.server.dto.v4.ArtifactIdRequest
 import org.octopusden.octopus.components.registry.server.entity.ArtifactIdMode
 import org.octopusden.octopus.components.registry.server.entity.ComponentConfigurationEntity
@@ -72,8 +75,13 @@ class ArtifactGroupSplitWriteTest {
             teamcityProjectRepository = mock(TeamcityProjectRepository::class.java),
             toolRepository = mock(ToolRepository::class.java),
             sourceRegistry = mock(ComponentSourceRegistry::class.java),
-            applicationEventPublisher = mock(ApplicationEventPublisher::class.java),
-            currentUserResolver = mock(CurrentUserResolver::class.java),
+            auditPublisher =
+                AuditPublisher(
+                    mock(ApplicationEventPublisher::class.java),
+                    mock(CurrentUserResolver::class.java),
+                    AuditCorrelationIdProvider(),
+                    ObjectMapper(),
+                ),
             fieldConfigService = mock(FieldConfigService::class.java),
             permissionEvaluator = mock(PermissionEvaluator::class.java),
             teamcityProperties = mock(TeamcityProperties::class.java),

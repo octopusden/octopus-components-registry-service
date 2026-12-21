@@ -1690,7 +1690,7 @@ that carries no operational value and misrepresents a migration as a user action
 
 **Description:**
 - `GitHistoryImportServiceImpl` resolves a component's first appearance
-  (`oldValue == null`) to `AuditLogEntity.ACTION_MIGRATED` (`"MIGRATED"`) instead of
+  (`oldValue == null`) to `AuditAction.MIGRATED` (`"MIGRATED"`) instead of
   `CREATE`. Genuine historical `UPDATE`/`DELETE` rows are unchanged. Runtime API
   creates (via `ComponentManagementServiceImpl`) remain `CREATE`.
 - Both audit read endpoints hide `MIGRATED` rows by default. `GET /audit/recent`

@@ -9,6 +9,9 @@ import org.eclipse.jgit.revwalk.RevCommit
 import org.eclipse.jgit.revwalk.RevWalk
 import org.eclipse.jgit.transport.UsernamePasswordCredentialsProvider
 import org.eclipse.jgit.treewalk.CanonicalTreeParser
+import org.octopusden.octopus.components.registry.server.audit.AuditAction
+import org.octopusden.octopus.components.registry.server.audit.AuditDiff
+import org.octopusden.octopus.components.registry.server.audit.AuditEntityType
 import org.octopusden.octopus.components.registry.server.config.ComponentsRegistryProperties
 import org.octopusden.octopus.components.registry.server.config.ConditionalOnDatabaseEnabled
 import org.octopusden.octopus.components.registry.server.dto.v4.HistoryImportResult
@@ -19,7 +22,6 @@ import org.octopusden.octopus.components.registry.server.repository.GitHistoryIm
 import org.octopusden.octopus.components.registry.server.service.GitHistoryImportService
 import org.octopusden.octopus.components.registry.server.service.HistoryImportProgressEvent
 import org.octopusden.octopus.components.registry.server.service.HistoryImportProgressListener
-import org.octopusden.octopus.components.registry.server.util.AuditDiff
 import org.slf4j.LoggerFactory
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
@@ -356,9 +358,9 @@ class GitHistoryImportServiceImpl(
             val action = resolveAction(oldValue, newValue) ?: return@mapNotNull null
 
             AuditLogEntity(
-                entityType = "Component",
+                entityType = AuditEntityType.COMPONENT.value,
                 entityId = componentId.toString(),
-                action = action,
+                action = action.name,
                 changedBy = changedBy,
                 changedAt = changedAt,
                 oldValue = oldValue,
@@ -484,11 +486,11 @@ class GitHistoryImportServiceImpl(
         internal fun resolveAction(
             oldValue: Map<String, Any?>?,
             newValue: Map<String, Any?>?,
-        ): String? =
+        ): AuditAction? =
             when {
-                oldValue == null && newValue != null -> AuditLogEntity.ACTION_MIGRATED
-                oldValue != null && newValue == null -> "DELETE"
-                oldValue != null && newValue != null && oldValue != newValue -> "UPDATE"
+                oldValue == null && newValue != null -> AuditAction.MIGRATED
+                oldValue != null && newValue == null -> AuditAction.DELETE
+                oldValue != null && newValue != null && oldValue != newValue -> AuditAction.UPDATE
                 else -> null
             }
     }

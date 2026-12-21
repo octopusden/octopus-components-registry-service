@@ -1,5 +1,7 @@
 package org.octopusden.octopus.components.registry.server.teamcity.checkoutlayout
 
+import org.octopusden.octopus.components.registry.server.audit.AuditAction
+import org.octopusden.octopus.components.registry.server.audit.AuditEntityType
 import org.octopusden.octopus.components.registry.server.config.ConditionalOnDatabaseEnabled
 import org.octopusden.octopus.components.registry.server.entity.AuditLogEntity
 import org.octopusden.octopus.components.registry.server.repository.AuditLogRepository
@@ -78,11 +80,11 @@ class CheckoutLayoutEditHistory(
 
     private fun auditRows(componentId: UUID): List<AuditLogEntity> =
         auditLogRepository.findByEntityTypeAndEntityIdAndActionInOrderByChangedAtDesc(
-            "Component",
+            AuditEntityType.COMPONENT.value,
             componentId.toString(),
             // CREATE too: a value set at creation is a human choice (CREATE has no oldValue, so
             // any non-null field in newValue counts as a change). The Git import writes no audit.
-            listOf("CREATE", "UPDATE", "RENAME"),
+            listOf(AuditAction.CREATE.name, AuditAction.UPDATE.name, AuditAction.RENAME.name),
         )
 
     private fun isSyncTagged(auditRow: AuditLogEntity): Boolean = auditRow.changeComment?.startsWith(SYNC_CHANGE_COMMENT_PREFIX) == true
