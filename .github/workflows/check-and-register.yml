@@ -3,16 +3,46 @@ name: Check for artifact and register release
 on:
   workflow_run:
     workflows: ["Gradle Release"]
-    types:
-      - completed
+    types: [completed]
 
 permissions:
   contents: read
 
+# Keep until no pre-migration run is active or eligible for a rerun.
+# repository_dispatch uses the default branch at dispatch time. Its head_sha
+# identifies the caller workflow, not necessarily the commit being published.
 jobs:
+  route:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'repository_dispatch' &&
+      github.event.workflow_run.path == '.github/workflows/release.yml'
+    runs-on: ubuntu-latest
+    outputs:
+      legacy: ${{ steps.registration.outputs.legacy }}
+    steps:
+      - name: Read the original caller as data without checking out its code
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CALLER_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          [[ "$CALLER_SHA" =~ ^[0-9a-f]{40}$ ]] || exit 1
+          gh api "repos/$GITHUB_REPOSITORY/contents/.github/workflows/release.yml?ref=$CALLER_SHA" \
+            -H 'Accept: application/vnd.github.raw+json' > "$RUNNER_TEMP/caller.yml"
+      - name: Skip releases that already register directly
+        id: registration
+        shell: ruby {0}
+        run: |
+          require 'yaml'
+          caller_job = YAML.safe_load(File.read(File.join(ENV.fetch('RUNNER_TEMP'), 'caller.yml'))).fetch('jobs').fetch('build')
+          immediate = caller_job.fetch('with').fetch('register-release-immediately', false)
+          abort 'Expected a boolean registration flag' unless [true, false].include?(immediate)
+          File.open(ENV.fetch('GITHUB_OUTPUT'), 'a') { |file| file.puts "legacy=#{!immediate}" }
+
   build:
-    uses: octopusden/octopus-base/.github/workflows/common-check-and-register-release.yml@v3.6.0
-    if:  "${{ github.event.workflow_run.conclusion == 'success' }}"
+    needs: route
+    if: needs.route.outputs.legacy == 'true'
+    uses: octopusden/octopus-base/.github/workflows/common-check-and-register-release.yml@v3.7.0
     with:
       artifact-pattern: "octopus/infrastructure/components-registry-service-core/_VER_/components-registry-service-core-_VER_.jar"
     secrets: inherit

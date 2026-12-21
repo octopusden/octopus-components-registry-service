@@ -1,3 +1,5 @@
+@file:Suppress("ForbiddenImport")
+
 package org.octopusden.octopus.components.registry.server.migration
 
 import org.flywaydb.core.Flyway
