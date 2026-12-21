@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   build:
-    uses: octopusden/octopus-base/.github/workflows/common-java-gradle-build.yml@v3.6.0
+    uses: octopusden/octopus-base/.github/workflows/common-java-gradle-build.yml@v3.7.0
     with:
       java-version: '21'
       flow-type: hybrid
@@ -19,14 +19,14 @@ jobs:
 
   quality:
     # octopus-base defaults to ubuntu-24.04; run dbTest on Docker 29 (ubuntu-26.04), see TD-031.
-    uses: octopusden/octopus-base/.github/workflows/common-java-gradle-quality-gates.yml@v3.6.0
+    uses: octopusden/octopus-base/.github/workflows/common-java-gradle-quality-gates.yml@v3.7.0
     with:
       java-version: '21'
       runs-on: ubuntu-26.04
     secrets: inherit
 
   security:
-    uses: octopusden/octopus-base/.github/workflows/common-java-gradle-security-reports.yml@v3.6.0
+    uses: octopusden/octopus-base/.github/workflows/common-java-gradle-security-reports.yml@v3.7.0
     with:
       java-version: '21'
       enable-codeql: true
@@ -146,13 +146,27 @@ jobs:
       - name: Lint the v4 spec
         run: npx --yes --ignore-scripts @stoplight/spectral-cli@6.17.1 lint --ruleset .spectral.yaml --fail-severity=warn components-registry-service-server/src/main/resources/openapi/v4.json
 
+  registration:
+    name: Release registration test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check release, smoke and legacy registration paths
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ruby .github/test/release_registration.rb
+
   gate-merge:
     name: gate/merge
-    needs: [ build, quality, security, api-changelog, migrations-append-only, rest-api-lint ]
+    needs: [ build, quality, security, registration, api-changelog, migrations-append-only, rest-api-lint ]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: octopusden/octopus-base/.github/actions/merge-gate@v3.6.0
+      - uses: octopusden/octopus-base/.github/actions/merge-gate@v3.7.0
         with:
           needs: ${{ toJson(needs) }}
