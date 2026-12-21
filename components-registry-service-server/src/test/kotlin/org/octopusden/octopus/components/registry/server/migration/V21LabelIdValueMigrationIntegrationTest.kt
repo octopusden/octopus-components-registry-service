@@ -1,3 +1,5 @@
+@file:Suppress("ForbiddenImport")
+
 package org.octopusden.octopus.components.registry.server.migration
 
 import org.flywaydb.core.Flyway
@@ -13,8 +15,8 @@ import java.sql.DriverManager
 @Tag("integration")
 class V21LabelIdValueMigrationIntegrationTest {
     @Test
-    @DisplayName("SYS-123: V21 re-keys labels to id and backfills component_labels.label_id")
-    fun `SYS-123 V21 re-keys labels and backfills label_id`() {
+    @DisplayName("SYS-124: V21 re-keys labels to id and backfills component_labels.label_id")
+    fun `SYS-124 V21 re-keys labels and backfills label_id`() {
         PostgreSQLContainer("postgres:16-alpine").use { postgres ->
             postgres.start()
 

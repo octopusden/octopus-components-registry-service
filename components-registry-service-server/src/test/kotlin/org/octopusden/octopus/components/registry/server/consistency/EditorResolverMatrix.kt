@@ -191,6 +191,8 @@ val EXCLUDED_WRITE_TYPES: Map<String, String> =
         "VersionPreviewRequest" to "POST /versions/preview: computes a version preview, persists nothing",
         "LabelCreateRequest" to "POST /labels: creates a dictionary label, not a component configuration row",
         "LabelUpdateRequest" to "PATCH /labels/{id}: edits a dictionary label, not a component configuration row",
+        "DistributionPreviewRequest" to
+            "POST /components/{idOrName}/distribution/preview: computes a distribution preview, persists nothing",
         "String" to "POST /components/meta/employees/status: body is a list of usernames for a read-only lookup",
         "Map" to "PUT /admin/config/field-config and /component-defaults: 410 Gone stubs, body is ignored",
     )

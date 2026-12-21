@@ -114,7 +114,8 @@
 | SYS-121 | Component flag `autoReleaseNoImpact` (default false), v4 only: the owner's consent for automatic release of a version with no-impact dependency fixes only (not SYS-104's `autoRelease`); create/update, summary/detail, `?autoReleaseNoImpact=` filter, hidden by default in the shipped field-config; no v1-v3 or DSL; audited | Medium | unit + integration-test | ✅ Tested |
 | SYS-118 | The as-code view shows every stored parameter of a component, FULL and RESOLVED, on BASE and in range overrides; a column or child collection that is neither rendered nor listed with a reason fails the build | High | unit | ✅ Tested |
 | SYS-122 | Component templates: a template may set `baseConfiguration.vcsEntries[i].sourcePath` of any entry as free text with `{{ }}` parameters and filters, like `vcsPath`; it is rendered into the entry's Source Path, may be listed in `overridable`, and is never required. A rendered value breaking the ADR-022 Source Path rules is a dry-run problem on that field naming its parameters; a repeated repository and Source Path is a problem on the entry's `sourcePath` and `vcsPath` | High | unit + integration-test | ✅ Tested |
-| SYS-123 | Labels dictionary CRUD: a label has a surrogate UUID `id` and a string `value` (formerly `code`); `GET /labels` lists rows, `POST /labels` creates, `PATCH /labels/{id}` edits `value`/`description`, `DELETE /labels/{id}` removes an unused label; writes gated by `EDIT_METADATA`, reads by `ACCESS_COMPONENTS`, each write audited; component `labels`, `?labels=`, `/meta/labels` and the deprecated `/meta/labels/dictionary` keep the string shape | High | unit + integration-test | ✅ Tested |
+| SYS-123 | `POST /rest/api/4/components/{idOrName}/distribution/preview` resolves, for a concrete version, which source each `distribution.*` marker path takes — `BASE`, `OVERRIDE` (one matching range) or `CONFLICT` (several) — over a **candidate** override set (when present it replaces the saved set entirely) and candidate supported versions sent by the caller (omitted = saved state), with the resolver's own containment, ordering and coverage-gate semantics; one path entry per family, ranges echoed exactly as sent; a version outside coverage answers `supported=false` with no paths, not 404; unparseable override ranges never match and are listed per path; a missing, blank or non-numeric `version` is 400, an unfinished candidate row is not; read-only, `ACCESS_COMPONENTS` | High | unit + integration-test | ✅ Tested |
+| SYS-124 | Labels dictionary CRUD: a label has a surrogate UUID `id` and a string `value` (formerly `code`); `GET /labels` lists rows, `POST /labels` creates, `PATCH /labels/{id}` edits `value`/`description`, `DELETE /labels/{id}` removes an unused label; writes gated by `EDIT_METADATA`, reads by `ACCESS_COMPONENTS`, each write audited; component `labels`, `?labels=`, `/meta/labels` and the deprecated `/meta/labels/dictionary` keep the string shape | High | unit + integration-test | ✅ Tested |
 
 ---
 
@@ -4609,7 +4610,122 @@ the created component is complete without a manual edit afterwards.
 `` `SYS-122 invalid source path is a problem on the field` `` (3),
 `` `SYS-122 repeated source path names both fields` `` (7).
 
-### SYS-123: Labels dictionary CRUD with surrogate id and `value`
+### SYS-123: Distribution preview over a candidate override set
+
+**Priority:** High
+**Test layer:** unit + integration-test
+**Status:** ✅ Tested
+
+**Motivation:**
+The Portal's Distribution tab needs to answer "for version X, which artifacts
+does this component publish, and from which range?" while the user is editing
+overrides that are not saved yet. Answering it client-side would duplicate the
+resolver's version ordering, which handles qualified versions (`1.2-0003`,
+`2.1.0-RC1`, `1.0.0-SNAPSHOT`) that a client mirror would get wrong. A stateless
+endpoint that applies the resolver's own rules to the caller's candidate state
+keeps a single implementation.
+
+**Description:**
+`POST /rest/api/4/components/{idOrName}/distribution/preview`, resolving the
+component exactly as `getComponent` does. Request:
+`{ version, fieldOverrides?, supportedVersions? }` — `fieldOverrides` accepts the
+override list a component PATCH sends (only `overriddenAttribute` and
+`versionRange` are read; `id`, `value` and children are ignored) and, when present,
+**replaces the saved override set entirely** (the PATCH full-set semantics: a
+saved override absent from the list does not participate); only entries on
+`distribution.*` attributes are evaluated, any other entry is ignored.
+`supportedVersions` is `{ all, ranges }` (`all=true` or no ranges = no
+restriction beyond a bounded base range). An omitted field means the saved state: the component's `MARKER`
+rows, and the supported versions `GET .../supported-versions` returns. Nothing is
+persisted.
+
+For the version, using the same `NumericVersionFactory` / `VersionRangeFactory`
+beans and the same shared containment helpers as resolution at read time
+(`toResolvedEscrowModuleConfig`):
+1. **Coverage** — the rule `toResolvedEscrowModuleConfig` applies (MIG-042): with
+   no restriction every version is supported; otherwise the version must lie in
+   a supported range (or a bounded base range), and a blank or unparseable
+   supported range counts as covering. Outside coverage the response is
+   `supported=false` with `paths: []`.
+2. **Per marker path** — one entry for every `distribution.*` marker family the
+   resolver knows (today `distribution.maven`, `distribution.fileUrl`,
+   `distribution.docker`, `distribution.packages`, `distribution.generic`),
+   `BASE` entries included, in
+   the resolver's stable order. Candidate overrides on that attribute whose range
+   contains the version: none → `BASE`; exactly one → `OVERRIDE`; more than one →
+   `CONFLICT`. A candidate set has not been through write validation, so overlap
+   is reported rather than resolved positionally. `matchedRanges` lists the
+   matching ranges. An override whose child list is empty is a normal `OVERRIDE`
+   (it replaces the base with nothing).
+3. An override range that is blank or does not parse never matches (as on the
+   resolve path) and is listed in that path's `unevaluableRanges`.
+4. `matchedRanges` and `unevaluableRanges` echo each override's `versionRange`
+   byte-for-byte as it was sent (or stored); candidate ranges are evaluated in the
+   normalised form a save would store, the echo is never normalised.
+
+Errors: `400` for a missing, blank or non-numeric `version`, or a body whose JSON
+types do not match the request — a blank or non-numeric version answers an `errorMessage` starting with `version`; a body without
+`version` is rejected while it is read (`Malformed request body`). An
+unfinished candidate row never fails the request: without an attribute it is
+ignored, without a range it is read as a blank range. Overrides on attributes
+hidden by field configuration, which a save keeps, take part only when sent. Unknown component →
+`404`.
+
+Response: `{ version, supported, paths: [{ attribute, source, matchedRanges,
+unevaluableRanges }] }`. Children are not echoed: the caller sent them.
+
+**Acceptance criteria:**
+1. No covering override → `BASE`; one → `OVERRIDE` with its range; several →
+   `CONFLICT` with all of them. Paths are independent; `paths` has exactly one
+   entry per `distribution.*` family, and an empty child list is a normal
+   `OVERRIDE`.
+2. A version outside candidate coverage (including one in the gap between two
+   supported ranges, or outside a bounded base range, which candidate
+   `supportedVersions` do not lift) → `supported=false`, `paths: []`; no
+   restriction, or an unparseable supported range, → supported.
+3. A blank or unparseable override range never matches and is listed in
+   `unevaluableRanges`.
+4. Qualified versions are ordered as at read time (`1.2-0003` lies in `[1.2,1.3)`).
+5. Omitted `fieldOverrides` / `supportedVersions` use the saved state; present
+   ones replace it entirely. For a saved component whose ranges are disjoint, the
+   verdict agrees with `GET .../versions/{v}/distribution`.
+6. A blank or non-numeric version → `400` naming `version`; a body without
+   `version` → `400`; unknown component →
+   `404`; unauthenticated → `401`; a caller without `ACCESS_COMPONENTS` → `403`;
+   a caller with `ACCESS_COMPONENTS` and no edit rights → `200`.
+7. `matchedRanges` / `unevaluableRanges` echo each range exactly as sent
+   (whitespace included).
+8. Unfinished rows (no attribute, no range, incomplete children, a non-UUID `id`)
+   → `200`; the finished rows are still evaluated.
+
+**Test method:** `DistributionPreviewTest` (unit) —
+`` `SYS-123 no override gives BASE on every distribution family` ``,
+`` `SYS-123 one matching override gives OVERRIDE and paths are independent` ``,
+`` `SYS-123 several matching overrides give CONFLICT` ``,
+`` `SYS-123 non-distribution entries are ignored` `` (1);
+`` `SYS-123 version outside coverage is unsupported` ``,
+`` `SYS-123 no restriction supports every version` ``,
+`` `SYS-123 unparseable supported range counts as covering` ``,
+`` `SYS-123 bounded base bounds coverage` ``,
+`` `SYS-123 version in coverage gap is unsupported` `` (2);
+`` `SYS-123 unparseable override range is listed and never matches` `` (3);
+`` `SYS-123 qualified version lies in range` `` (4);
+`` `SYS-123 omitted fields use saved state` ``,
+`` `SYS-123 present fields replace saved state` `` (5);
+`` `SYS-123 non-numeric version is rejected` `` (6);
+`` `SYS-123 ranges are echoed byte-for-byte` `` (7);
+shared helpers `` `SYS-123 overrideRangeContains` ``, `` `SYS-123 coverageRangeContains` ``,
+`` `SYS-123 isInCoverage` ``, `` `SYS-123 normalizeVersionRange` ``.
+`DistributionPreviewApiTest` (integration) —
+`` `SYS-123 preview evaluates candidate overrides` `` (1, 3, 7),
+`` `SYS-123 unfinished candidate rows do not fail the preview` `` (3, 8),
+`` `SYS-123 saved state agrees with distribution endpoint` `` (5),
+`` `SYS-123 candidate coverage replaces saved coverage` `` (2, 5),
+`` `SYS-123 non-numeric version is 400` ``, `` `SYS-123 missing version is 400` ``,
+`` `SYS-123 unknown component is 404` ``,
+`` `SYS-123 unauthenticated is 401` ``, `` `SYS-123 read permission is required and sufficient` `` (6).
+
+### SYS-124: Labels dictionary CRUD with surrogate id and `value`
 
 **Priority:** High
 **Test layer:** unit + integration-test
@@ -4643,17 +4759,17 @@ identifier `code` → `value`, and expose a CRUD surface so admins can create, e
 6. `DELETE /labels/{id}` removes an unused label (204); unknown → 404; in-use → 409.
 7. Each create/update/delete publishes a `Label` audit event with the right action and snapshot.
 
-**Test method:** `LabelServiceTest` — `SYS-123 create trims value and normalises description` (2),
-`SYS-123 create duplicate value is 409` (3), `SYS-123 update sets value and description` (5),
-`SYS-123 update null fields are no-op` (5), `SYS-123 update duplicate value is 409` (5),
-`SYS-123 update unknown id is 404` (5), `SYS-123 delete unknown id is 404` (6),
-`SYS-123 delete in-use label is 409` (6), `SYS-123 delete unused label publishes DELETE` (6/7);
-`LabelControllerV4Test` — `SYS-123 GET labels lists dictionary rows` (1), `SYS-123 POST labels creates a label` (2),
-`SYS-123 POST labels duplicate value is 409` (3), `SYS-123 POST labels blank value is 400` (3),
-`SYS-123 POST labels over-long value is 400` (3), `SYS-123 POST labels as viewer is 403` (4),
-`SYS-123 PATCH labels edits value and description` (5), `SYS-123 PATCH labels blank value is 400` (5),
-`SYS-123 PATCH labels unknown id is 404` (5), `SYS-123 DELETE labels removes an unused label` (6),
-`SYS-123 DELETE labels unknown id is 404` (6), `SYS-123 DELETE labels in-use label is 409` (6).
+**Test method:** `LabelServiceTest` — `SYS-124 create trims value and normalises description` (2),
+`SYS-124 create duplicate value is 409` (3), `SYS-124 update sets value and description` (5),
+`SYS-124 update null fields are no-op` (5), `SYS-124 update duplicate value is 409` (5),
+`SYS-124 update unknown id is 404` (5), `SYS-124 delete unknown id is 404` (6),
+`SYS-124 delete in-use label is 409` (6), `SYS-124 delete unused label publishes DELETE` (6/7);
+`LabelControllerV4Test` — `SYS-124 GET labels lists dictionary rows` (1), `SYS-124 POST labels creates a label` (2),
+`SYS-124 POST labels duplicate value is 409` (3), `SYS-124 POST labels blank value is 400` (3),
+`SYS-124 POST labels over-long value is 400` (3), `SYS-124 POST labels as viewer is 403` (4),
+`SYS-124 PATCH labels edits value and description` (5), `SYS-124 PATCH labels blank value is 400` (5),
+`SYS-124 PATCH labels unknown id is 404` (5), `SYS-124 DELETE labels removes an unused label` (6),
+`SYS-124 DELETE labels unknown id is 404` (6), `SYS-124 DELETE labels in-use label is 409` (6).
 
 **Out of scope:**
 - CRUD for the parallel `systems` dictionary.

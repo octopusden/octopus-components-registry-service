@@ -58,8 +58,8 @@ class LabelServiceTest {
     }
 
     @Test
-    @DisplayName("SYS-123: create trims value and normalises description")
-    fun `SYS-123 create trims value and normalises description`() {
+    @DisplayName("SYS-124: create trims value and normalises description")
+    fun `SYS-124 create trims value and normalises description`() {
         whenMock(labelRepository.findByValue("foo")).thenReturn(null)
 
         val response = service.create(LabelCreateRequest(value = "  foo  ", description = "  baz  "))
@@ -77,8 +77,8 @@ class LabelServiceTest {
     }
 
     @Test
-    @DisplayName("SYS-123: create with a duplicate value throws 409")
-    fun `SYS-123 create duplicate value is 409`() {
+    @DisplayName("SYS-124: create with a duplicate value throws 409")
+    fun `SYS-124 create duplicate value is 409`() {
         whenMock(labelRepository.findByValue("foo")).thenReturn(LabelEntity(id = id, value = "foo"))
 
         val e = assertThrows(ResponseStatusException::class.java) { service.create(LabelCreateRequest(value = "foo")) }
@@ -86,8 +86,8 @@ class LabelServiceTest {
     }
 
     @Test
-    @DisplayName("SYS-123: update sets value and description")
-    fun `SYS-123 update sets value and description`() {
+    @DisplayName("SYS-124: update sets value and description")
+    fun `SYS-124 update sets value and description`() {
         whenMock(labelRepository.findById(id)).thenReturn(Optional.of(LabelEntity(id = id, value = "foo", description = "desc")))
         whenMock(labelRepository.findByValue("bar")).thenReturn(null)
 
@@ -98,8 +98,8 @@ class LabelServiceTest {
     }
 
     @Test
-    @DisplayName("SYS-123: update with null fields leaves them unchanged")
-    fun `SYS-123 update null fields are no-op`() {
+    @DisplayName("SYS-124: update with null fields leaves them unchanged")
+    fun `SYS-124 update null fields are no-op`() {
         whenMock(labelRepository.findById(id)).thenReturn(Optional.of(LabelEntity(id = id, value = "foo", description = "desc")))
 
         val response = service.update(id, LabelUpdateRequest(value = null, description = null))
@@ -109,8 +109,8 @@ class LabelServiceTest {
     }
 
     @Test
-    @DisplayName("SYS-123: update to an already-used value throws 409")
-    fun `SYS-123 update duplicate value is 409`() {
+    @DisplayName("SYS-124: update to an already-used value throws 409")
+    fun `SYS-124 update duplicate value is 409`() {
         whenMock(labelRepository.findById(id)).thenReturn(Optional.of(LabelEntity(id = id, value = "foo")))
         whenMock(labelRepository.findByValue("bar")).thenReturn(LabelEntity(id = UUID.randomUUID(), value = "bar"))
 
@@ -121,24 +121,24 @@ class LabelServiceTest {
     }
 
     @Test
-    @DisplayName("SYS-123: update of an unknown id throws 404")
-    fun `SYS-123 update unknown id is 404`() {
+    @DisplayName("SYS-124: update of an unknown id throws 404")
+    fun `SYS-124 update unknown id is 404`() {
         whenMock(labelRepository.findById(id)).thenReturn(Optional.empty())
 
         assertThrows(NotFoundException::class.java) { service.update(id, LabelUpdateRequest(value = "x")) }
     }
 
     @Test
-    @DisplayName("SYS-123: delete of an unknown id throws 404")
-    fun `SYS-123 delete unknown id is 404`() {
+    @DisplayName("SYS-124: delete of an unknown id throws 404")
+    fun `SYS-124 delete unknown id is 404`() {
         whenMock(labelRepository.findById(id)).thenReturn(Optional.empty())
 
         assertThrows(NotFoundException::class.java) { service.delete(id) }
     }
 
     @Test
-    @DisplayName("SYS-123: delete of an in-use label throws 409")
-    fun `SYS-123 delete in-use label is 409`() {
+    @DisplayName("SYS-124: delete of an in-use label throws 409")
+    fun `SYS-124 delete in-use label is 409`() {
         whenMock(labelRepository.findById(id)).thenReturn(Optional.of(LabelEntity(id = id, value = "foo")))
         whenMock(componentLabelRepository.existsByLabelId(id)).thenReturn(true)
 
@@ -148,8 +148,8 @@ class LabelServiceTest {
     }
 
     @Test
-    @DisplayName("SYS-123: delete of an unused label deletes it and publishes DELETE")
-    fun `SYS-123 delete unused label publishes DELETE`() {
+    @DisplayName("SYS-124: delete of an unused label deletes it and publishes DELETE")
+    fun `SYS-124 delete unused label publishes DELETE`() {
         val entity = LabelEntity(id = id, value = "foo", description = "desc")
         whenMock(labelRepository.findById(id)).thenReturn(Optional.of(entity))
         whenMock(componentLabelRepository.existsByLabelId(id)).thenReturn(false)

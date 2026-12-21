@@ -14,6 +14,7 @@ import org.octopusden.octopus.components.registry.server.entity.ComponentEntity
 import org.octopusden.octopus.components.registry.server.mapper.ALL_VERSIONS
 import org.octopusden.octopus.components.registry.server.repository.ComponentRepository
 import org.octopusden.octopus.components.registry.server.service.ComponentRegistryResolver
+import org.octopusden.octopus.components.registry.server.support.SharedPostgres
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.boot.test.context.SpringBootTest
@@ -21,7 +22,6 @@ import org.springframework.boot.test.mock.mockito.MockBean
 import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
-import org.testcontainers.containers.PostgreSQLContainer
 import java.nio.file.Paths
 
 /**
@@ -194,14 +194,14 @@ class RangeViewBroadOverrideContainmentIntegrationTest {
 
     companion object {
         @JvmStatic
-        val postgres = PostgreSQLContainer("postgres:16-alpine").apply { start() }
+        val postgres = SharedPostgres.newDatabase()
 
         @DynamicPropertySource
         @JvmStatic
         fun configureProperties(registry: DynamicPropertyRegistry) {
-            registry.add("spring.datasource.url", postgres::getJdbcUrl)
-            registry.add("spring.datasource.username", postgres::getUsername)
-            registry.add("spring.datasource.password", postgres::getPassword)
+            registry.add("spring.datasource.url", postgres::jdbcUrl)
+            registry.add("spring.datasource.username", postgres::username)
+            registry.add("spring.datasource.password", postgres::password)
         }
     }
 }
