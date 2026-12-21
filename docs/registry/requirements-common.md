@@ -114,6 +114,7 @@
 | SYS-121 | Component flag `autoReleaseNoImpact` (default false), v4 only: the owner's consent for automatic release of a version with no-impact dependency fixes only (not SYS-104's `autoRelease`); create/update, summary/detail, `?autoReleaseNoImpact=` filter, hidden by default in the shipped field-config; no v1-v3 or DSL; audited | Medium | unit + integration-test | ✅ Tested |
 | SYS-118 | The as-code view shows every stored parameter of a component, FULL and RESOLVED, on BASE and in range overrides; a column or child collection that is neither rendered nor listed with a reason fails the build | High | unit | ✅ Tested |
 | SYS-122 | Component templates: a template may set `baseConfiguration.vcsEntries[i].sourcePath` of any entry as free text with `{{ }}` parameters and filters, like `vcsPath`; it is rendered into the entry's Source Path, may be listed in `overridable`, and is never required. A rendered value breaking the ADR-022 Source Path rules is a dry-run problem on that field naming its parameters; a repeated repository and Source Path is a problem on the entry's `sourcePath` and `vcsPath` | High | unit + integration-test | ✅ Tested |
+| SYS-123 | Labels dictionary CRUD: a label has a surrogate UUID `id` and a string `value` (formerly `code`); `GET /labels` lists rows, `POST /labels` creates, `PATCH /labels/{id}` edits `value`/`description`, `DELETE /labels/{id}` removes an unused label; writes gated by `EDIT_METADATA`, reads by `ACCESS_COMPONENTS`, each write audited; component `labels`, `?labels=`, `/meta/labels` and the deprecated `/meta/labels/dictionary` keep the string shape | High | unit + integration-test | ✅ Tested |
 
 ---
 
@@ -4607,3 +4608,53 @@ the created component is complete without a manual edit afterwards.
 `ComponentTemplateControllerV4Test` — `` `SYS-122 template sets the source path` `` (2),
 `` `SYS-122 invalid source path is a problem on the field` `` (3),
 `` `SYS-122 repeated source path names both fields` `` (7).
+
+### SYS-123: Labels dictionary CRUD with surrogate id and `value`
+
+**Priority:** High
+**Test layer:** unit + integration-test
+**Status:** ✅ Tested
+
+**Motivation:**
+The `labels` dictionary was keyed by its string identifier (`code`), so a label could not be renamed and the API
+addressed it by that string. Give the label a surrogate UUID `id` (consistent with `components.id`), rename the string
+identifier `code` → `value`, and expose a CRUD surface so admins can create, edit and delete labels from the Portal.
+
+**Description:**
+- Schema `V21`: `labels(id UUID PK, value VARCHAR(100) UNIQUE, description TEXT, …)`; `component_labels` re-points its
+  FK from `label_code` to `label_id`. The old `name` column is dropped.
+- `GET /rest/api/4/labels` — every label as `{id, value, description, createdAt, updatedAt}`, sorted by `value`.
+  Gated by `ACCESS_COMPONENTS`.
+- `POST /rest/api/4/labels` — creates a label from `{value, description}`; `value` is trimmed, non-blank, ≤100 chars,
+  duplicate → 409. Gated by `ACCESS_COMPONENTS` + `EDIT_METADATA`.
+- `PATCH /rest/api/4/labels/{id}` — edits `value`/`description` (null = no-op; `value` is renamable, duplicate → 409).
+  Gated by `ACCESS_COMPONENTS` + `EDIT_METADATA`.
+- `DELETE /rest/api/4/labels/{id}` — removes an unused label (204); in-use → 409, unknown → 404.
+- Each write publishes a `Label` audit event (`entityId` = the label id).
+- The component wire stays string-shaped: `labels`, `?labels=`, `/meta/labels` (in-use values) and the deprecated
+  `/meta/labels/dictionary` all carry plain `value` strings; v1/v2/v3 are unaffected.
+
+**Acceptance criteria:**
+1. `GET /labels` returns 200 + a JSON array of full label rows (id, value, description, timestamps), sorted by value.
+2. `POST /labels` with `{value, description}` returns 201; the value is trimmed.
+3. `POST /labels` with a blank value or an over-long value returns 400; a duplicate value returns 409.
+4. A viewer (no `EDIT_METADATA`) gets 403 on POST/PATCH/DELETE and 200 on GET.
+5. `PATCH /labels/{id}` updates `value`/`description`; a blank `value` returns 400; an unknown id returns 404.
+6. `DELETE /labels/{id}` removes an unused label (204); unknown → 404; in-use → 409.
+7. Each create/update/delete publishes a `Label` audit event with the right action and snapshot.
+
+**Test method:** `LabelServiceTest` — `SYS-123 create trims value and normalises description` (2),
+`SYS-123 create duplicate value is 409` (3), `SYS-123 update sets value and description` (5),
+`SYS-123 update null fields are no-op` (5), `SYS-123 update duplicate value is 409` (5),
+`SYS-123 update unknown id is 404` (5), `SYS-123 delete unknown id is 404` (6),
+`SYS-123 delete in-use label is 409` (6), `SYS-123 delete unused label publishes DELETE` (6/7);
+`LabelControllerV4Test` — `SYS-123 GET labels lists dictionary rows` (1), `SYS-123 POST labels creates a label` (2),
+`SYS-123 POST labels duplicate value is 409` (3), `SYS-123 POST labels blank value is 400` (3),
+`SYS-123 POST labels over-long value is 400` (3), `SYS-123 POST labels as viewer is 403` (4),
+`SYS-123 PATCH labels edits value and description` (5), `SYS-123 PATCH labels blank value is 400` (5),
+`SYS-123 PATCH labels unknown id is 404` (5), `SYS-123 DELETE labels removes an unused label` (6),
+`SYS-123 DELETE labels unknown id is 404` (6), `SYS-123 DELETE labels in-use label is 409` (6).
+
+**Out of scope:**
+- CRUD for the parallel `systems` dictionary.
+- Any v1/v2/v3 wire change — labels remain string-shaped there.
