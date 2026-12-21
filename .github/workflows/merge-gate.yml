@@ -146,9 +146,23 @@ jobs:
       - name: Lint the v4 spec
         run: npx --yes --ignore-scripts @stoplight/spectral-cli@6.17.1 lint --ruleset .spectral.yaml --fail-severity=warn components-registry-service-server/src/main/resources/openapi/v4.json
 
+  registration:
+    name: Release registration test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check release, smoke and legacy registration paths
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ruby .github/test/release_registration.rb
+
   gate-merge:
     name: gate/merge
-    needs: [ build, quality, security, api-changelog, migrations-append-only, rest-api-lint ]
+    needs: [ build, quality, security, registration, api-changelog, migrations-append-only, rest-api-lint ]
     if: always()
     runs-on: ubuntu-latest
     steps:
