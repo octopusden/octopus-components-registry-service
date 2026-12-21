@@ -115,10 +115,10 @@ scripts) gets it, not only the Portal form. **Scope is the same as ADR-015:** v4
 - **Matching.** The snapshot keys each upstream `code` trimmed and upper-cased, and the
   lookup is exact against `clientCode`, which ADR-020 fixes as `[A-Z_0-9]+`. An upstream code
   that does not match that pattern after normalisation is left out of the snapshot and
-  logged at WARN once per refresh. Upstream codes that collide after normalisation are left
-  out too, logged the same way, and the outcome for that code is `UNAVAILABLE`. The
-  directory check runs after the `[A-Z_0-9]+` format check, so a malformed `clientCode`
-  gets the pattern error, not `UNKNOWN`.
+  logged at WARN once per refresh. Upstream codes that collide after normalisation stay in
+  the snapshot marked as ambiguous, logged the same way, and the outcome for that code is
+  `UNAVAILABLE`. The directory check runs after the `[A-Z_0-9]+` format check, so a
+  malformed `clientCode` gets the pattern error, not `UNKNOWN`.
 - **Fail-open semantics** (same split as ADR-015):
 
   | Outcome | Status | Effect on the write |
