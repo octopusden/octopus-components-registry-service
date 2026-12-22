@@ -148,7 +148,7 @@ class ComponentTemplateControllerV4Test {
     fun setUp() {
         `when`(employees.isActive(anyString())).thenReturn(ActiveStatus.ACTIVE)
         `when`(employees.isEnabled()).thenReturn(true)
-        if (labelRepository.findByCode("plugin") == null) labelRepository.save(LabelEntity(code = "plugin"))
+        if (labelRepository.findByValue("plugin") == null) labelRepository.save(LabelEntity(value = "plugin"))
         configure(standaloneTemplate())
     }
 
@@ -310,7 +310,7 @@ class ComponentTemplateControllerV4Test {
     @DisplayName("describe: a crs-list of labels returns the dictionary's current values, several allowed")
     fun describeCrsList() {
         val label = "tpl-${UUID.randomUUID().toString().take(8)}"
-        labelRepository.save(LabelEntity(code = label))
+        labelRepository.save(LabelEntity(value = label))
         configure(
             standaloneTemplate().apply {
                 at("parameters")["EXTRA"] =

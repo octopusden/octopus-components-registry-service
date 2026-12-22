@@ -22,7 +22,7 @@ interface ComponentSystemRepository : JpaRepository<ComponentSystemEntity, Compo
      *
      * Defensively filters null and blank/whitespace-only systemCodes —
      * mirrors the IS NOT NULL + non-empty guard on findDistinctOwners and
-     * findDistinctLabelCodes. A stray "" or "   " in the junction (from
+     * findDistinctLabelValues. A stray "" or "   " in the junction (from
      * schema-migration drift or a direct DB write) would otherwise
      * surface as an unselectable blank chip in the picker.
      */

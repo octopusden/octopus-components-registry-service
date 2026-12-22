@@ -189,6 +189,8 @@ val EXCLUDED_WRITE_TYPES: Map<String, String> =
         "FeedbackStatusUpdateRequest" to "PUT /admin/feedback/{id}/status: moves a feedback report's status",
         "ServiceEventIngestRequest" to "POST /admin/service-events: token-authenticated event ingest, not a configuration row",
         "VersionPreviewRequest" to "POST /versions/preview: computes a version preview, persists nothing",
+        "LabelCreateRequest" to "POST /labels: creates a dictionary label, not a component configuration row",
+        "LabelUpdateRequest" to "PATCH /labels/{id}: edits a dictionary label, not a component configuration row",
         "DistributionPreviewRequest" to
             "POST /components/{idOrName}/distribution/preview: computes a distribution preview, persists nothing",
         "String" to "POST /components/meta/employees/status: body is a list of usernames for a read-only lookup",

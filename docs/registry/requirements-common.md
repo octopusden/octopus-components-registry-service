@@ -115,6 +115,7 @@
 | SYS-118 | The as-code view shows every stored parameter of a component, FULL and RESOLVED, on BASE and in range overrides; a column or child collection that is neither rendered nor listed with a reason fails the build | High | unit | ✅ Tested |
 | SYS-122 | Component templates: a template may set `baseConfiguration.vcsEntries[i].sourcePath` of any entry as free text with `{{ }}` parameters and filters, like `vcsPath`; it is rendered into the entry's Source Path, may be listed in `overridable`, and is never required. A rendered value breaking the ADR-022 Source Path rules is a dry-run problem on that field naming its parameters; a repeated repository and Source Path is a problem on the entry's `sourcePath` and `vcsPath` | High | unit + integration-test | ✅ Tested |
 | SYS-123 | `POST /rest/api/4/components/{idOrName}/distribution/preview` resolves, for a concrete version, which source each `distribution.*` marker path takes — `BASE`, `OVERRIDE` (one matching range) or `CONFLICT` (several) — over a **candidate** override set (when present it replaces the saved set entirely) and candidate supported versions sent by the caller (omitted = saved state), with the resolver's own containment, ordering and coverage-gate semantics; one path entry per family, ranges echoed exactly as sent; a version outside coverage answers `supported=false` with no paths, not 404; unparseable override ranges never match and are listed per path; a missing, blank or non-numeric `version` is 400, an unfinished candidate row is not; read-only, `ACCESS_COMPONENTS` | High | unit + integration-test | ✅ Tested |
+| SYS-124 | Labels dictionary CRUD: a label has a surrogate UUID `id` and a string `value` (formerly `code`); `GET /labels` lists rows, `POST /labels` creates, `PATCH /labels/{id}` edits `value`/`description`, `DELETE /labels/{id}` removes an unused label; writes gated by `EDIT_METADATA`, reads by `ACCESS_COMPONENTS`, each write audited; component `labels`, `?labels=`, `/meta/labels` and the deprecated `/meta/labels/dictionary` keep the string shape | High | unit + integration-test | ✅ Tested |
 
 ---
 
@@ -1272,7 +1273,7 @@ Two additions to the v4 component surface.
    ```
    `?labels=`, `?labels=,,`, and `?labels=,A,,B,` all canonicalise to the same shape as `?labels=A,B` (or "no filter" when the result is empty); `?labels=A,A` dedupes to a single-element list. AND semantics in the JPA Specification is implemented as one join + one predicate per label code — a single join + `IN(...)` would silently relax to OR.
 
-2. **`GET /rest/api/4/components/meta/labels`** — returns sorted distinct label codes currently attached to at least one component, sourced from the `component_labels` junction via a new repository method `ComponentLabelRepository.findDistinctLabelCodes()`. NOT sourced from the master `LabelEntity` table, which may contain orphan codes that no component carries — advertising those would create dead options in the Portal picker. Mirrors `/meta/owners` in shape and intent.
+2. **`GET /rest/api/4/components/meta/labels`** — returns sorted distinct label codes currently attached to at least one component, sourced from the `component_labels` junction via a new repository method `ComponentLabelRepository.findDistinctLabelValues()`. NOT sourced from the master `LabelEntity` table, which may contain orphan codes that no component carries — advertising those would create dead options in the Portal picker. Mirrors `/meta/owners` in shape and intent.
 
    **Dictionary variant (UI-swift-sloth):** `GET /rest/api/4/components/meta/labels/dictionary` and `GET /rest/api/4/components/meta/systems/dictionary` expose **every row** of the master `labels` / `systems` tables, sorted ascending. The Portal's editor multi-select uses the dictionary variant so admin-seeded codes that no component carries yet are still selectable. The legacy junction-sourced variants (`/meta/labels`, `/meta/systems`) stay as-is for the filter-bar pickers, which deliberately want in-use values only.
 
@@ -1365,7 +1366,7 @@ Two additions to the v4 component surface, mirroring SYS-040 (labels) and SYS-04
 
 1. **`GET /rest/api/4/components?system=A,B`** — multi-value OR filter over the `component_systems` M:N junction. A component matches when ANY of its system memberships is in the list. The Specification JOINs `systemJunctions` + `systemCode IN (...)` + `query.distinct(true)` (distinct dedupes the row multiplication a multi-system component would otherwise cause). CSV is the primary wire format; Spring also accepts repeatable params. The controller normalises both shapes through the same pipeline used for labels and buildSystem (split → trim → filter empty → distinct → null-if-empty).
 
-2. **`GET /rest/api/4/components/meta/systems`** — returns sorted distinct system codes currently attached to at least one component, sourced from the `component_systems` junction via `ComponentSystemRepository.findDistinctSystemCodes()`. Same blank/null defence as `findDistinctLabelCodes` and `findDistinctOwners`. Mirrors `/meta/owners` and `/meta/labels` in shape and intent.
+2. **`GET /rest/api/4/components/meta/systems`** — returns sorted distinct system codes currently attached to at least one component, sourced from the `component_systems` junction via `ComponentSystemRepository.findDistinctSystemCodes()`. Same blank/null defence as `findDistinctLabelValues` and `findDistinctOwners`. Mirrors `/meta/owners` and `/meta/labels` in shape and intent.
 
 Auth: both gated by `ACCESS_COMPONENTS`, matching the rest of the v4 read surface.
 
@@ -4723,3 +4724,53 @@ shared helpers `` `SYS-123 overrideRangeContains` ``, `` `SYS-123 coverageRangeC
 `` `SYS-123 non-numeric version is 400` ``, `` `SYS-123 missing version is 400` ``,
 `` `SYS-123 unknown component is 404` ``,
 `` `SYS-123 unauthenticated is 401` ``, `` `SYS-123 read permission is required and sufficient` `` (6).
+
+### SYS-124: Labels dictionary CRUD with surrogate id and `value`
+
+**Priority:** High
+**Test layer:** unit + integration-test
+**Status:** ✅ Tested
+
+**Motivation:**
+The `labels` dictionary was keyed by its string identifier (`code`), so a label could not be renamed and the API
+addressed it by that string. Give the label a surrogate UUID `id` (consistent with `components.id`), rename the string
+identifier `code` → `value`, and expose a CRUD surface so admins can create, edit and delete labels from the Portal.
+
+**Description:**
+- Schema `V21`: `labels(id UUID PK, value VARCHAR(100) UNIQUE, description TEXT, …)`; `component_labels` re-points its
+  FK from `label_code` to `label_id`. The old `name` column is dropped.
+- `GET /rest/api/4/labels` — every label as `{id, value, description, createdAt, updatedAt}`, sorted by `value`.
+  Gated by `ACCESS_COMPONENTS`.
+- `POST /rest/api/4/labels` — creates a label from `{value, description}`; `value` is trimmed, non-blank, ≤100 chars,
+  duplicate → 409. Gated by `ACCESS_COMPONENTS` + `EDIT_METADATA`.
+- `PATCH /rest/api/4/labels/{id}` — edits `value`/`description` (null = no-op; `value` is renamable, duplicate → 409).
+  Gated by `ACCESS_COMPONENTS` + `EDIT_METADATA`.
+- `DELETE /rest/api/4/labels/{id}` — removes an unused label (204); in-use → 409, unknown → 404.
+- Each write publishes a `Label` audit event (`entityId` = the label id).
+- The component wire stays string-shaped: `labels`, `?labels=`, `/meta/labels` (in-use values) and the deprecated
+  `/meta/labels/dictionary` all carry plain `value` strings; v1/v2/v3 are unaffected.
+
+**Acceptance criteria:**
+1. `GET /labels` returns 200 + a JSON array of full label rows (id, value, description, timestamps), sorted by value.
+2. `POST /labels` with `{value, description}` returns 201; the value is trimmed.
+3. `POST /labels` with a blank value or an over-long value returns 400; a duplicate value returns 409.
+4. A viewer (no `EDIT_METADATA`) gets 403 on POST/PATCH/DELETE and 200 on GET.
+5. `PATCH /labels/{id}` updates `value`/`description`; a blank `value` returns 400; an unknown id returns 404.
+6. `DELETE /labels/{id}` removes an unused label (204); unknown → 404; in-use → 409.
+7. Each create/update/delete publishes a `Label` audit event with the right action and snapshot.
+
+**Test method:** `LabelServiceTest` — `SYS-124 create trims value and normalises description` (2),
+`SYS-124 create duplicate value is 409` (3), `SYS-124 update sets value and description` (5),
+`SYS-124 update null fields are no-op` (5), `SYS-124 update duplicate value is 409` (5),
+`SYS-124 update unknown id is 404` (5), `SYS-124 delete unknown id is 404` (6),
+`SYS-124 delete in-use label is 409` (6), `SYS-124 delete unused label publishes DELETE` (6/7);
+`LabelControllerV4Test` — `SYS-124 GET labels lists dictionary rows` (1), `SYS-124 POST labels creates a label` (2),
+`SYS-124 POST labels duplicate value is 409` (3), `SYS-124 POST labels blank value is 400` (3),
+`SYS-124 POST labels over-long value is 400` (3), `SYS-124 POST labels as viewer is 403` (4),
+`SYS-124 PATCH labels edits value and description` (5), `SYS-124 PATCH labels blank value is 400` (5),
+`SYS-124 PATCH labels unknown id is 404` (5), `SYS-124 DELETE labels removes an unused label` (6),
+`SYS-124 DELETE labels unknown id is 404` (6), `SYS-124 DELETE labels in-use label is 409` (6).
+
+**Out of scope:**
+- CRUD for the parallel `systems` dictionary.
+- Any v1/v2/v3 wire change — labels remain string-shaped there.

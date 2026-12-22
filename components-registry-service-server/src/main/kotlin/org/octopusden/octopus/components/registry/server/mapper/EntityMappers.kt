@@ -790,7 +790,7 @@ private fun buildEscrowModuleConfig(
     setField(config, "copyright", component.copyright)
     setField(config, "releasesInDefaultBranch", component.releasesInDefaultBranch)
 
-    val labels = component.labelJunctions.map { it.labelCode }.toSet()
+    val labels = component.labelJunctions.mapNotNull { it.label?.value }.toSet()
     if (labels.isNotEmpty()) {
         setField(config, "labels", labels)
     }

@@ -16,7 +16,7 @@ import org.springframework.transaction.PlatformTransactionManager
 @Configuration
 class ComponentTemplatesConfig {
     @Bean
-    fun templateListValues(labelRepository: LabelRepository): ListValues = RegistryListValues(labelRepository::findAllCodesSorted)
+    fun templateListValues(labelRepository: LabelRepository): ListValues = RegistryListValues(labelRepository::findAllValuesSorted)
 
     @Bean
     fun parameterChecker(

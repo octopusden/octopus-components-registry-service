@@ -1,4 +1,5 @@
 package org.octopusden.octopus.components.registry.server.entity
+
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
 import jakarta.persistence.FetchType
@@ -12,7 +13,7 @@ import java.util.UUID
 
 data class ComponentLabelId(
     var componentId: UUID = UUID(0, 0),
-    var labelCode: String = "",
+    var labelId: UUID = UUID(0, 0),
 ) : Serializable
 
 @Entity
@@ -23,12 +24,12 @@ class ComponentLabelEntity(
     @Column(name = "component_id", nullable = false)
     var componentId: UUID = UUID(0, 0),
     @Id
-    @Column(name = "label_code", length = 100, nullable = false)
-    var labelCode: String = "",
+    @Column(name = "label_id", nullable = false)
+    var labelId: UUID = UUID(0, 0),
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "component_id", insertable = false, updatable = false)
     var component: ComponentEntity? = null,
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "label_code", insertable = false, updatable = false)
+    @JoinColumn(name = "label_id", insertable = false, updatable = false)
     var label: LabelEntity? = null,
 )

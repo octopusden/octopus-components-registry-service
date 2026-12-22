@@ -124,7 +124,7 @@ class TemplateCreateBaselineTest {
         }
 
         assertFalse(componentRepository.existsByComponentKey(key))
-        assertNull(labelRepository.findByCode(label))
+        assertNull(labelRepository.findByValue(label))
         assertEquals(auditRows, auditLogRepository.count())
     }
 }

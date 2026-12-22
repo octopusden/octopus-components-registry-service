@@ -30,6 +30,13 @@ refresh it with `./gradlew :components-registry-service-server:generateOpenApiDo
   `supported=false`. Ranges are echoed exactly as sent. A missing/blank/non-numeric `version` is `400`
   (for blank/non-numeric, `errorMessage` starts with `version`); an unfinished candidate row never fails the request. Requires
   `ACCESS_COMPONENTS` (no edit rights); unauthenticated → `401`, unknown component → `404`.
+- **Labels dictionary CRUD (SYS-124).** New `rest/api/4/labels` resource. A label is now `{id, value, description,
+  createdAt, updatedAt}` — its string identifier is `value` (formerly `code`) and it is addressed by its surrogate
+  UUID `id`. `GET /labels` lists every label; `POST /labels` creates one (`value` required, max 100 chars, 409 on a
+  duplicate); `PATCH /labels/{id}` edits `value`/`description`; `DELETE /labels/{id}` removes an unused label (409
+  while in use). Writes are gated by `EDIT_METADATA`; each write emits a `Label` audit row. The component wire is
+  unchanged: `labels`, `?labels=`, `/meta/labels` and the deprecated `/meta/labels/dictionary` still carry plain
+  string values, and v1/v2/v3 are unaffected.
 - **Required tools follow the field-config (SYS-067).** `baseConfiguration.requiredTools` and override `requiredTools`
   are gated like the other build fields. A changed list on a `build.requiredTools` field that is not editable gives
   `422`; on an admin-only field it gives `403` for a non-admin. The same tools in another order are not a change. On a

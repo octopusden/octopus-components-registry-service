@@ -726,7 +726,7 @@ class ComponentManagementServiceImpl(
         // `newValue` (computed after `syncLabels` / `syncSystems` have bypassed
         // the entity's in-memory junction collections) can compose the effective
         // new set as `request.X ?: original`.
-        val originalLabels = entity.labelJunctions.map { it.labelCode }.toSet()
+        val originalLabels = entity.labelJunctions.mapNotNull { it.label?.value }.toSet()
         val originalSystems = entity.systemJunctions.map { it.systemCode }.toSet()
         val oldValue = scalarAuditMap(entity, originalLabels, originalSystems) + sectionAuditMap(entity)
         // Snapshot parent + canBeParent BEFORE applying the patch — the group is
@@ -2216,37 +2216,16 @@ class ComponentManagementServiceImpl(
         componentId: UUID,
         desired: Set<String>,
     ) {
-        // Defense-in-depth canonicalisation: every caller is expected to
-        // run validateLabels + canonicalizeLabels first, but a stray blank
-        // or duplicate getting this far would otherwise land in the
-        // junction and surface as an unselectable blank chip / redundant
-        // row. Canonicalise here too so the persistence layer is the
-        // single source of truth for the canonical form.
-        val canonical = canonicalizeLabels(desired)
-        // Set-diff, NOT delete-all-then-reinsert. `deleteAllInBatch` bulk-deletes
-        // rows but leaves the entities MANAGED in the persistence context; a
-        // subsequent `save` of a still-present code resolves to a `merge` onto
-        // that managed entity, so Hibernate emits neither an INSERT (it believes
-        // the row exists) nor an UPDATE (immutable @Id/@ManyToOne -> HHH000502) —
-        // the bulk-deleted row is silently never recreated, and an edit keeps
-        // only the newly-added labels. Touching only the true delta (remove
-        // codes no longer desired, insert genuinely new ones) avoids the merge
-        // entirely and is idempotent for an unchanged set.
-        //
-        // Invariant that keeps this safe: `toDelete` (existing − desired) and the
-        // insert set (desired − existing) are disjoint by construction, and each
-        // component is synced at most once per transaction — so a just-deleted
-        // (still-managed) row is never re-saved in the same persistence context.
-        // If a future caller ever re-syncs the same component twice in one tx,
-        // detach `toDelete` (or use a PC-aware delete) before re-inserting.
+        // Set-diff, not delete-all-then-reinsert: bulk-delete leaves entities managed, so a re-save
+        // of a still-present id would merge onto the immutable @Id instead of inserting.
+        val desiredIds = canonicalizeLabels(desired).map { ensureLabelExists(it).id!! }.toSet()
         val existing = componentLabelRepository.findByComponentId(componentId)
-        val existingCodes = existing.map { it.labelCode }.toSet()
-        val toDelete = existing.filter { it.labelCode !in canonical }
+        val existingIds = existing.map { it.labelId }.toSet()
+        val toDelete = existing.filter { it.labelId !in desiredIds }
         if (toDelete.isNotEmpty()) componentLabelRepository.deleteAllInBatch(toDelete)
-        (canonical - existingCodes).forEach { code ->
-            ensureLabelExists(code)
+        (desiredIds - existingIds).forEach { labelId ->
             componentLabelRepository.save(
-                ComponentLabelEntity(componentId = componentId, labelCode = code),
+                ComponentLabelEntity(componentId = componentId, labelId = labelId),
             )
         }
     }
@@ -2302,11 +2281,8 @@ class ComponentManagementServiceImpl(
         }
     }
 
-    private fun ensureLabelExists(code: String) {
-        if (labelRepository.findByCode(code) == null) {
-            labelRepository.save(LabelEntity(code = code))
-        }
-    }
+    private fun ensureLabelExists(value: String): LabelEntity =
+        labelRepository.findByValue(value) ?: labelRepository.saveAndFlush(LabelEntity(value = value))
 
     private fun ensureSystemExists(code: String) {
         if (systemRepository.findByCode(code) == null) {
@@ -2388,9 +2364,10 @@ class ComponentManagementServiceImpl(
         desired: Set<String>,
     ) {
         component.labelJunctions.clear()
-        desired.distinct().forEach { code ->
+        desired.distinct().forEach { value ->
+            val label = ensureLabelExists(value)
             component.labelJunctions.add(
-                ComponentLabelEntity(componentId = component.id!!, labelCode = code),
+                ComponentLabelEntity(componentId = component.id!!, labelId = label.id!!, label = label),
             )
         }
     }
@@ -4803,9 +4780,11 @@ class ComponentManagementServiceImpl(
                 spec =
                     spec.and(
                         Specification { root, query, cb ->
-                            val join = root.join<ComponentEntity, ComponentLabelEntity>("labelJunctions")
+                            val join = root
+                                .join<ComponentEntity, ComponentLabelEntity>("labelJunctions")
+                                .join<ComponentLabelEntity, LabelEntity>("label")
                             query?.distinct(true)
-                            cb.equal(join.get<String>("labelCode"), lbl)
+                            cb.equal(join.get<String>("value"), lbl)
                         },
                     )
             }
@@ -4982,7 +4961,7 @@ class ComponentManagementServiceImpl(
             "skipCommitCheck" to entity.skipCommitCheck,
             "distributionExplicit" to entity.distributionExplicit,
             "distributionExternal" to entity.distributionExternal,
-            "labels" to (overrideLabels ?: entity.labelJunctions.map { it.labelCode }.toSet()),
+            "labels" to (overrideLabels ?: entity.labelJunctions.mapNotNull { it.label?.value }.toSet()),
             "systems" to (overrideSystems ?: entity.systemJunctions.map { it.systemCode }.toSet()),
         )
 

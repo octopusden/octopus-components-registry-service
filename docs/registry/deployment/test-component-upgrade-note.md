@@ -1,5 +1,9 @@
 # Upgrade note: `testComponent` flag (SYS-099, `V11__`)
 
+> **Historical note (pre-V21):** this runbook predates `V21__add_label_id_and_value.sql`, which re-pointed
+> `component_labels` from `label_code` to `label_id` and renamed `labels.code` → `labels.value`. The queries
+> below reference the `V11__`-era `label_code` column and only apply to a database still on `V1..V10`.
+
 `V11__add_test_component.sql` adds `components.test_component` and sets it on every component that
 carries the `test-component` label (the label is kept). Two rules then bind only on writes that
 change something, so `V11__` itself cannot fail — but data that already breaks them would be

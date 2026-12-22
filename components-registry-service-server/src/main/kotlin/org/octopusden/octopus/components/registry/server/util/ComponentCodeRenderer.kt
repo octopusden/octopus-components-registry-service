@@ -331,7 +331,7 @@ class ComponentCodeRenderer(
         cb.str("parentComponent", component.parentComponent?.componentKey)
         cb.strList("releaseManager", component.releaseManagerUsernames())
         cb.strList("securityChampion", component.securityChampionUsernames())
-        cb.strList("labels", component.labelJunctions.map { it.labelCode })
+        cb.strList("labels", component.labelJunctions.mapNotNull { it.label?.value })
 
         // CRS-C bridge: emit the DSL literal `externalRegistry = "NOT_AVAILABLE"` for the
         // dedicated skipCommitCheck flag so the as-code DSL contract is unchanged. Flag wins

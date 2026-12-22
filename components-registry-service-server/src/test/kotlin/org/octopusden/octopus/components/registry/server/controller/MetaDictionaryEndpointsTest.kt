@@ -84,8 +84,8 @@ class MetaDictionaryEndpointsTest {
         val b = unique("dict_b")
         val g = unique("dict_g")
         listOf(g, a, b).forEach { code ->
-            if (labelRepository.findByCode(code) == null) {
-                labelRepository.save(LabelEntity(code = code))
+            if (labelRepository.findByValue(code) == null) {
+                labelRepository.save(LabelEntity(value = code))
             }
         }
 

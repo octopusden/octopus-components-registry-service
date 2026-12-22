@@ -117,8 +117,7 @@ class Sys067JunctionSyncPreservesExistingTest {
             ).andExpect(status().is2xxSuccessful)
     }
 
-    private fun labelsOf(id: String): Set<String> =
-        componentLabelRepository.findByComponentId(UUID.fromString(id)).map { it.labelCode }.toSet()
+    private fun labelsOf(id: String): Set<String> = componentLabelRepository.findValuesByComponentId(UUID.fromString(id)).toSet()
 
     private fun systemsOf(id: String): Set<String> =
         componentSystemRepository.findByComponentId(UUID.fromString(id)).map { it.systemCode }.toSet()

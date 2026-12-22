@@ -239,26 +239,10 @@ class MetaOptionsEndpointsTest {
     }
 
     @Test
-    @DisplayName("SYS-040: /meta/labels filters out null/blank labelCodes")
-    fun `SYS-040 meta labels filters blank labelCodes`() {
-        // The SYS-040 write-side fix in c20fd360 (validateLabels +
-        // canonicalizeLabels in ComponentManagementServiceImpl) is the
-        // primary preventive mechanism — new writes can no longer land a
-        // blank labelCode through the controller. This test guards the
-        // SECONDARY defence at the read layer: the repository's
-        // `findDistinctLabelCodes` WHERE-clause filter. The scenario is
-        // legacy / corrupt junction rows: schema-migration drift, a
-        // direct DB write, a pre-fix upgrade leaving "   " rows behind,
-        // or a future code regression. The read endpoint must still hide
-        // those from the Portal picker so users never see an
-        // unselectable blank chip. Mirrors the IS NOT NULL + non-empty
-        // guard on /meta/owners (ComponentRepository.findDistinctOwners).
-        //
-        // To simulate legacy/corrupt data we bypass the controller path
-        // (which would now reject the blank): save a LabelEntity with a
-        // whitespace code first (to satisfy the component_labels.label_code
-        // FK to labels.code), then save a ComponentLabelEntity junction
-        // row pointing at a real component.
+    @DisplayName("SYS-040: /meta/labels filters out null/blank label values")
+    fun `SYS-040 meta labels filters blank label values`() {
+        // Seed a whitespace-only label + junction directly (bypassing write-side normalisation)
+        // to verify the read layer's findDistinctLabelValues filter hides it.
 
         val realLabel = uniqueLabel("realfblbl")
         val blankCode = "   "
@@ -290,11 +274,9 @@ class MetaOptionsEndpointsTest {
         // Seed the blank label master + junction row via the repos to
         // bypass write-side normalisation. Idempotent on the master row in
         // case a prior run already inserted it in this Spring context.
-        if (labelRepository.findByCode(blankCode) == null) {
-            labelRepository.save(LabelEntity(code = blankCode))
-        }
+        val blankLabel = labelRepository.findByValue(blankCode) ?: labelRepository.saveAndFlush(LabelEntity(value = blankCode))
         componentLabelRepository.save(
-            ComponentLabelEntity(componentId = anchorId, labelCode = blankCode),
+            ComponentLabelEntity(componentId = anchorId, labelId = blankLabel.id!!),
         )
 
         val body =
@@ -308,7 +290,7 @@ class MetaOptionsEndpointsTest {
             "expected real label '$realLabel' in $codes (sanity check on seeding)"
         }
         assert(blankCode !in codes) {
-            "expected blank labelCode '$blankCode' to be filtered out of $codes"
+            "expected blank label value '$blankCode' to be filtered out of $codes"
         }
         // Belt-and-braces: nothing in the response should be whitespace-only.
         assert(codes.none { it.isBlank() }) {

@@ -105,8 +105,8 @@ erDiagram
 
     labels {
         uuid id PK
-        string label_code UK
-        string display_name
+        string value UK
+        string description
     }
     systems {
         uuid id PK
