@@ -126,6 +126,9 @@ class AuditEventListenerTest {
             ),
         )
 
-        verify(auditLogRepository).save(any())
+        val captor = ArgumentCaptor.forClass(AuditLogEntity::class.java)
+        verify(auditLogRepository).save(captor.capture())
+        assertEquals("DELETE", captor.value.action)
+        assertNull(captor.value.changeDiff, "DELETE has no newValue, so AuditDiff yields null — but the row must still be saved")
     }
 }

@@ -2,6 +2,7 @@ package org.octopusden.octopus.components.registry.server.service
 
 import com.fasterxml.jackson.databind.ObjectMapper
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
@@ -83,6 +84,7 @@ class LabelServiceTest {
         assertEquals(AuditEntityType.LABEL, event.entityType)
         assertEquals(response.id.toString(), event.entityId)
         assertEquals("foo", event.newValue?.get("value"))
+        assertNull(event.oldValue)
     }
 
     @Test
@@ -172,5 +174,6 @@ class LabelServiceTest {
         assertEquals(AuditAction.DELETE, event.action)
         assertEquals(id.toString(), event.entityId)
         assertEquals("foo", event.oldValue?.get("value"))
+        assertNull(event.newValue)
     }
 }
