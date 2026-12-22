@@ -6,6 +6,9 @@ import org.apache.maven.artifact.versioning.DefaultArtifactVersion
 import org.octopusden.octopus.components.registry.core.exceptions.ComponentNameConflictException
 import org.octopusden.octopus.components.registry.core.exceptions.CrossComponentConflictException
 import org.octopusden.octopus.components.registry.core.exceptions.NotFoundException
+import org.octopusden.octopus.components.registry.server.audit.AuditAction
+import org.octopusden.octopus.components.registry.server.audit.AuditEntityType
+import org.octopusden.octopus.components.registry.server.audit.AuditPublisher
 import org.octopusden.octopus.components.registry.server.config.ComponentsRegistryProperties
 import org.octopusden.octopus.components.registry.server.config.ConditionalOnDatabaseEnabled
 import org.octopusden.octopus.components.registry.server.dto.v4.BaseConfigurationRequest
@@ -55,8 +58,6 @@ import org.octopusden.octopus.components.registry.server.entity.TeamcityProjectE
 import org.octopusden.octopus.components.registry.server.entity.ToolEntity
 import org.octopusden.octopus.components.registry.server.entity.VcsSettingsEntryEntity
 import org.octopusden.octopus.components.registry.server.entity.VersionLineEntity
-import org.octopusden.octopus.components.registry.server.event.AuditCorrelationIdProvider
-import org.octopusden.octopus.components.registry.server.event.AuditEvent
 import org.octopusden.octopus.components.registry.server.mapper.ALL_VERSIONS
 import org.octopusden.octopus.components.registry.server.mapper.ARTIFACT_MAPPING_ORDER
 import org.octopusden.octopus.components.registry.server.mapper.BEAN_TYPE_NAMES
@@ -90,7 +91,6 @@ import org.octopusden.octopus.components.registry.server.repository.SystemReposi
 import org.octopusden.octopus.components.registry.server.repository.TeamcityProjectRepository
 import org.octopusden.octopus.components.registry.server.repository.TeamcityValidationRepository
 import org.octopusden.octopus.components.registry.server.repository.ToolRepository
-import org.octopusden.octopus.components.registry.server.security.CurrentUserResolver
 import org.octopusden.octopus.components.registry.server.security.PermissionEvaluator
 import org.octopusden.octopus.components.registry.server.service.ComponentManagementService
 import org.octopusden.octopus.components.registry.server.service.ComponentSourceRegistry
@@ -115,7 +115,6 @@ import org.octopusden.octopus.escrow.config.ConfigHelper
 import org.octopusden.octopus.escrow.configuration.validation.GroovySlurperConfigValidator
 import org.octopusden.releng.versions.NumericVersionFactory
 import org.octopusden.releng.versions.VersionRangeFactory
-import org.springframework.context.ApplicationEventPublisher
 import org.springframework.core.env.Environment
 import org.springframework.data.domain.Page
 import org.springframework.data.domain.PageImpl
@@ -160,8 +159,7 @@ class ComponentManagementServiceImpl(
     private val teamcityProjectRepository: TeamcityProjectRepository,
     private val toolRepository: ToolRepository,
     private val sourceRegistry: ComponentSourceRegistry,
-    private val applicationEventPublisher: ApplicationEventPublisher,
-    private val currentUserResolver: CurrentUserResolver,
+    private val auditPublisher: AuditPublisher,
     private val fieldConfigService: FieldConfigService,
     private val permissionEvaluator: PermissionEvaluator,
     private val teamcityProperties: TeamcityProperties,
@@ -171,9 +169,6 @@ class ComponentManagementServiceImpl(
     private val componentCodeRenderer: ComponentCodeRenderer,
     private val employeeDirectory: EmployeeDirectoryService,
     transactionManager: PlatformTransactionManager,
-    // Defaulted so the few unit tests that construct this service directly need
-    // no new wiring; Spring injects the singleton bean in production.
-    private val auditCorrelationIdProvider: AuditCorrelationIdProvider = AuditCorrelationIdProvider(),
     // Defaulted (nullable) so unit tests constructing this service directly need no new wiring;
     // Spring injects the singleton bean in production. Used to attach TeamCity validation findings
     // onto the component detail response (see toDetail / attachTeamcityValidations).
@@ -499,8 +494,9 @@ class ComponentManagementServiceImpl(
         // `DatabaseComponentRegistryResolver` even when the env-wide default is `git`.
         sourceRegistry.setComponentSource(saved.componentKey, "db")
 
-        publishAuditEvent(
-            action = "CREATE",
+        auditPublisher.publish(
+            entityType = AuditEntityType.COMPONENT,
+            action = AuditAction.CREATE,
             entityId = saved.id.toString(),
             newValue =
                 scalarAuditMap(
@@ -1122,26 +1118,29 @@ class ComponentManagementServiceImpl(
                 refreshConfigRequiredToolsInMemory(row, tools)
             }
             plan.deletedSnapshots.forEach { snapshot ->
-                publishAuditEvent(
-                    action = "UPDATE",
+                auditPublisher.publish(
+                    entityType = AuditEntityType.COMPONENT,
+                    action = AuditAction.UPDATE,
                     entityId = saved.id.toString(),
                     oldValue = snapshot,
-                    newValue = emptyMap(),
+                    newValue = emptyMap<String, Any?>(),
                 )
             }
             plan.updated.forEach { (row, before) ->
-                publishAuditEvent(
-                    action = "UPDATE",
+                auditPublisher.publish(
+                    entityType = AuditEntityType.COMPONENT,
+                    action = AuditAction.UPDATE,
                     entityId = saved.id.toString(),
                     oldValue = before,
                     newValue = fieldOverrideAuditSnapshot(row),
                 )
             }
             plan.created.forEach { row ->
-                publishAuditEvent(
-                    action = "UPDATE",
+                auditPublisher.publish(
+                    entityType = AuditEntityType.COMPONENT,
+                    action = AuditAction.UPDATE,
                     entityId = saved.id.toString(),
-                    oldValue = emptyMap(),
+                    oldValue = emptyMap<String, Any?>(),
                     newValue = fieldOverrideAuditSnapshot(row),
                 )
             }
@@ -1149,8 +1148,9 @@ class ComponentManagementServiceImpl(
 
         if (isRename) sourceRegistry.renameComponent(oldKey, saved.componentKey)
 
-        publishAuditEvent(
-            action = if (isRename) "RENAME" else "UPDATE",
+        auditPublisher.publish(
+            entityType = AuditEntityType.COMPONENT,
+            action = if (isRename) AuditAction.RENAME else AuditAction.UPDATE,
             entityId = saved.id.toString(),
             oldValue = oldValue,
             newValue =
@@ -1178,8 +1178,9 @@ class ComponentManagementServiceImpl(
         entity.archived = true
         componentRepository.save(entity)
 
-        publishAuditEvent(
-            action = "DELETE",
+        auditPublisher.publish(
+            entityType = AuditEntityType.COMPONENT,
+            action = AuditAction.DELETE,
             entityId = id.toString(),
             oldValue = mapOf("name" to entity.componentKey, "archived" to wasArchived),
             newValue = mapOf("name" to entity.componentKey, "archived" to true),
@@ -1384,10 +1385,11 @@ class ComponentManagementServiceImpl(
         // 400 composite checks the create/update component paths run, now that the
         // override row is flushed.
         validateFieldOverrideCrossComponent(componentId)
-        publishAuditEvent(
-            action = "UPDATE",
+        auditPublisher.publish(
+            entityType = AuditEntityType.COMPONENT,
+            action = AuditAction.UPDATE,
             entityId = component.id.toString(),
-            oldValue = emptyMap(),
+            oldValue = emptyMap<String, Any?>(),
             newValue = fieldOverrideAuditSnapshot(saved),
         )
         return saved.toFieldOverrideResponse()
@@ -1472,8 +1474,9 @@ class ComponentManagementServiceImpl(
         // marker override can introduce a colliding GAV / docker image / jira
         // coordinate just as a create can.
         validateFieldOverrideCrossComponent(componentId)
-        publishAuditEvent(
-            action = "UPDATE",
+        auditPublisher.publish(
+            entityType = AuditEntityType.COMPONENT,
+            action = AuditAction.UPDATE,
             entityId = row.component.id.toString(),
             oldValue = beforeSnapshot,
             newValue = fieldOverrideAuditSnapshot(saved),
@@ -1506,11 +1509,12 @@ class ComponentManagementServiceImpl(
         val beforeSnapshot = fieldOverrideAuditSnapshot(row)
         configurationRepository.delete(row)
         bumpParentVersion(owningComponent)
-        publishAuditEvent(
-            action = "UPDATE",
+        auditPublisher.publish(
+            entityType = AuditEntityType.COMPONENT,
+            action = AuditAction.UPDATE,
             entityId = owningComponent.id.toString(),
             oldValue = beforeSnapshot,
-            newValue = emptyMap(),
+            newValue = emptyMap<String, Any?>(),
         )
     }
 
@@ -1888,8 +1892,9 @@ class ComponentManagementServiceImpl(
                 .filter { it.rowType == "RANGE_PRESENCE" }
                 .map { it.versionRange }
                 .sortedWith(supportedRangeOrder)
-        publishAuditEvent(
-            action = "UPDATE",
+        auditPublisher.publish(
+            entityType = AuditEntityType.COMPONENT,
+            action = AuditAction.UPDATE,
             entityId = component.id.toString(),
             oldValue = mapOf("supportedVersions" to existingPresence.map { it.versionRange }.sortedWith(supportedRangeOrder)),
             newValue = mapOf("supportedVersions" to resulting.ifEmpty { listOf("ALL") }),
@@ -5147,32 +5152,6 @@ class ComponentManagementServiceImpl(
                     // requiredTools in junction load order, so the same set in another order must compare equal.
                     "markerChildren" to resp.markerChildren?.let { it.copy(requiredTools = it.requiredTools?.sorted()) },
                 ),
-        )
-    }
-
-    private fun publishAuditEvent(
-        action: String,
-        entityId: String,
-        oldValue: Map<String, Any?>? = null,
-        newValue: Map<String, Any?>? = null,
-        jiraTaskKey: String? = null,
-        changeComment: String? = null,
-    ) {
-        applicationEventPublisher.publishEvent(
-            AuditEvent(
-                entityType = "Component",
-                entityId = entityId,
-                action = action,
-                changedBy = currentUserResolver.currentUsername(),
-                oldValue = oldValue,
-                newValue = newValue,
-                // Normalize blank/whitespace → null so a stray "" from the client
-                // is never persisted (the @Pattern accepts blank as "no key").
-                jiraTaskKey = jiraTaskKey?.trim()?.ifBlank { null },
-                changeComment = changeComment?.trim()?.ifBlank { null },
-                // Same id for every audit row written in this save's transaction.
-                correlationId = auditCorrelationIdProvider.current(),
-            ),
         )
     }
 

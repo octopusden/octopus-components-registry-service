@@ -1,5 +1,6 @@
 package org.octopusden.octopus.components.registry.server.teamcity
 
+import com.fasterxml.jackson.databind.ObjectMapper
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -10,10 +11,12 @@ import org.mockito.kotlin.any
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
+import org.octopusden.octopus.components.registry.server.audit.AuditCorrelationIdProvider
+import org.octopusden.octopus.components.registry.server.audit.AuditEvent
+import org.octopusden.octopus.components.registry.server.audit.AuditPublisher
 import org.octopusden.octopus.components.registry.server.entity.ComponentEntity
 import org.octopusden.octopus.components.registry.server.entity.TeamcityProjectEntity
 import org.octopusden.octopus.components.registry.server.entity.VersionLineEntity
-import org.octopusden.octopus.components.registry.server.event.AuditEvent
 import org.octopusden.octopus.components.registry.server.repository.AuditLogRepository
 import org.octopusden.octopus.components.registry.server.repository.ComponentChangeStampRow
 import org.octopusden.octopus.components.registry.server.repository.ComponentRepository
@@ -92,7 +95,7 @@ class TeamcitySyncServiceTest {
         versionLineRepo,
         teamcityProjectRepo,
         fetcher,
-        publisher,
+        AuditPublisher(publisher, mock(), AuditCorrelationIdProvider(), ObjectMapper()),
         inlineTx(),
         properties,
         auditLogRepository,

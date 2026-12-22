@@ -1,5 +1,6 @@
 package org.octopusden.octopus.components.registry.server.service.impl
 
+import com.fasterxml.jackson.databind.ObjectMapper
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -11,6 +12,8 @@ import org.mockito.Mockito.doReturn
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.never
 import org.mockito.Mockito.verify
+import org.octopusden.octopus.components.registry.server.audit.AuditCorrelationIdProvider
+import org.octopusden.octopus.components.registry.server.audit.AuditPublisher
 import org.octopusden.octopus.components.registry.server.dto.v4.FieldOverrideUpdateRequest
 import org.octopusden.octopus.components.registry.server.dto.v4.MarkerChildrenPayload
 import org.octopusden.octopus.components.registry.server.dto.v4.MavenArtifactRequest
@@ -99,8 +102,13 @@ class MIG047FieldOverrideWriteGuardTest {
                 teamcityProjectRepository = mock(TeamcityProjectRepository::class.java),
                 toolRepository = mock(ToolRepository::class.java),
                 sourceRegistry = mock(ComponentSourceRegistry::class.java),
-                applicationEventPublisher = mock(ApplicationEventPublisher::class.java),
-                currentUserResolver = mock(CurrentUserResolver::class.java),
+                auditPublisher =
+                    AuditPublisher(
+                        mock(ApplicationEventPublisher::class.java),
+                        mock(CurrentUserResolver::class.java),
+                        AuditCorrelationIdProvider(),
+                        ObjectMapper(),
+                    ),
                 fieldConfigService = mock(FieldConfigService::class.java),
                 permissionEvaluator = mock(PermissionEvaluator::class.java),
                 teamcityProperties = mock(TeamcityProperties::class.java),

@@ -98,7 +98,7 @@ These tighten the original mechanism; the table + domain-event design is unchang
 
 ### Action vocabulary
 `action` is `CREATE | UPDATE | DELETE | RENAME | MIGRATED`. `MIGRATED`
-(`AuditLogEntity.ACTION_MIGRATED`) is written by the git-history backfill for a
+(`AuditAction.MIGRATED`) is written by the git-history backfill for a
 component's **first appearance** in history, instead of `CREATE`. It marks
 migration-origin baseline rows so the audit views can hide them by default — one
 `MIGRATED` row per component is noise, not an operational event. Runtime API

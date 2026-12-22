@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Timeout
 import org.octopusden.cloud.commons.security.client.AuthServerClient
 import org.octopusden.octopus.components.registry.server.ComponentRegistryServiceApplication
+import org.octopusden.octopus.components.registry.server.audit.AuditAction
 import org.octopusden.octopus.components.registry.server.dto.v4.AuditLogFilter
 import org.octopusden.octopus.components.registry.server.entity.AuditLogEntity
 import org.octopusden.octopus.components.registry.server.repository.AuditLogRepository
@@ -74,7 +75,7 @@ class AuditComponentKeyResolutionTest {
         saveRow(
             "Component",
             entityId,
-            AuditLogEntity.ACTION_MIGRATED,
+            AuditAction.MIGRATED.name,
             newValue = mapOf("moduleName" to "legacy-module", "moduleConfigurations" to emptyList<Any>()),
         )
 

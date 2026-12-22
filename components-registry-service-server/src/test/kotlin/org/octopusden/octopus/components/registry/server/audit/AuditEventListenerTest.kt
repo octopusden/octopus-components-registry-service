@@ -1,4 +1,4 @@
-package org.octopusden.octopus.components.registry.server.event
+package org.octopusden.octopus.components.registry.server.audit
 
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
@@ -42,9 +42,9 @@ class AuditEventListenerTest {
     fun `SYS-048 no-op UPDATE writes no audit row`() {
         listener.handleAuditEvent(
             AuditEvent(
-                entityType = "Component",
+                entityType = AuditEntityType.COMPONENT,
                 entityId = "c1",
-                action = "UPDATE",
+                action = AuditAction.UPDATE,
                 oldValue = mapOf("displayName" to "Widget", "owner" to "alice"),
                 newValue = mapOf("displayName" to "Widget", "owner" to "alice"),
             ),
@@ -58,9 +58,9 @@ class AuditEventListenerTest {
     fun `SYS-048 real UPDATE is persisted`() {
         listener.handleAuditEvent(
             AuditEvent(
-                entityType = "Component",
+                entityType = AuditEntityType.COMPONENT,
                 entityId = "c1",
-                action = "UPDATE",
+                action = AuditAction.UPDATE,
                 oldValue = mapOf("displayName" to "Widget"),
                 newValue = mapOf("displayName" to "Gadget"),
             ),
@@ -80,9 +80,9 @@ class AuditEventListenerTest {
     fun `SYS-048 CREATE is always persisted`() {
         listener.handleAuditEvent(
             AuditEvent(
-                entityType = "Component",
+                entityType = AuditEntityType.COMPONENT,
                 entityId = "c1",
-                action = "CREATE",
+                action = AuditAction.CREATE,
                 oldValue = null,
                 newValue = mapOf("displayName" to "Widget"),
             ),
@@ -99,9 +99,9 @@ class AuditEventListenerTest {
     fun `SYS-048 DELETE is persisted`() {
         listener.handleAuditEvent(
             AuditEvent(
-                entityType = "Component",
+                entityType = AuditEntityType.COMPONENT,
                 entityId = "c1",
-                action = "DELETE",
+                action = AuditAction.DELETE,
                 oldValue = mapOf("name" to "Widget", "archived" to false),
                 newValue = mapOf("name" to "Widget", "archived" to true),
             ),
@@ -118,14 +118,17 @@ class AuditEventListenerTest {
         // yields a null diff but must never be suppressed.
         listener.handleAuditEvent(
             AuditEvent(
-                entityType = "Component",
+                entityType = AuditEntityType.COMPONENT,
                 entityId = "c1",
-                action = "DELETE",
+                action = AuditAction.DELETE,
                 oldValue = mapOf("displayName" to "Widget"),
                 newValue = null,
             ),
         )
 
-        verify(auditLogRepository).save(any())
+        val captor = ArgumentCaptor.forClass(AuditLogEntity::class.java)
+        verify(auditLogRepository).save(captor.capture())
+        assertEquals("DELETE", captor.value.action)
+        assertNull(captor.value.changeDiff, "DELETE has no newValue, so AuditDiff yields null — but the row must still be saved")
     }
 }

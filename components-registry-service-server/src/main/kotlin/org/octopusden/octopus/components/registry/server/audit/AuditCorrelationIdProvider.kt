@@ -1,4 +1,4 @@
-package org.octopusden.octopus.components.registry.server.event
+package org.octopusden.octopus.components.registry.server.audit
 
 import org.springframework.stereotype.Component
 import org.springframework.transaction.support.TransactionSynchronization

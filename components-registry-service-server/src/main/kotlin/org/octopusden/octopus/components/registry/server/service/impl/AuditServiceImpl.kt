@@ -1,5 +1,7 @@
 package org.octopusden.octopus.components.registry.server.service.impl
 
+import org.octopusden.octopus.components.registry.server.audit.AuditAction
+import org.octopusden.octopus.components.registry.server.audit.AuditEntityType
 import org.octopusden.octopus.components.registry.server.config.ConditionalOnDatabaseEnabled
 import org.octopusden.octopus.components.registry.server.dto.v4.AuditLogFilter
 import org.octopusden.octopus.components.registry.server.dto.v4.AuditLogResponse
@@ -41,7 +43,7 @@ class AuditServiceImpl(
             auditLogRepository.findByEntityTypeAndEntityIdAndActionNot(
                 entityType,
                 entityId,
-                AuditLogEntity.ACTION_MIGRATED,
+                AuditAction.MIGRATED.name,
                 sorted,
             )
         }.toResponsePage()
@@ -69,7 +71,7 @@ class AuditServiceImpl(
     private fun resolveLiveComponentKeys(entities: List<AuditLogEntity>): Map<UUID, String> {
         val ids =
             entities
-                .filter { it.entityType == ENTITY_TYPE_COMPONENT }
+                .filter { it.entityType == AuditEntityType.COMPONENT.value }
                 .mapNotNull { it.entityId.toUuidOrNull() }
                 .distinct()
         if (ids.isEmpty()) return emptyMap()
@@ -77,7 +79,7 @@ class AuditServiceImpl(
     }
 
     private fun AuditLogEntity.resolveComponentKey(liveKeys: Map<UUID, String>): String? {
-        if (entityType != ENTITY_TYPE_COMPONENT) return null
+        if (entityType != AuditEntityType.COMPONENT.value) return null
         // Live key = the component's CURRENT key. On RENAME rows this is the new
         // (post-rename) key by design: the log shows each row under the
         // component's present identity, and the old key stays visible in oldValue.
@@ -140,7 +142,7 @@ class AuditServiceImpl(
             spec =
                 spec.and(
                     Specification { root, _, cb ->
-                        cb.notEqual(root.get<String>("action"), AuditLogEntity.ACTION_MIGRATED)
+                        cb.notEqual(root.get<String>("action"), AuditAction.MIGRATED.name)
                     },
                 )
         }
@@ -181,10 +183,6 @@ class AuditServiceImpl(
     }
 
     companion object {
-        // The entityType audit rows carry for component changes (component CRUD,
-        // section edits, field overrides and git-history MIGRATED all share it).
-        private const val ENTITY_TYPE_COMPONENT = "Component"
-
         private const val LIKE_ESCAPE = '\\'
 
         /**

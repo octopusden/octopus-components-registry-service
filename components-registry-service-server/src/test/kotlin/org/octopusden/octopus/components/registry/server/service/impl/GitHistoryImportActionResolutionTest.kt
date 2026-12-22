@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Timeout
+import org.octopusden.octopus.components.registry.server.audit.AuditAction
 import java.util.concurrent.TimeUnit
 
 /**
@@ -26,7 +27,7 @@ class GitHistoryImportActionResolutionTest {
                 oldValue = null,
                 newValue = mapOf("displayName" to "Widget"),
             )
-        assertEquals("MIGRATED", action)
+        assertEquals(AuditAction.MIGRATED, action)
     }
 
     @Test
@@ -37,7 +38,7 @@ class GitHistoryImportActionResolutionTest {
                 oldValue = mapOf("displayName" to "Widget"),
                 newValue = null,
             )
-        assertEquals("DELETE", action)
+        assertEquals(AuditAction.DELETE, action)
     }
 
     @Test
@@ -48,7 +49,7 @@ class GitHistoryImportActionResolutionTest {
                 oldValue = mapOf("displayName" to "Widget"),
                 newValue = mapOf("displayName" to "Gadget"),
             )
-        assertEquals("UPDATE", action)
+        assertEquals(AuditAction.UPDATE, action)
     }
 
     @Test

@@ -1,9 +1,8 @@
-package org.octopusden.octopus.components.registry.server.event
+package org.octopusden.octopus.components.registry.server.audit
 
 import org.octopusden.octopus.components.registry.server.config.ConditionalOnDatabaseEnabled
 import org.octopusden.octopus.components.registry.server.entity.AuditLogEntity
 import org.octopusden.octopus.components.registry.server.repository.AuditLogRepository
-import org.octopusden.octopus.components.registry.server.util.AuditDiff
 import org.springframework.stereotype.Component
 import org.springframework.transaction.event.TransactionPhase
 import org.springframework.transaction.event.TransactionalEventListener
@@ -33,9 +32,9 @@ class AuditEventListener(
 
         val auditLog =
             AuditLogEntity(
-                entityType = event.entityType,
+                entityType = event.entityType.value,
                 entityId = event.entityId,
-                action = event.action,
+                action = event.action.name,
                 changedBy = event.changedBy,
                 oldValue = event.oldValue,
                 newValue = event.newValue,

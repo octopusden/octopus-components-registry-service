@@ -1,18 +1,19 @@
 package org.octopusden.octopus.components.registry.server.teamcity.sync
 
 import mu.KotlinLogging
+import org.octopusden.octopus.components.registry.server.audit.AuditAction
+import org.octopusden.octopus.components.registry.server.audit.AuditEntityType
+import org.octopusden.octopus.components.registry.server.audit.AuditPublisher
 import org.octopusden.octopus.components.registry.server.config.ConditionalOnDatabaseEnabled
 import org.octopusden.octopus.components.registry.server.entity.ComponentEntity
 import org.octopusden.octopus.components.registry.server.entity.TeamcityProjectEntity
 import org.octopusden.octopus.components.registry.server.entity.VersionLineEntity
-import org.octopusden.octopus.components.registry.server.event.AuditEvent
 import org.octopusden.octopus.components.registry.server.repository.AuditLogRepository
 import org.octopusden.octopus.components.registry.server.repository.ComponentRepository
 import org.octopusden.octopus.components.registry.server.repository.TeamcityProjectRepository
 import org.octopusden.octopus.components.registry.server.repository.VersionLineRepository
 import org.octopusden.octopus.components.registry.server.security.CurrentUserResolver
 import org.octopusden.octopus.components.registry.server.teamcity.TeamcityProperties
-import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Service
 import org.springframework.transaction.support.TransactionTemplate
 import java.util.UUID
@@ -54,7 +55,7 @@ class TeamcitySyncService(
     private val teamcityProjectRepository: TeamcityProjectRepository,
     private val tcProjectFetcher: TcProjectFetcher,
     // Re-links are deliberately NOT audited (SYS-051); only turning `autoRelease` on is (SYS-104).
-    private val applicationEventPublisher: ApplicationEventPublisher,
+    private val auditPublisher: AuditPublisher,
     private val transactionTemplate: TransactionTemplate,
     private val teamcityProperties: TeamcityProperties,
     private val auditLogRepository: AuditLogRepository,
@@ -242,16 +243,14 @@ class TeamcitySyncService(
         val component = componentRepository.findById(componentId).orElse(null) ?: return null
         if (component.autoRelease || auditLogRepository.existsAutoReleaseChange(componentId.toString())) return null
         component.autoRelease = true
-        applicationEventPublisher.publishEvent(
-            AuditEvent(
-                entityType = "Component",
-                entityId = componentId.toString(),
-                action = "UPDATE",
-                changedBy = changedBy,
-                oldValue = mapOf("autoRelease" to false),
-                newValue = mapOf("autoRelease" to true),
-                changeComment = "TeamCity resync: release configuration in $projectId has a finish-build trigger",
-            ),
+        auditPublisher.publish(
+            entityType = AuditEntityType.COMPONENT,
+            entityId = componentId.toString(),
+            action = AuditAction.UPDATE,
+            oldValue = mapOf("autoRelease" to false),
+            newValue = mapOf("autoRelease" to true),
+            changeComment = "TeamCity resync: release configuration in $projectId has a finish-build trigger",
+            changedBy = changedBy,
         )
         return component.componentKey
     }

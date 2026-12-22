@@ -1,22 +1,20 @@
 package org.octopusden.octopus.components.registry.server.service.impl
 
-import com.fasterxml.jackson.core.type.TypeReference
-import com.fasterxml.jackson.databind.ObjectMapper
 import org.octopusden.octopus.components.registry.core.exceptions.NotFoundException
+import org.octopusden.octopus.components.registry.server.audit.AuditAction
+import org.octopusden.octopus.components.registry.server.audit.AuditEntityType
+import org.octopusden.octopus.components.registry.server.audit.AuditPublisher
 import org.octopusden.octopus.components.registry.server.config.ConditionalOnDatabaseEnabled
 import org.octopusden.octopus.components.registry.server.dto.v4.LabelCreateRequest
 import org.octopusden.octopus.components.registry.server.dto.v4.LabelResponse
 import org.octopusden.octopus.components.registry.server.dto.v4.LabelUpdateRequest
 import org.octopusden.octopus.components.registry.server.entity.LabelEntity
-import org.octopusden.octopus.components.registry.server.event.AuditEvent
 import org.octopusden.octopus.components.registry.server.mapper.toLabelAuditValue
 import org.octopusden.octopus.components.registry.server.mapper.toLabelResponse
 import org.octopusden.octopus.components.registry.server.repository.ComponentLabelRepository
 import org.octopusden.octopus.components.registry.server.repository.LabelRepository
-import org.octopusden.octopus.components.registry.server.security.CurrentUserResolver
 import org.octopusden.octopus.components.registry.server.service.LabelService
 import org.slf4j.LoggerFactory
-import org.springframework.context.ApplicationEventPublisher
 import org.springframework.data.domain.Sort
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
@@ -29,9 +27,7 @@ import java.util.UUID
 class LabelServiceImpl(
     private val labelRepository: LabelRepository,
     private val componentLabelRepository: ComponentLabelRepository,
-    private val applicationEventPublisher: ApplicationEventPublisher,
-    private val currentUserResolver: CurrentUserResolver,
-    private val objectMapper: ObjectMapper,
+    private val auditPublisher: AuditPublisher,
 ) : LabelService {
     override fun findAll(): List<LabelResponse> =
         labelRepository
@@ -51,7 +47,12 @@ class LabelServiceImpl(
                     description = request.description?.trim()?.ifEmpty { null },
                 ),
             )
-        publishAudit("CREATE", saved.id!!, emptyMap(), saved.toAuditValue())
+        auditPublisher.publish(
+            entityType = AuditEntityType.LABEL,
+            entityId = saved.id!!.toString(),
+            action = AuditAction.CREATE,
+            newValue = saved.toLabelAuditValue(),
+        )
         log.info("Label created: id=${saved.id}, value='${saved.value}'")
         return saved.toLabelResponse()
     }
@@ -64,7 +65,7 @@ class LabelServiceImpl(
         val entity = labelRepository
             .findById(id)
             .orElseThrow { NotFoundException("Label not found: '$id'") }
-        val oldValue = entity.toAuditValue()
+        val oldValue = entity.toLabelAuditValue()
         request.value?.trim()?.let { value ->
             if (value != entity.value) {
                 if (labelRepository.findByValue(value) != null) {
@@ -80,7 +81,13 @@ class LabelServiceImpl(
             entity.description = it.trim().ifEmpty { null }
         }
         val saved = labelRepository.saveAndFlush(entity)
-        publishAudit("UPDATE", id, oldValue, saved.toAuditValue())
+        auditPublisher.publish(
+            entityType = AuditEntityType.LABEL,
+            entityId = id.toString(),
+            action = AuditAction.UPDATE,
+            oldValue = oldValue,
+            newValue = saved.toLabelAuditValue(),
+        )
         log.info("Label updated: id=$id, value='${saved.value}'")
         return saved.toLabelResponse()
     }
@@ -97,33 +104,16 @@ class LabelServiceImpl(
             )
         }
         labelRepository.delete(entity)
-        publishAudit("DELETE", id, entity.toAuditValue(), emptyMap())
+        auditPublisher.publish(
+            entityType = AuditEntityType.LABEL,
+            entityId = id.toString(),
+            action = AuditAction.DELETE,
+            oldValue = entity.toLabelAuditValue(),
+        )
         log.info("Label deleted: id=$id, value='${entity.value}'")
     }
 
-    private fun publishAudit(
-        action: String,
-        entityId: UUID,
-        oldValue: Map<String, Any?>?,
-        newValue: Map<String, Any?>?,
-    ) {
-        applicationEventPublisher.publishEvent(
-            AuditEvent(
-                entityType = ENTITY_TYPE,
-                entityId = entityId.toString(),
-                action = action,
-                changedBy = currentUserResolver.currentUsername(),
-                oldValue = oldValue,
-                newValue = newValue,
-            ),
-        )
-    }
-
-    private fun LabelEntity.toAuditValue(): Map<String, Any?> =
-        objectMapper.convertValue(toLabelAuditValue(), object : TypeReference<Map<String, Any?>>() {})
-
     private companion object {
-        private const val ENTITY_TYPE = "Label"
         private val log = LoggerFactory.getLogger(LabelServiceImpl::class.java)
     }
 }
