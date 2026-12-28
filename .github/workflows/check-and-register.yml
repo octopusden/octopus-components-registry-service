@@ -42,7 +42,7 @@ jobs:
   build:
     needs: route
     if: needs.route.outputs.legacy == 'true'
-    uses: octopusden/octopus-base/.github/workflows/common-check-and-register-release.yml@v3.7.0
+    uses: octopusden/octopus-base/.github/workflows/common-check-and-register-release.yml@v3.7.1
     with:
       artifact-pattern: "octopus/infrastructure/components-registry-service-core/_VER_/components-registry-service-core-_VER_.jar"
     secrets: inherit
