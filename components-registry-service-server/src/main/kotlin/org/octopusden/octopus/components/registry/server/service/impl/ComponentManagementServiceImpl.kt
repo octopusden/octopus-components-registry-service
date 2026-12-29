@@ -3109,11 +3109,11 @@ class ComponentManagementServiceImpl(
     /**
      * Rewrites a row's `vcsEntries` wholesale: validates per-entry rules (repositoryType,
      * GIT tag), derives entry names (ADR-022 decision 4), validates the checkout layout,
-     * then clears + rebuilds the list. **`internal`** so the MIG-043 bulk VCS-root replace
+     * then clears + rebuilds the list. Public so the MIG-043 bulk VCS-root replace
      * ([VcsRootReplaceRowApplier]) reuses the exact same validated write path a human PATCH
      * uses — no duplicated logic that could diverge from the single source of truth.
      */
-    internal fun replaceVcsEntries(
+    fun replaceVcsEntries(
         config: ComponentConfigurationEntity,
         entries: List<VcsEntryRequest>,
     ) {

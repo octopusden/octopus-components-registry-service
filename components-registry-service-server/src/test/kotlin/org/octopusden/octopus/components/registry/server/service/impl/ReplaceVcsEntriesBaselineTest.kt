@@ -41,8 +41,6 @@ import org.octopusden.releng.versions.VersionRangeFactory
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.core.env.Environment
 import org.springframework.transaction.PlatformTransactionManager
-import java.lang.reflect.InvocationTargetException
-import java.lang.reflect.Method
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
@@ -62,7 +60,6 @@ import java.util.concurrent.TimeUnit
 @Timeout(30, unit = TimeUnit.SECONDS)
 class ReplaceVcsEntriesBaselineTest {
     private lateinit var service: ComponentManagementServiceImpl
-    private lateinit var replaceVcsEntries: Method
 
     private val versionNames = VersionNames("serviceCBranch", "serviceC", "minorC")
 
@@ -101,12 +98,6 @@ class ReplaceVcsEntriesBaselineTest {
             employeeDirectory = mock(EmployeeDirectoryService::class.java),
             transactionManager = mock(PlatformTransactionManager::class.java),
         )
-        replaceVcsEntries = ComponentManagementServiceImpl::class.java
-            .getDeclaredMethod(
-                "replaceVcsEntries",
-                ComponentConfigurationEntity::class.java,
-                List::class.java,
-            ).apply { isAccessible = true }
     }
 
     private fun baseRow() =
@@ -121,7 +112,7 @@ class ReplaceVcsEntriesBaselineTest {
         config: ComponentConfigurationEntity,
         vararg requests: VcsEntryRequest,
     ) {
-        replaceVcsEntries.invoke(service, config, requests.toList())
+        service.replaceVcsEntries(config, requests.toList())
     }
 
     @Test
@@ -164,8 +155,7 @@ class ReplaceVcsEntriesBaselineTest {
         config: ComponentConfigurationEntity = baseRow(),
     ) {
         val before = config.vcsEntries.toList()
-        val thrown = assertThrows(InvocationTargetException::class.java) { write(config, *requests) }.targetException
-        assertTrue(thrown is IllegalArgumentException, "expected IllegalArgumentException, got $thrown")
+        val thrown = assertThrows(IllegalArgumentException::class.java) { write(config, *requests) }
         assertTrue(thrown.message!!.startsWith(expectedPrefix), "expected '$expectedPrefix…', got '${thrown.message}'")
         assertEquals(before, config.vcsEntries.toList(), "a rejected write leaves the row untouched")
     }
@@ -360,7 +350,7 @@ class ReplaceVcsEntriesBaselineTest {
     private fun messageOf(
         vararg requests: VcsEntryRequest,
         config: ComponentConfigurationEntity = baseRow(),
-    ): String = assertThrows(InvocationTargetException::class.java) { write(config, *requests) }.targetException.message!!
+    ): String = assertThrows(IllegalArgumentException::class.java) { write(config, *requests) }.message!!
 
     @Test
     @DisplayName("ONB-001: checkout layout errors name VCS roots 1-based with their repository and say what to do")
