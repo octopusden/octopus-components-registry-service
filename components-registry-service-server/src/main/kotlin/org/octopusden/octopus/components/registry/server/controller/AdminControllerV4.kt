@@ -19,6 +19,7 @@ import org.octopusden.octopus.components.registry.server.dto.v4.TeamcitySyncJobR
 import org.octopusden.octopus.components.registry.server.dto.v4.TeamcityValidationJobResponse
 import org.octopusden.octopus.components.registry.server.security.CurrentUserResolver
 import org.octopusden.octopus.components.registry.server.service.BatchMigrationResult
+import org.octopusden.octopus.components.registry.server.service.ComponentManagementService
 import org.octopusden.octopus.components.registry.server.service.ForceResetOutcome
 import org.octopusden.octopus.components.registry.server.service.HistoryMigrationJobService
 import org.octopusden.octopus.components.registry.server.service.ImportService
@@ -40,6 +41,7 @@ import org.springframework.http.ResponseEntity
 import org.springframework.security.access.prepost.PreAuthorize
 import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PatchMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestMapping
@@ -62,6 +64,7 @@ class AdminControllerV4(
     private val componentProfileCatalog: ComponentProfileCatalog,
     private val profileAvailability: ProfileAvailability,
     private val templateListValues: ListValues,
+    private val componentManagementService: ComponentManagementService,
 ) {
     private val log = LoggerFactory.getLogger(AdminControllerV4::class.java)
 
@@ -416,6 +419,46 @@ class AdminControllerV4(
         val state = teamcityValidationJobService.current() ?: return ResponseEntity.notFound().build()
         return ResponseEntity.ok(TeamcityValidationJobResponse.from(state))
     }
+
+    /**
+     * MIG-043: bulk-rewrite `sourceRepositoryUrl` → `targetRepositoryUrl` (substring) across
+     * every component's every version-range row (BASE ALL_VERSIONS + `vcs.settings` MARKER
+     * overrides) whose `vcsEntries[].vcsPath` contains the source.
+     *
+     * `PATCH` (not `POST`) — the resource (existing VCS entries) is modified, not created;
+     * mirrors the per-component `PATCH /components/{id}` convention.
+     *
+     * Per-row transactions: each affected configuration row is rewritten in its own
+     * `REQUIRES_NEW` tx reusing the validated `replaceVcsEntries` path — a row that would
+     * fail a manual PATCH is `REJECTED` (validator message in the response) and does NOT
+     * roll back rows already `APPLIED`. `dryRun=true` (default false) writes nothing and
+     * returns the would-be changes. Each applied row emits a COMPONENT `UPDATE` audit row
+     * carrying the optional `jiraTaskKey` / `changeComment`.
+     *
+     * The replace is case-insensitive on the FIND (the LIKE probe) but preserves the
+     * stored URL's case on the REPLACE: the actually-matched substring is substituted with
+     * the target, the rest of the URL is untouched byte-for-byte. `source == target` and
+     * blank values are 400.
+     *
+     * Returns 200 in both dry-run and apply modes; `dryRun` in the body distinguishes them.
+     */
+    @PatchMapping("/vcs-root-replace")
+    fun replaceVcsRoots(
+        @RequestParam sourceRepositoryUrl: String,
+        @RequestParam targetRepositoryUrl: String,
+        @RequestParam(defaultValue = "false") dryRun: Boolean,
+        @RequestParam(required = false) jiraTaskKey: String?,
+        @RequestParam(required = false) changeComment: String?,
+    ): ResponseEntity<org.octopusden.octopus.components.registry.core.dto.VcsRootReplaceResponse> =
+        ResponseEntity.ok(
+            componentManagementService.replaceVcsRoots(
+                sourceRepositoryUrl = sourceRepositoryUrl,
+                targetRepositoryUrl = targetRepositoryUrl,
+                dryRun = dryRun,
+                jiraTaskKey = jiraTaskKey,
+                changeComment = changeComment,
+            ),
+        )
 
     // Cross-kind gate conflicts (MigrationConflictException -> 409 MigrationConflictResponse) are
     // handled globally by ControllerExceptionHandler (@ControllerAdvice) — not locally here — so

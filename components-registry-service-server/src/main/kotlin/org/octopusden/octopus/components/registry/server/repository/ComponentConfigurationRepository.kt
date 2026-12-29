@@ -106,6 +106,37 @@ interface ComponentConfigurationRepository : JpaRepository<ComponentConfiguratio
             "(SELECT v.componentConfiguration.id FROM VcsSettingsEntryEntity v)",
     )
     fun findAllRowsWithVcsEntries(): List<ComponentConfigurationEntity>
+
+    /**
+     * MIG-043: IDs of every configuration row (BASE or `vcs.settings` MARKER override) whose
+     * `vcsEntries` contains at least one entry whose `vcsPath` matches [substring]
+     * case-insensitively. The bulk VCS-root replace walks this population.
+     *
+     * Returns IDs only (not entities): the per-row applier re-fetches each row by ID inside
+     * its own `REQUIRES_NEW` transaction, so a JOIN-FETCH here would hydrate the full VCS
+     * payload of every candidate into the outer persistence context for the entire sweep —
+     * wasted memory and a stale snapshot risk.
+     *
+     * No `ORDER BY` in the query: `SELECT DISTINCT cfg.id` with `ORDER BY` columns outside the
+     * select list is rejected by PostgreSQL ("for SELECT DISTINCT, ORDER BY expressions must
+     * appear in select list"), and Hibernate's rewrite of this combination is unverified. The
+     * caller sorts the result in memory — the id list is bounded by the component count and
+     * the per-row applier re-fetches each row anyway, so in-memory sort is trivial.
+     *
+     * LIKE metacharacters (`%`, `_`) in [substring] are NOT escaped at the JPQL level
+     * (Hibernate's JPQL parser rejects the `ESCAPE` clause on a string literal). The
+     * service-layer double-check (`Regex.find`) filters any false-positive from an
+     * unescaped metachar.
+     */
+    @Query(
+        "SELECT DISTINCT cfg.id FROM ComponentConfigurationEntity cfg " +
+            "JOIN cfg.component comp " +
+            "JOIN cfg.vcsEntries v " +
+            "WHERE LOWER(v.vcsPath) LIKE LOWER(CONCAT('%', :substring, '%'))",
+    )
+    fun findConfigurationIdsWithVcsPathContaining(
+        @Param("substring") substring: String,
+    ): List<UUID>
 }
 
 /** A component's bounded supported range (one `RANGE_PRESENCE` row). */

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<meta-runner name="Replace VCS root">
+    <description>Bulk-replace a VCS repository URL across all components / version ranges whose vcsPath contains it.</description>
+    <settings>
+        <parameters>
+            <param name="COMPONENT_REGISTRY_URL" value="" spec="text description='URL of Components Registry Service' validationMode='not_empty' display='normal'"/>
+            <param name="SOURCE_REPOSITORY_URL" value="" spec="text description='VCS repository URL to find (substring match, case-insensitive)' validationMode='not_empty' display='normal'"/>
+            <param name="TARGET_REPOSITORY_URL" value="" spec="text description='Replacement VCS repository URL' validationMode='not_empty' display='normal'"/>
+            <param name="DRY_RUN" value="false" spec="select description='Compute and validate the would-be changes without persisting' display='normal' data='false,false&#10;true,true'"/>
+            <param name="JIRA_TASK_KEY" value="" spec="text description='Optional Jira task key recorded on each audit row' display='normal'"/>
+            <param name="CHANGE_COMMENT" value="" spec="text description='Optional free-text comment recorded on each audit row' display='normal'"/>
+        </parameters>
+        <build-runners>
+            <runner name="replace vcs root" type="OctopusComponentsRegistryAutomation">
+                <parameters>
+                    <param name="ARGS" value="--url=%COMPONENT_REGISTRY_URL% replace-vcs-root --source-repository-url=%SOURCE_REPOSITORY_URL% --target-repository-url=%TARGET_REPOSITORY_URL% --dry-run=%DRY_RUN% --jira-task-key=%JIRA_TASK_KEY% --change-comment=%CHANGE_COMMENT% " />
+                </parameters>
+            </runner>
+        </build-runners>
+        <requirements />
+    </settings>
+</meta-runner>

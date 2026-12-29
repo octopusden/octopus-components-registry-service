@@ -26,6 +26,7 @@ import org.octopusden.octopus.components.registry.core.dto.Image
 import org.octopusden.octopus.components.registry.core.dto.JiraComponentVersionDTO
 import org.octopusden.octopus.components.registry.core.dto.JiraComponentVersionRangeDTO
 import org.octopusden.octopus.components.registry.core.dto.ServiceStatusDTO
+import org.octopusden.octopus.components.registry.core.dto.VcsRootReplaceResponse
 import org.octopusden.octopus.components.registry.core.dto.VersionNamesDTO
 import org.octopusden.octopus.components.registry.core.dto.VersionRequest
 import org.octopusden.octopus.components.registry.core.dto.VersionedComponent
@@ -141,6 +142,21 @@ class ClassicComponentsRegistryServiceClient(
     override fun getServiceStatus(): ServiceStatusDTO = client.getServiceStatus()
 
     override fun getCopyrightByComponent(componentKey: String): Response = client.getCopyrightByComponent(componentKey)
+
+    override fun replaceVcsRoots(
+        sourceRepositoryUrl: String,
+        targetRepositoryUrl: String,
+        dryRun: Boolean,
+        jiraTaskKey: String?,
+        changeComment: String?,
+    ): VcsRootReplaceResponse =
+        client.replaceVcsRoots(
+            sourceRepositoryUrl,
+            targetRepositoryUrl,
+            dryRun,
+            jiraTaskKey,
+            changeComment,
+        )
 
     override fun findComponentByArtifact(artifact: ArtifactDependency): VersionedComponent = client.findComponentByArtifact(artifact)
 

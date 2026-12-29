@@ -6,5 +6,6 @@ fun main(args: Array<String>) {
     ComponentsRegistryCommand()
         .subcommands(
             ComponentsRegistryDownloadCopyright(),
+            ComponentsRegistryReplaceVcsRoot(),
         ).main(args)
 }
