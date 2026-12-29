@@ -48,6 +48,7 @@ Numbered MIG-NNN contracts registry, peer of `requirements-common.md` (SYS-NNN) 
 | MIG-040 | find-by-docker-images version-substitutes distribution | Low | integration-test | ✅ Fixed |
 | MIG-041 | importer preserves component-level artifactId CSV tokens | Medium | integration-test | ⏳ Follow-up |
 | MIG-042 | version resolution gated on the configured range union (out-of-range / gap versions → null, mirrors V1 404) | High | unit-test | ✅ Tested |
+| MIG-043 | Bulk VCS-root replace across all components/ranges | High | integration-test | ✅ Tested |
 
 ---
 
@@ -1198,3 +1199,65 @@ the non-synthetic multi-range case caught by the first full-gate iteration —
 59 NEW diffs — fixed by widening the union to all bases; 9h is the
 RANGE_PRESENCE case caught by the second iteration — empty DSL blocks count
 toward the configured range).
+
+---
+
+### MIG-043: Bulk VCS-root replace across all components/ranges
+
+**Priority:** High
+**Test layer:** integration-test
+**Status:** ❌ Not tested
+
+**Description:**
+`PATCH /rest/api/4/admin/vcs-root-replace` rewrites `sourceRepositoryUrl` →
+`targetRepositoryUrl` (substring) across every component's every version-range row
+(BASE ALL_VERSIONS + `vcs.settings` MARKER overrides) whose `vcsEntries[].vcsPath`
+contains the source. Driven by the `replace-vcs-root` CLI subcommand (module
+`components-registry-automation`) wrapped by the `ComponentsRegistryReplaceVcsRoot`
+TeamCity metarunner. The write path reuses the validated `replaceVcsEntries` (per-entry
+validation, ADR-022 name derivation, `VcsCheckoutLayoutValidator` checkout-layout +
+build-working-directory checks) — a row that would fail a manual PATCH is `REJECTED` and
+left unchanged. Per-row `REQUIRES_NEW` transactions isolate failures: one `REJECTED` row
+does not roll back rows already `APPLIED`. The find is case-insensitive (LIKE); the replace
+substitutes the actually-matched stored substring so the surrounding URL keeps its case
+byte-for-byte. `dryRun=true` writes nothing and returns the would-be changes.
+
+**Preconditions:**
+- The caller has `IMPORT_DATA` (admin) — `AdminControllerV4`'s class-level gate.
+- At least one component carries a VCS entry whose `vcsPath` contains
+  `sourceRepositoryUrl` (substring, case-insensitive).
+
+**Acceptance criteria:**
+1. Substring match on `vcsEntries[].vcsPath` finds rows across BOTH base ALL_VERSIONS
+   rows AND `vcs.settings` MARKER override rows; non-matching entries on a matched row
+   are echoed verbatim.
+2. The replace reuses `replaceVcsEntries` + `VcsCheckoutLayoutValidator`: a row whose
+   post-replace checkout layout would fail a manual PATCH is `REJECTED` (validator message
+   in the response) and is NOT written.
+3. Per-row `REQUIRES_NEW` transactions: one `REJECTED` row does not roll back rows
+   already `APPLIED`; the response reports each row's status individually.
+4. `dryRun=true` writes nothing (no DB change, no audit row) and returns the would-be
+   changes per row.
+5. Each applied row emits a COMPONENT `UPDATE` audit row carrying the optional
+   `jiraTaskKey` / `changeComment`; the audit `old_value` / `new_value` snapshots the
+   row's VCS entries.
+6. `IMPORT_DATA` gate: anonymous → 401, non-admin (editor) → 403, admin → 200.
+7. `sourceRepositoryUrl == targetRepositoryUrl` → 400; blank source or target → 400.
+8. The `replace-vcs-root` CLI subcommand + `ComponentsRegistryReplaceVcsRoot` metarunner
+   drive the endpoint end-to-end; exit code 0 when any row APPLIED, 1 when any REJECTED,
+   2 when no matches.
+9. Case-insensitive find but case-preserving replace: a row storing `OLD.COM/X` matched
+   by source `old.com/x` is rewritten by substituting the stored `OLD.COM/X` with the
+   target; the rest of the URL is untouched.
+
+**Test method:** `VcsRootReplaceControllerV4Test` —
+`MIG-043 substring replace rewrites base and override rows` (AC1, AC5),
+`MIG-043 dryRun writes nothing and reports would-be changes` (AC4),
+`MIG-043 REJECTED row does not roll back APPLIED rows and is excluded from totals` (AC2, AC3),
+`MIG-043 no matches returns 200 with empty results` (AC1),
+`MIG-043 source equals target is 400` / `MIG-043 blank source is 400` (AC7),
+`MIG-043 anonymous returns 401` / `MIG-043 editor JWT returns 403` (AC6),
+`MIG-043 case-insensitive find case-preserving replace` (AC9),
+`MIG-043 target URL with dollar sign is literal` (AC2 — `$` treated as literal);
+`ComponentsRegistryReplaceVcsRootExitCodeTest` (AC8 — exit-code priority: REJECTED > NO_MATCHES > OK).
+

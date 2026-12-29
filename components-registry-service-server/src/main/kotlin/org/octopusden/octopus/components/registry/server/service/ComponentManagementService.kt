@@ -106,6 +106,27 @@ interface ComponentManagementService {
 
     /** In-use security-champion usernames, sorted and distinct — the `/meta/security-champions` options. */
     fun getDistinctSecurityChampions(): List<String>
+
+    /**
+     * MIG-043: bulk-rewrite `sourceRepositoryUrl` → `targetRepositoryUrl` (substring) across
+     * every component's every version-range row (BASE ALL_VERSIONS + `vcs.settings` MARKER
+     * overrides) whose `vcsEntries[].vcsPath` contains the source (case-insensitive find;
+     * the replace uses the actually-stored substring so the surrounding URL keeps its case).
+     *
+     * Per-row transactions: each affected configuration row is rewritten in its own
+     * `REQUIRES_NEW` tx via [VcsRootReplaceRowApplier], reusing the validated
+     * `replaceVcsEntries` path — a row that would fail a manual PATCH is `REJECTED` and
+     * left unchanged, without rolling back rows already `APPLIED`. `dryRun=true` writes
+     * nothing and returns the would-be changes. Each applied row emits a COMPONENT
+     * `UPDATE` audit row carrying [jiraTaskKey] / [changeComment].
+     */
+    fun replaceVcsRoots(
+        sourceRepositoryUrl: String,
+        targetRepositoryUrl: String,
+        dryRun: Boolean,
+        jiraTaskKey: String?,
+        changeComment: String?,
+    ): org.octopusden.octopus.components.registry.core.dto.VcsRootReplaceResponse
 }
 
 /** A rendered as-code document plus the canonical component key (for the filename). */

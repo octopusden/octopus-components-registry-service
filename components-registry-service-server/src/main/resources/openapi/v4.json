@@ -4496,6 +4496,25 @@
         ],
         "type" : "object"
       },
+      "VcsEntryChange" : {
+        "properties" : {
+          "entryName" : {
+            "type" : "string"
+          },
+          "newVcsPath" : {
+            "type" : "string"
+          },
+          "oldVcsPath" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "entryName",
+          "newVcsPath",
+          "oldVcsPath"
+        ],
+        "type" : "object"
+      },
       "VcsEntryRequest" : {
         "properties" : {
           "branch" : {
@@ -4567,6 +4586,89 @@
           "id",
           "sortOrder",
           "vcsPath"
+        ],
+        "type" : "object"
+      },
+      "VcsRootReplaceResponse" : {
+        "properties" : {
+          "dryRun" : {
+            "type" : "boolean"
+          },
+          "results" : {
+            "items" : {
+              "$ref" : "#/components/schemas/VcsRootReplaceResultRow"
+            },
+            "type" : "array"
+          },
+          "sourceRepositoryUrl" : {
+            "type" : "string"
+          },
+          "targetRepositoryUrl" : {
+            "type" : "string"
+          },
+          "totalAppliedConfigurations" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "totalAppliedVcsEntries" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [
+          "dryRun",
+          "results",
+          "sourceRepositoryUrl",
+          "targetRepositoryUrl",
+          "totalAppliedConfigurations",
+          "totalAppliedVcsEntries"
+        ],
+        "type" : "object"
+      },
+      "VcsRootReplaceResultRow" : {
+        "properties" : {
+          "changedEntries" : {
+            "items" : {
+              "$ref" : "#/components/schemas/VcsEntryChange"
+            },
+            "type" : "array"
+          },
+          "componentId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "componentKey" : {
+            "type" : "string"
+          },
+          "configurationId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "isOverride" : {
+            "type" : "boolean"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [
+              "APPLIED",
+              "SKIPPED",
+              "REJECTED"
+            ],
+            "type" : "string"
+          },
+          "versionRange" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "changedEntries",
+          "componentKey",
+          "configurationId",
+          "isOverride",
+          "status",
+          "versionRange"
         ],
         "type" : "object"
       },
@@ -10141,6 +10243,159 @@
               "*/*" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/ValidationResult"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "Bad Request"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "Not Found"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "Conflict"
+          },
+          "413" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "Payload Too Large"
+          },
+          "425" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "Too Early"
+          },
+          "500" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "Internal Server Error"
+          },
+          "501" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "Not Implemented"
+          },
+          "502" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "Bad Gateway"
+          },
+          "503" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "Service Unavailable"
+          }
+        },
+        "tags" : [
+          "admin-controller-v-4"
+        ]
+      }
+    },
+    "/rest/api/4/admin/vcs-root-replace" : {
+      "patch" : {
+        "operationId" : "replaceVcsRoots",
+        "parameters" : [
+          {
+            "in" : "query",
+            "name" : "sourceRepositoryUrl",
+            "required" : true,
+            "schema" : {
+              "type" : "string"
+            }
+          },
+          {
+            "in" : "query",
+            "name" : "targetRepositoryUrl",
+            "required" : true,
+            "schema" : {
+              "type" : "string"
+            }
+          },
+          {
+            "in" : "query",
+            "name" : "dryRun",
+            "required" : false,
+            "schema" : {
+              "default" : false,
+              "type" : "boolean"
+            }
+          },
+          {
+            "in" : "query",
+            "name" : "jiraTaskKey",
+            "required" : false,
+            "schema" : {
+              "type" : "string"
+            }
+          },
+          {
+            "in" : "query",
+            "name" : "changeComment",
+            "required" : false,
+            "schema" : {
+              "type" : "string"
+            }
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/VcsRootReplaceResponse"
                 }
               }
             },

@@ -18,6 +18,29 @@ refresh it with `./gradlew :components-registry-service-server:generateOpenApiDo
 
 ## Unreleased
 
+- **`PATCH /rest/api/4/admin/vcs-root-replace` added (MIG-043).** Bulk-rewrites
+  `sourceRepositoryUrl` → `targetRepositoryUrl` (substring) across every component's every
+  version-range row (BASE ALL_VERSIONS + `vcs.settings` MARKER overrides) whose
+  `vcsEntries[].vcsPath` contains the source (case-insensitive find; the replace substitutes
+  every matched occurrence with the target, preserving the surrounding URL's stored case).
+  Query params: `sourceRepositoryUrl`, `targetRepositoryUrl` (required), `dryRun` (default
+  `false`), `jiraTaskKey`, `changeComment` (optional, recorded on each audit row). `PATCH`
+  (not `POST`) — the resource (existing VCS entries) is modified, not created; mirrors the
+  per-component `PATCH /components/{id}` convention. Response `VcsRootReplaceResponse {
+  dryRun, sourceRepositoryUrl, targetRepositoryUrl, totalAppliedConfigurations,
+  totalAppliedVcsEntries, results[] }`; `totalAppliedConfigurations` /
+  `totalAppliedVcsEntries` count only `APPLIED` rows/entries (a `REJECTED` row's
+  `changedEntries` are diagnostic "would-be" changes, NOT rewritten — they are not included
+  in the totals). Each `VcsRootReplaceResultRow` carries `componentId`, `componentKey`,
+  `configurationId`, `versionRange`, `isOverride`, `changedEntries[]`, `status` (`APPLIED` |
+  `SKIPPED` | `REJECTED`), `message` (validator detail when `REJECTED`). Per-row
+  transactions (`REQUIRES_NEW`): each affected configuration row is rewritten through the
+  same validated `replaceVcsEntries` path a human PATCH uses, so a row that would fail a
+  manual PATCH is `REJECTED` and left unchanged — it does NOT roll back rows already
+  `APPLIED`; the operator reruns for the rejects after fixing them. `dryRun=true` writes
+  nothing and returns the would-be changes. `source == target` and blank values are 400.
+  Each applied row emits a COMPONENT `UPDATE` audit row. Requires `IMPORT_DATA`;
+  unauthenticated → 401, non-admin → 403.
 - **`POST /rest/api/4/components/{idOrName}/distribution/preview` added (SYS-123).** Read-only:
   for a concrete `version`, reports which source each `distribution.*` marker path takes over a
   candidate override set. Body `DistributionPreviewRequest { version, fieldOverrides?,

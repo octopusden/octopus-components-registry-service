@@ -191,6 +191,10 @@ class ComponentManagementServiceImpl(
     // Defaulted (nullable) so unit tests constructing this service directly need no new wiring;
     // Spring injects the bean in production. Evicted when the set of flagged keys changes.
     private val testComponentFlags: TestComponentFlags? = null,
+    // The cycle is already broken on the applier's side via ObjectProvider<CMS>, so no
+    // @Lazy is needed here. Null in unit tests. MIG-043 bulk VCS-root replace orchestrator
+    // (per-row REQUIRES_NEW tx).
+    private val vcsRootReplaceRowApplier: VcsRootReplaceRowApplier? = null,
 ) : ComponentManagementService {
     // ConfigHelper is constructed lazily because it touches the Spring
     // Environment on first access; mirrors the pattern used by
@@ -522,6 +526,74 @@ class ComponentManagementServiceImpl(
 
     @Transactional(readOnly = true)
     override fun getDistinctSecurityChampions(): List<String> = componentRepository.findDistinctSecurityChampions()
+
+    /**
+     * MIG-043: bulk VCS-root replace. `@Transactional(NOT_SUPPORTED)` to override the
+     * class-level `@Transactional`: this method must NOT hold an outer transaction while
+     * iterating candidates — each per-row `REQUIRES_NEW` tx in
+     * [VcsRootReplaceRowApplier.applyToOneRow] must commit independently, and an unexpected
+     * failure on one row must not mark a long-lived outer tx rollback-only (which would
+     * surface as HTTP 500 despite rows already committed in their own txs). Candidate
+     * discovery is a single read query; each candidate row is then handed to the applier.
+     */
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    override fun replaceVcsRoots(
+        sourceRepositoryUrl: String,
+        targetRepositoryUrl: String,
+        dryRun: Boolean,
+        jiraTaskKey: String?,
+        changeComment: String?,
+    ): org.octopusden.octopus.components.registry.core.dto.VcsRootReplaceResponse {
+        require(sourceRepositoryUrl.isNotBlank()) { "sourceRepositoryUrl must not be blank" }
+        require(targetRepositoryUrl.isNotBlank()) { "targetRepositoryUrl must not be blank" }
+        require(sourceRepositoryUrl != targetRepositoryUrl) {
+            "sourceRepositoryUrl must differ from targetRepositoryUrl"
+        }
+
+        val applier =
+            vcsRootReplaceRowApplier
+                ?: error("VcsRootReplaceRowApplier not wired (unit-test context); the bulk replace needs Spring wiring")
+
+        // The LIKE query does NOT use an ESCAPE clause (Hibernate's JPQL parser rejects it),
+        // so we pass the source URL verbatim. A literal `%` / `_` in the URL would act as a
+        // LIKE wildcard and produce false-positive candidate rows; the service-layer
+        // double-check (Regex.find in the applier) filters those out as SKIPPED.
+        // Returns IDs only — the applier re-fetches each row inside its own REQUIRES_NEW tx.
+        // The result order is unspecified (no ORDER BY in the query — PostgreSQL rejects
+        // ORDER BY on columns outside SELECT DISTINCT, and in-memory sort needs the
+        // component key / version range which aren't fetched here). Each result row carries
+        // its own componentKey / versionRange, so the report is self-describing.
+        val candidateIds = configurationRepository.findConfigurationIdsWithVcsPathContaining(sourceRepositoryUrl)
+        val results =
+            candidateIds.map { configId ->
+                applier.applyToOneRow(
+                    configurationId = configId,
+                    sourceRepositoryUrl = sourceRepositoryUrl,
+                    targetRepositoryUrl = targetRepositoryUrl,
+                    dryRun = dryRun,
+                    jiraTaskKey = jiraTaskKey,
+                    changeComment = changeComment,
+                )
+            }
+
+        // Totals count only APPLIED rows/entries: a REJECTED row's changedEntries are
+        // "would-be" changes (the row was NOT rewritten), so including them would mislead
+        // the operator into thinking more entries were rewritten than actually were. The
+        // per-row changedEntries list still carries the would-be changes for diagnostics.
+        val applied = org.octopusden.octopus.components.registry.core.dto.VcsRootReplaceRowStatus.APPLIED
+        val totalAppliedVcsEntries =
+            results
+                .filter { it.status == applied }
+                .sumOf { it.changedEntries.size }
+        return org.octopusden.octopus.components.registry.core.dto.VcsRootReplaceResponse(
+            dryRun = dryRun,
+            sourceRepositoryUrl = sourceRepositoryUrl,
+            targetRepositoryUrl = targetRepositoryUrl,
+            totalAppliedConfigurations = results.count { it.status == applied },
+            totalAppliedVcsEntries = totalAppliedVcsEntries,
+            results = results,
+        )
+    }
 
     @Transactional(readOnly = true)
     override fun getComponent(id: UUID): ComponentDetailResponse = toDetail(findComponentOr404(id))
@@ -3034,7 +3106,14 @@ class ComponentManagementServiceImpl(
     // Helpers — child-row family replacements (used by base config + markers)
     // ============================================================
 
-    private fun replaceVcsEntries(
+    /**
+     * Rewrites a row's `vcsEntries` wholesale: validates per-entry rules (repositoryType,
+     * GIT tag), derives entry names (ADR-022 decision 4), validates the checkout layout,
+     * then clears + rebuilds the list. Public so the MIG-043 bulk VCS-root replace
+     * ([VcsRootReplaceRowApplier]) reuses the exact same validated write path a human PATCH
+     * uses — no duplicated logic that could diverge from the single source of truth.
+     */
+    fun replaceVcsEntries(
         config: ComponentConfigurationEntity,
         entries: List<VcsEntryRequest>,
     ) {

@@ -25,6 +25,7 @@ import org.octopusden.octopus.components.registry.core.dto.JiraComponentVersionD
 import org.octopusden.octopus.components.registry.core.dto.JiraComponentVersionRangeDTO
 import org.octopusden.octopus.components.registry.core.dto.ServiceStatusDTO
 import org.octopusden.octopus.components.registry.core.dto.VCSSettingsDTO
+import org.octopusden.octopus.components.registry.core.dto.VcsRootReplaceResponse
 import org.octopusden.octopus.components.registry.core.dto.VersionNamesDTO
 import org.octopusden.octopus.components.registry.core.dto.VersionRequest
 import org.octopusden.octopus.components.registry.core.dto.VersionedComponent
@@ -177,4 +178,27 @@ interface ComponentsRegistryServiceClient {
     fun getCopyrightByComponent(
         @Param("componentKey") componentKey: String,
     ): Response
+
+    /**
+     * MIG-043: bulk-rewrite `sourceRepositoryUrl` → `targetRepositoryUrl` (substring) across
+     * every component's every version-range row whose `vcsEntries[].vcsPath` contains the source.
+     * Per-row transactions; `dryRun=true` writes nothing. Requires IMPORT_DATA server-side.
+     * See `PATCH /rest/api/4/admin/vcs-root-replace` in the v4 API changelog.
+     */
+    @RequestLine(
+        "PATCH rest/api/4/admin/vcs-root-replace" +
+            "?sourceRepositoryUrl={sourceRepositoryUrl}" +
+            "&targetRepositoryUrl={targetRepositoryUrl}" +
+            "&dryRun={dryRun}" +
+            "&jiraTaskKey={jiraTaskKey}" +
+            "&changeComment={changeComment}",
+    )
+    @Headers("Content-Type: application/json")
+    fun replaceVcsRoots(
+        @Param("sourceRepositoryUrl") sourceRepositoryUrl: String,
+        @Param("targetRepositoryUrl") targetRepositoryUrl: String,
+        @Param("dryRun") dryRun: Boolean,
+        @Param("jiraTaskKey") jiraTaskKey: String?,
+        @Param("changeComment") changeComment: String?,
+    ): VcsRootReplaceResponse
 }
