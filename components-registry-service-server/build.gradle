@@ -397,3 +397,238 @@ dockerBuildImage {
 detekt {
     config.from(file('detekt-local.yml'))
 }
+
+// Dependency direction: registers verifyServerDependencies and adds it to `check`.
+apply from: 'architecture.gradle'
+
+// Failing and passing cases for architecture.gradle. One separate offline Gradle build applies the real
+// script to a small project per case, against a generated repository of synthetic POMs, so the production
+// build never resolves a real consumer. Nothing is downloaded: the running Gradle distribution is reused.
+tasks.register('verifyServerDependenciesFixtures', Exec) {
+    group = 'verification'
+    description = 'Runs verifyServerDependencies against isolated projects with approved and forbidden dependencies'
+
+    def approvedClient = 'org.octopusden.octopus.approved:client'
+    def consumerClient = 'org.octopusden.octopus.consumer:client:1.0'
+    def unlistedOwnGroup = 'org.octopusden.octopus.infrastructure:unlisted:1.0'
+    def unapproved = 'is not approved in architecture-policy.json'
+    def fileRejected = 'has consumer.jar on runtimeClasspath as a file without coordinates, so it cannot be approved'
+    def invalidPolicy = 'was not checked, because architecture-policy.json'
+
+    // Synthetic modules and what each of them depends on.
+    def modules = [
+        (approvedClient + ':1.0') : [],
+        (approvedClient + ':2.0') : [],
+        (consumerClient)          : [],
+        (unlistedOwnGroup)        : [],
+        'org.example:library:1.0' : [],
+        'org.example:parent:1.0'  : [consumerClient],
+        'org.example:sibling:1.0' : [consumerClient],
+    ]
+    def libraries = [
+        'approved-library': [],
+        'leaking-library' : ["runtimeOnly '$consumerClient'"],
+        'unlisted-library': [],
+        'file-library'    : ["implementation files('libs/consumer.jar')"],
+    ]
+    // `expected` holds the exact failure lines without the leading project label; empty means the case passes.
+    def cases = [
+        'approved-provider'   : [
+            dependencies: ["implementation '$approvedClient:1.0'"],
+            expected    : [],
+        ],
+        'approved-new-version': [
+            dependencies: ["implementation '$approvedClient:2.0'"],
+            expected    : [],
+        ],
+        'approved-project'    : [
+            dependencies: ["implementation project(':approved-library')"],
+            expected    : [],
+        ],
+        'test-only'           : [
+            dependencies: ["implementation 'org.example:library:1.0'", "testImplementation '$consumerClient'"],
+            expected    : [],
+        ],
+        'constraint-only'     : [
+            dependencies: ["implementation 'org.example:library:1.0'", "constraints { implementation '$consumerClient' }"],
+            expected    : [],
+        ],
+        'unused-direct'       : [
+            dependencies: ["runtimeOnly '$consumerClient'"],
+            expected    : ["-> $consumerClient $unapproved"],
+        ],
+        'transitive'          : [
+            dependencies: ["implementation 'org.example:parent:1.0'"],
+            expected    : ["-> org.example:parent:1.0 -> $consumerClient $unapproved"],
+        ],
+        'two-paths'           : [
+            dependencies: ["implementation 'org.example:parent:1.0'", "implementation 'org.example:sibling:1.0'"],
+            expected    : [
+                "-> org.example:parent:1.0 -> $consumerClient $unapproved",
+                "-> org.example:sibling:1.0 -> $consumerClient $unapproved",
+            ],
+        ],
+        'through-project'     : [
+            dependencies: ["implementation project(':leaking-library')"],
+            expected    : ["-> fixtures:leaking-library (project :leaking-library) -> $consumerClient $unapproved"],
+        ],
+        'own-group'           : [
+            dependencies: ["implementation '$unlistedOwnGroup'"],
+            expected    : ["-> $unlistedOwnGroup $unapproved"],
+        ],
+        'unlisted-project'    : [
+            dependencies: ["implementation project(':unlisted-library')"],
+            expected    : ["-> fixtures:unlisted-library (project :unlisted-library) $unapproved"],
+        ],
+        'unresolved'          : [
+            dependencies: ["implementation 'org.example:missing:1.0'"],
+            expected    : ['-> org.example:missing:1.0 could not be resolved, so it was not checked'],
+        ],
+        'empty-graph'         : [
+            dependencies: [],
+            expected    : ['has an empty runtimeClasspath, so nothing was checked'],
+        ],
+        'file-jar'            : [
+            dependencies: ["implementation '$approvedClient:1.0'", "implementation files('libs/consumer.jar')"],
+            expected    : [fileRejected],
+        ],
+        'file-through-project': [
+            dependencies: ["implementation project(':file-library')"],
+            expected    : [fileRejected],
+        ],
+        // The policies below replace the shared one; each of them would otherwise approve too much or crash.
+        'empty-policy'        : [
+            dependencies: ["implementation '$consumerClient'"],
+            policy      : '',
+            expected    : ["$invalidPolicy is not valid JSON"],
+        ],
+        'incomplete-policy'   : [
+            dependencies: ["implementation '$consumerClient'"],
+            policy      : '{}',
+            expected    : [
+                "$invalidPolicy does not list 'org.octopusden' in internalNamespaces",
+                "$invalidPolicy does not list projects as exact Gradle paths",
+                "$invalidPolicy does not list entries with artifacts as group:artifact",
+            ],
+        ],
+        'no-namespaces'       : [
+            dependencies: ["implementation '$consumerClient'"],
+            policy      : '{"internalNamespaces":[],"projects":[],"entries":[{"artifacts":["org.example:library"]}]}',
+            expected    : ["$invalidPolicy does not list 'org.octopusden' in internalNamespaces"],
+        ],
+        'wildcard-artifact'   : [
+            dependencies: ["implementation '$consumerClient'"],
+            policy      : '{"internalNamespaces":["org.octopusden"],"projects":[],' +
+                '"entries":[{"artifacts":["org.octopusden.octopus.consumer:*"]}]}',
+            expected    : ["$invalidPolicy does not list entries with artifacts as group:artifact"],
+        ],
+    ]
+
+    def guardScript = file('architecture.gradle')
+    def fixtureDir = layout.buildDirectory.dir('architecture-fixtures').get().asFile
+    def logFile = layout.buildDirectory.file('reports/architecture-fixtures.log').get().asFile
+    def windows = System.getProperty('os.name').toLowerCase().contains('windows')
+    // Separate buffers: the failure report goes to stderr and must not be interleaved with task output.
+    def standardLog = new ByteArrayOutputStream()
+    def errorLog = new ByteArrayOutputStream()
+
+    inputs.file(guardScript)
+    inputs.property('gradleVersion', gradle.gradleVersion)
+    outputs.file(logFile)
+
+    workingDir = fixtureDir
+    executable = new File(gradle.gradleHomeDir, windows ? 'bin/gradle.bat' : 'bin/gradle').path
+    // Its own Gradle user home keeps personal and CI init scripts and properties out of the fixtures.
+    args '--offline', '--no-daemon', '--continue', '--console=plain',
+        '--gradle-user-home', new File(temporaryDir, 'gradle-home').path
+    args cases.keySet().collect { ':' + it + ':verifyServerDependencies' }
+    environment 'JAVA_HOME', System.getProperty('java.home')
+    standardOutput = standardLog
+    errorOutput = errorLog
+    // The forbidden cases are meant to fail; doLast decides whether the outcome is the expected one.
+    ignoreExitValue = true
+
+    doFirst {
+        fixtureDir.deleteDir()
+        def write = { String path, String text ->
+            def target = new File(fixtureDir, path)
+            target.parentFile.mkdirs()
+            target.text = text
+        }
+        def coordinatesXml = { String coordinate ->
+            def parts = coordinate.tokenize(':')
+            "<groupId>${parts[0]}</groupId><artifactId>${parts[1]}</artifactId><version>${parts[2]}</version>".toString()
+        }
+        def policy = groovy.json.JsonOutput.toJson([
+            internalNamespaces: ['org.octopusden'],
+            projects          : [':approved-library', ':leaking-library', ':file-library'],
+            entries           : [[artifacts: [approvedClient]]],
+        ])
+        def projects = libraries + cases.collectEntries { name, fixture -> [(name): fixture.dependencies] }
+
+        write('architecture.gradle', guardScript.text)
+        write('settings.gradle', "rootProject.name = 'dependency-fixtures'\n" +
+            projects.keySet().collect { "include '$it'\n" }.join())
+        write('build.gradle', '''
+            subprojects {
+                group = 'fixtures'
+                apply plugin: 'java'
+                repositories {
+                    maven { url = rootProject.uri('repository') }
+                }
+                apply from: rootProject.file('architecture.gradle')
+            }
+        '''.stripIndent())
+        projects.each { name, dependencyLines ->
+            write(name + '/build.gradle', 'dependencies {\n' + dependencyLines.join('\n') + '\n}\n')
+            def ownPolicy = cases[name]?.containsKey('policy')
+            write(name + '/architecture-policy.json', ownPolicy ? cases[name].policy : policy)
+        }
+        // Never opened: the check looks only at the file name.
+        ['file-jar', 'file-library'].each { write(it + '/libs/consumer.jar', 'placeholder') }
+        modules.each { coordinate, required ->
+            def parts = coordinate.tokenize(':')
+            def directory = [parts[0].replace('.', '/'), parts[1], parts[2]].join('/')
+            write(directory.with { 'repository/' + it + '/' + parts[1] + '-' + parts[2] + '.pom' },
+                '<project><modelVersion>4.0.0</modelVersion>' + coordinatesXml(coordinate) + '<dependencies>' +
+                    required.collect { '<dependency>' + coordinatesXml(it) + '</dependency>' }.join() +
+                    '</dependencies></project>')
+        }
+    }
+
+    doLast {
+        def log = standardLog.toString() + errorLog.toString()
+        logFile.parentFile.mkdirs()
+        logFile.text = log
+
+        def failedCases = log.findAll(/Execution failed for task ':([^:']+):verifyServerDependencies'/) { match, name -> name }
+        // Gradle prefixes the first line of a failure message with '> ' and indents the others.
+        def messageLines = log.readLines().collect { it.replaceFirst('^[> ]+', '') }
+        def problems = []
+        cases.each { name, fixture ->
+            def label = "fixtures:$name (project :$name) ".toString()
+            def expected = fixture.expected.collect { it.toString() } as Set
+            def reported = messageLines.findAll { it.startsWith(label) }.collect { it.substring(label.length()) } as Set
+            if (!log.contains('> Task :' + name + ':verifyServerDependencies')) {
+                problems << (name + ': the check did not run')
+            }
+            if (failedCases.contains(name) == expected.isEmpty()) {
+                problems << (name + ': expected the check to ' + (expected.isEmpty() ? 'pass' : 'fail'))
+            }
+            if (reported != expected) {
+                problems << (name + ': expected lines ' + expected + ' but got ' + reported)
+            }
+        }
+        if (!problems.isEmpty()) {
+            throw new GradleException(problems.join('\n') + '\nFull output: ' + logFile + '\n' + log)
+        }
+    }
+}
+
+// `check` covers the PR build job, which excludes `test`; `test` covers ordinary test runs and the quality job.
+tasks.named('check') {
+    dependsOn 'verifyServerDependenciesFixtures'
+}
+tasks.named('test') {
+    dependsOn 'verifyServerDependenciesFixtures'
+}

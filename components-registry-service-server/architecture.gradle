@@ -1,0 +1,139 @@
+import groovy.json.JsonSlurper
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+import org.gradle.api.artifacts.component.ProjectComponentIdentifier
+import org.gradle.api.artifacts.result.UnresolvedDependencyResult
+
+// Checks the resolved runtimeClasspath against architecture-policy.json, the policy that the ArchUnit
+// rules read as well (docs/registry/non-functional-spec.md §5.3). It covers unused and transitive
+// dependencies, which bytecode rules cannot see. Test configurations are out of scope. A JAR added as a
+// file has no coordinates to approve, so it is always rejected.
+//
+// Internal modules are matched by group:artifact, without version; local projects by exact path.
+// This script only reads the policy: approving a dependency is a reviewed edit of that file.
+def policyFile = file('architecture-policy.json')
+def graphRoot = configurations.named('runtimeClasspath').flatMap { it.incoming.resolutionResult.rootComponent }
+// File dependencies are absent from the resolution graph; they appear only among the artifacts. The filter
+// keeps module and project artifacts out, so nothing is downloaded or built for this view.
+def fileDependencies = configurations.named('runtimeClasspath').map {
+    it.incoming.artifactView { view ->
+        view.lenient = true
+        view.componentFilter { id ->
+            !(id instanceof ModuleComponentIdentifier || id instanceof ProjectComponentIdentifier)
+        }
+    }.artifacts
+}
+
+// The build job runs without the policy lint test, so a policy that would approve too much is rejected here.
+def policyProblems = { policy ->
+    if (!(policy instanceof Map)) {
+        return ['is not a JSON object']
+    }
+    def allMatch = { values, pattern ->
+        values instanceof List && values.every { it instanceof CharSequence && it ==~ pattern }
+    }
+    def problems = []
+    def namespaces = policy.internalNamespaces
+    if (!allMatch(namespaces, /[a-z0-9.]+/) || !namespaces.contains('org.octopusden')) {
+        problems << "does not list 'org.octopusden' in internalNamespaces"
+    }
+    if (!allMatch(policy.projects, /:[a-z0-9-]+/)) {
+        problems << 'does not list projects as exact Gradle paths'
+    }
+    def approvals = policy.entries
+    if (!(approvals instanceof List) || approvals.isEmpty() ||
+        !approvals.every { it instanceof Map && allMatch(it.artifacts, /[a-z0-9.-]+:[a-z0-9.-]+/) }) {
+        problems << 'does not list entries with artifacts as group:artifact'
+    }
+    return problems
+}
+def ownPath = project.path
+def ownLabel = "${project.group}:${project.name} (project ${project.path})".toString()
+
+tasks.register('verifyServerDependencies') {
+    group = 'verification'
+    description = 'Fails when runtimeClasspath contains an internal dependency that architecture-policy.json does not approve'
+    inputs.file(policyFile)
+    doLast {
+        def policy = null
+        def invalid = []
+        try {
+            policy = new JsonSlurper().parseText(policyFile.getText('UTF-8'))
+            invalid = policyProblems(policy)
+        } catch (groovy.json.JsonException | IllegalArgumentException ignored) {
+            invalid = ['is not valid JSON']
+        }
+        if (!invalid.isEmpty()) {
+            def prefix = ownLabel + ' was not checked, because ' + policyFile.name + ' '
+            throw new GradleException(invalid.collect { prefix + it }.join('\n'))
+        }
+        def approvedArtifacts = policy.entries.collectMany { it.artifacts } as Set
+        def approvedProjects = policy.projects as Set
+
+        def isApproved = { id ->
+            if (id instanceof ProjectComponentIdentifier) {
+                return id.projectPath == ownPath || approvedProjects.contains(id.projectPath)
+            }
+            if (id instanceof ModuleComponentIdentifier) {
+                def internal = policy.internalNamespaces.any { id.group == it || id.group.startsWith(it + '.') }
+                return !internal || approvedArtifacts.contains(id.group + ':' + id.module)
+            }
+            return false
+        }
+        def label = { component ->
+            def id = component.id
+            if (id instanceof ProjectComponentIdentifier) {
+                def module = component.moduleVersion
+                return "${module.group}:${module.name} (project ${id.projectPath})".toString()
+            }
+            return id.displayName
+        }
+
+        // Breadth-first, so the path kept for each component is a shortest one. Every edge is visited once:
+        // a forbidden component is reported once for each parent that brings it in.
+        def root = graphRoot.get()
+        def paths = new HashMap()
+        paths.put(root.id, [ownLabel])
+        def queue = new ArrayDeque()
+        queue.add(root)
+        def violations = new LinkedHashSet()
+        while (!queue.isEmpty()) {
+            def parent = queue.poll()
+            def parentPath = paths.get(parent.id)
+            for (edge in parent.dependencies) {
+                // A constraint only influences versions; it does not put anything on the classpath.
+                if (edge.constraint) {
+                    continue
+                }
+                if (edge instanceof UnresolvedDependencyResult) {
+                    def attempted = (parentPath + edge.attempted.displayName).join(' -> ')
+                    violations.add(attempted + ' could not be resolved, so it was not checked')
+                    continue
+                }
+                def target = edge.selected
+                def targetPath = parentPath + label(target)
+                if (!isApproved(target.id)) {
+                    violations.add(targetPath.join(' -> ') + ' is not approved in ' + policyFile.name)
+                }
+                if (!paths.containsKey(target.id)) {
+                    paths.put(target.id, targetPath)
+                    queue.add(target)
+                }
+            }
+        }
+        for (artifact in fileDependencies.get()) {
+            violations.add(ownLabel + ' has ' + artifact.file.name +
+                ' on runtimeClasspath as a file without coordinates, so it cannot be approved')
+        }
+        if (paths.size() == 1 && violations.isEmpty()) {
+            violations.add(ownLabel + ' has an empty runtimeClasspath, so nothing was checked')
+        }
+        if (!violations.isEmpty()) {
+            throw new GradleException(violations.join('\n'))
+        }
+    }
+}
+
+// Must not depend on `test`: the PR build job runs `build -x test`.
+tasks.named('check') {
+    dependsOn 'verifyServerDependencies'
+}
