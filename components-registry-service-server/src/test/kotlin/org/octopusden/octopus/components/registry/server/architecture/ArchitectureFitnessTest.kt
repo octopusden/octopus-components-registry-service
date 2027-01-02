@@ -48,17 +48,7 @@ class ArchitectureFitnessTest {
     // whole — so query PROJECTION types that merely live there (e.g. `NameCountRow`) are not flagged.
     @ArchTest
     val controllersMustNotUseRepositoriesDirectly: ArchRule =
-        FreezingArchRule.freeze(
-            noClasses()
-                .that()
-                .resideInAPackage("..controller..")
-                .should()
-                .accessClassesThat(
-                    assignableTo(Repository::class.java).or(annotatedWith(RepositoryStereotype::class.java)),
-                ).because(
-                    "controllers must go through the service layer, not Spring Data repositories directly (non-functional-spec §5.3)",
-                ),
-        )
+        FreezingArchRule.freeze(controllerLayeringRule())
 
     // --- Naming / placement conventions (active — expected to hold across the whole module). ---
     @ArchTest
@@ -116,5 +106,20 @@ class ArchitectureFitnessTest {
 
     companion object {
         const val BASE_PACKAGE = "org.octopusden.octopus.components.registry.server"
+
+        /**
+         * The layering rule without its baseline, so that fixtures can exercise it. The violation store is
+         * keyed by the rule description: changing any text here orphans the baseline.
+         */
+        fun controllerLayeringRule(): ArchRule =
+            noClasses()
+                .that()
+                .resideInAPackage("..controller..")
+                .should()
+                .accessClassesThat(
+                    assignableTo(Repository::class.java).or(annotatedWith(RepositoryStereotype::class.java)),
+                ).because(
+                    "controllers must go through the service layer, not Spring Data repositories directly (non-functional-spec §5.3)",
+                )
     }
 }

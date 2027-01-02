@@ -186,6 +186,38 @@ is **immutable in normal runs** (`allowStoreUpdate=false`) — updating the base
 reviewed action (regenerate with the flags flipped, then inspect the diff), which also prevents a
 rule-text change from silently re-recording a fresh baseline.
 
+#### Dependency direction
+
+CRS must not depend on its consumers ([ADR-027](adr/027-crs-dependency-direction.md)). Two checks read
+`components-registry-service-server/architecture-policy.json`. Neither has a frozen baseline, and both fail
+on an empty scan.
+
+| Check | Covers | PR job |
+|---|---|---|
+| `DependencyPolicyArchTest` | Server bytecode: unapproved `org.octopusden` packages, HTTP or provider clients outside approved source files, approved files that use no client type of their entry, approved packages that no class uses, `org.octopusden.octopus.releng` types that do not come from `releng-lib`, and types of the `crs-owned` entry that do not come from an approved local project | `quality`, through `test` |
+| `verifyServerDependencies` | Resolved `runtimeClasspath`: unapproved internal artifacts and local projects, including unused and transitive ones | `build`, through `check` |
+
+The Gradle check prints one line per forbidden path, from the server to the offending coordinate. It must not
+depend on `test`, because the `build` job excludes that task. Fixtures cover failing and passing cases;
+the Gradle fixtures run only in `check`.
+
+Each approved file must use at least one client type or method, such as `URL#openStream`, of its entry.
+Otherwise `DependencyPolicyArchTest` names the stale entry and file.
+
+A JAR added as a file has no coordinates, so the Gradle check always rejects it. The message names the file,
+but not the project that adds it. The check also fails when the policy is empty, invalid or incomplete.
+
+The checks do not detect:
+
+- a destination supplied through configuration, so every new endpoint needs the ADR-027 review;
+- handwritten clients in other runtime modules, such as `component-resolver-core`;
+- reflection, inlined constants and generic types erased from local variables;
+- a type that occurs only in the signature of a method that CRS calls on an approved type;
+- use of Spring Cloud Config, the Eureka client and JGit, which the policy records but no rule restricts;
+- an approved artifact that the server no longer needs;
+- an unused client type in an approved file that uses another one of the same entry;
+- internal services outside the `org.octopusden` namespace, and HTTP client types that the policy does not list.
+
 #### Deferred architecture goals (tracked as tech-debt, not active gates)
 
 | Goal | Why deferred | TD |

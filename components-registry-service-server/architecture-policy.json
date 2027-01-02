@@ -1,0 +1,294 @@
+{
+  "description": "Reviewed internal dependencies of components-registry-service-server. Edit by hand only: no build may write to this file. Kinds: internal (CRS-owned code or local classpath access, no remote call), library (shared code, no remote call of its own), provider (remote service CRS needs), exception (accepted deviation that needs its own decision). The CRS maintainers own every entry. The CRS technical lead approves exceptions with the consent of the owner of the remote service. Provider kinds are proposals until ADR-027 is accepted. A location is a package path plus source file name and covers every class compiled from that file.",
+  "internalNamespaces": [
+    "org.octopusden"
+  ],
+  "projects": [
+    ":component-resolver-api",
+    ":component-resolver-core",
+    ":component-validation",
+    ":components-registry-api",
+    ":components-registry-dsl",
+    ":components-registry-service-core"
+  ],
+  "httpClientTypes": [
+    "org.springframework.web.client.RestClient",
+    "org.springframework.web.client.RestOperations",
+    "org.springframework.web.client.RestTemplate",
+    "org.springframework.boot.web.client.RestTemplateBuilder",
+    "org.springframework.http.client..",
+    "org.springframework.web.reactive.function.client.WebClient",
+    "org.springframework.web.service..",
+    "org.springframework.cloud.openfeign..",
+    "feign.Feign",
+    "feign.Client",
+    "feign.Target",
+    "feign.RequestLine",
+    "feign.Headers",
+    "feign.Param",
+    "feign.httpclient..",
+    "feign.okhttp..",
+    "java.net.http..",
+    "java.net.URLConnection",
+    "java.net.HttpURLConnection",
+    "javax.net.ssl.HttpsURLConnection",
+    "java.net.URL#openConnection",
+    "java.net.URL#openStream",
+    "kotlin.io.TextStreamsKt#readBytes",
+    "org.apache.http.client..",
+    "org.apache.http.impl..",
+    "org.apache.hc.client5..",
+    "okhttp3.OkHttpClient",
+    "io.ktor.client..",
+    "jakarta.ws.rs.client..",
+    "com.github.kittinunf.fuel.."
+  ],
+  "entries": [
+    {
+      "id": "crs-owned",
+      "kind": "internal",
+      "packages": [
+        "org.octopusden.octopus.components.registry.server..",
+        "org.octopusden.octopus.components.registry.api..",
+        "org.octopusden.octopus.components.registry.core..",
+        "org.octopusden.octopus.escrow..",
+        "org.octopusden.octopus.validation.."
+      ],
+      "artifacts": [],
+      "clientTypes": [],
+      "locations": [],
+      "owner": "CRS maintainers",
+      "rationale": "Code built in this repository; its Gradle projects are listed under projects. DependencyPolicyArchTest requires every type of this entry that server classes reference, apart from the server's own classes, to come from one of those projects. The CRS client packages are deliberately absent: the server must not call itself through its consumers' client.",
+      "outage": "Not applicable: in-process code."
+    },
+    {
+      "id": "releng-libraries",
+      "kind": "library",
+      "packages": [
+        "org.octopusden.octopus.releng..",
+        "org.octopusden.releng.versions.."
+      ],
+      "artifacts": [
+        "org.octopusden.octopus.releng:releng-lib",
+        "org.octopusden.octopus.releng:versions-api"
+      ],
+      "clientTypes": [],
+      "locations": [],
+      "owner": "CRS maintainers",
+      "rationale": "Version parsing, version ranges and Jira component version formats. DependencyPolicyLintTest checks that org.octopusden.releng.versions is loaded from the versions-api JAR. DependencyPolicyArchTest requires every org.octopusden.octopus.releng type among the direct dependencies of server classes to come from the releng-lib JAR.",
+      "outage": "Not applicable: in-process code."
+    },
+    {
+      "id": "external-systems-client-commons",
+      "kind": "library",
+      "packages": [
+        "org.octopusden.octopus.infrastructure.client.commons.."
+      ],
+      "artifacts": [
+        "org.octopusden.octopus.octopus-external-systems-clients:client-commons"
+      ],
+      "clientTypes": [],
+      "locations": [],
+      "owner": "CRS maintainers",
+      "rationale": "Connection parameters and credentials shared by the TeamCity and Jira clients.",
+      "outage": "Not applicable: in-process code."
+    },
+    {
+      "id": "auth-server",
+      "kind": "provider",
+      "packages": [
+        "org.octopusden.cloud.commons.security.."
+      ],
+      "artifacts": [
+        "org.octopusden.octopus-cloud-commons:octopus-security-common"
+      ],
+      "clientTypes": [
+        "org.octopusden.cloud.commons.security.client.AuthServerClient"
+      ],
+      "locations": [
+        "org/octopusden/octopus/components/registry/server/config/WebSecurityConfig.kt"
+      ],
+      "owner": "CRS maintainers",
+      "rationale": "CRS authenticates users and reads their authorities. The artifact is both a shared security library and a client of the auth server.",
+      "outage": "The AuthServerClient constructor reads the OpenID configuration and throws OAuth2AuthenticationException on any error, so CRS does not start without the server unless auth-server.disabled=true switches WebSecurityConfig off. At run time UserInfoGrantedAuthoritiesConverter.convert calls AuthServerClient.getUserInfo and neither catches an error, so no authorities are granted and the request is not authenticated. The client uses SimpleClientHttpRequestFactory without timeouts, so only JVM defaults apply. WebSecurityConfig.jwtDecoder fetches the signing keys lazily. Not verified: the HTTP status sent to the caller, and the timeouts of the key download."
+    },
+    {
+      "id": "employee-service",
+      "kind": "provider",
+      "packages": [
+        "org.octopusden.employee.."
+      ],
+      "artifacts": [
+        "org.octopusden.octopus.employee:client",
+        "org.octopusden.octopus.employee:common"
+      ],
+      "clientTypes": [
+        "org.octopusden.employee.client.EmployeeServiceClient",
+        "org.octopusden.employee.client.impl.ClassicEmployeeServiceClient"
+      ],
+      "locations": [
+        "org/octopusden/octopus/components/registry/server/config/EmployeeServiceConfig.kt",
+        "org/octopusden/octopus/components/registry/server/service/impl/EmployeeDirectoryService.kt"
+      ],
+      "owner": "CRS maintainers",
+      "rationale": "CRS checks that component owners are active employees and looks up their managers.",
+      "outage": "Active-employee validation fails open: EmployeeDirectoryService.isActive returns UNAVAILABLE on an error and DISABLED without a client. The manager edit grant fails closed: EmployeeDirectoryService.getManager returns null, which by its KDoc PermissionEvaluator.canEditComponent treats as a denial. EmployeeServiceConfig passes the retry time and the connect and read timeouts from EmployeeServiceProperties."
+    },
+    {
+      "id": "vcs-facade",
+      "kind": "provider",
+      "packages": [
+        "org.octopusden.octopus.vcsfacade.."
+      ],
+      "artifacts": [
+        "org.octopusden.octopus.vcsfacade:client",
+        "org.octopusden.octopus.vcsfacade:common"
+      ],
+      "clientTypes": [
+        "org.octopusden.octopus.vcsfacade.client.VcsFacadeClient",
+        "org.octopusden.octopus.vcsfacade.client.impl.ClassicVcsFacadeClient"
+      ],
+      "locations": [
+        "org/octopusden/octopus/components/registry/server/config/VcsFacadeClientConfig.kt",
+        "org/octopusden/octopus/components/registry/server/service/archivereadiness/LivenessProbe.kt",
+        "org/octopusden/octopus/components/registry/server/service/archivereadiness/RepositoryChecker.kt"
+      ],
+      "owner": "CRS maintainers",
+      "rationale": "Archive readiness reads whether a component's repositories exist and are archived.",
+      "outage": "No client is created when the URL is blank, and RepositoryChecker then returns UNKNOWN (NOT_CONFIGURED). It also returns UNKNOWN when the facade reports the repository as not found (SYSTEM_UNAVAILABLE, because absence is not confirmed), when no VCS service is configured for the repository URL (REGISTRY_DATA) and for any other error (SYSTEM_UNAVAILABLE). LivenessProbe counts the first two answers as live and any other error as not live. VcsFacadeClientConfig sets only the URL and the retry time; ClassicVcsFacadeClient itself sets a 30 s connect and a 30 s read timeout for each attempt. Not verified: which errors VcsFacadeRetryer repeats, and so the total wait."
+    },
+    {
+      "id": "jira",
+      "kind": "provider",
+      "packages": [
+        "org.octopusden.octopus.infrastructure.jira.."
+      ],
+      "artifacts": [
+        "org.octopusden.octopus.octopus-external-systems-clients:jira-client"
+      ],
+      "clientTypes": [
+        "org.octopusden.octopus.infrastructure.jira.JiraClient",
+        "org.octopusden.octopus.infrastructure.jira.JiraClassicClient"
+      ],
+      "locations": [
+        "org/octopusden/octopus/components/registry/server/config/JiraClientConfig.kt",
+        "org/octopusden/octopus/components/registry/server/service/archivereadiness/JiraProjectChecker.kt"
+      ],
+      "owner": "CRS maintainers",
+      "rationale": "Archive readiness reads the Jira project category through the shared client.",
+      "outage": "LivenessProbe reuses the jira-issue-search result for project reads. JiraProjectChecker.checkProject returns UNKNOWN without a client or configured retired categories (NOT_CONFIGURED) and for any error, including a missing project (SYSTEM_UNAVAILABLE). JiraClientConfig sets no timeouts for this client, because ClientParametersProvider has no such parameter; JiraClassicClient then uses the Feign defaults of 10 s connect and 60 s read for each attempt. Not verified: how often the default Feign retryer repeats a call."
+    },
+    {
+      "id": "jira-issue-search",
+      "kind": "provider",
+      "packages": [],
+      "artifacts": [],
+      "clientTypes": [
+        "org.springframework.web.client.RestClient",
+        "org.springframework.http.client.."
+      ],
+      "locations": [
+        "org/octopusden/octopus/components/registry/server/config/JiraClientConfig.kt",
+        "org/octopusden/octopus/components/registry/server/jira/JiraIssueSearchClient.kt"
+      ],
+      "owner": "CRS maintainers",
+      "rationale": "Archive readiness reads open Jira issues through a local RestClient.",
+      "outage": "JiraIssuesChecker returns UNKNOWN without a client (NOT_CONFIGURED) and for any search error (SYSTEM_UNAVAILABLE); it has no separate not-found case. LivenessProbe reports any error as not live. JiraClientConfig sets connect and read timeouts."
+    },
+    {
+      "id": "teamcity",
+      "kind": "provider",
+      "packages": [
+        "org.octopusden.octopus.infrastructure.teamcity.client.."
+      ],
+      "artifacts": [
+        "org.octopusden.octopus.octopus-external-systems-clients:teamcity-client"
+      ],
+      "clientTypes": [
+        "org.octopusden.octopus.infrastructure.teamcity.client.TeamcityClient",
+        "org.octopusden.octopus.infrastructure.teamcity.client.TeamcityClassicClient"
+      ],
+      "locations": [
+        "org/octopusden/octopus/components/registry/server/service/archivereadiness/LivenessProbe.kt",
+        "org/octopusden/octopus/components/registry/server/service/archivereadiness/TcDescendantLookup.kt",
+        "org/octopusden/octopus/components/registry/server/teamcity/sync/TeamcityClientConfig.kt",
+        "org/octopusden/octopus/components/registry/server/teamcity/validation/EnrichedTcProjectFetcher.kt"
+      ],
+      "owner": "CRS maintainers",
+      "rationale": "CRS links components to TeamCity projects, validates them and checks archive readiness. The four construction sites are accepted as they are; owner to decide whether to consolidate them.",
+      "outage": "TcDescendantLookup returns ProjectAbsent for a missing root project, and SystemUnavailable for a blank URL or any other error. LivenessProbe reports a blank URL or any error as not live. CachingEnrichedTcProjectFetcher returns null for an empty result and passes every exception, including a 404, to its caller; the checkout layout diff reports a project it cannot read in the notes of the row. Project sync logs the failure and rethrows it. TeamcityValidationService.validate counts a project as failed when the fetch throws or returns null, keeps its previous findings and continues; rootsFinding skips a component when any of its linked projects cannot be read. All four construction sites pass only the URL and credentials, so TeamcityClassicClient uses the Feign defaults of 10 s connect and 60 s read for each attempt. Not verified: how often the default Feign retryer repeats a call."
+    },
+    {
+      "id": "release-management-service",
+      "kind": "exception",
+      "packages": [],
+      "artifacts": [],
+      "clientTypes": [
+        "org.springframework.web.client.RestClient",
+        "org.springframework.http.client.."
+      ],
+      "locations": [
+        "org/octopusden/octopus/components/registry/server/service/rms/client/DefaultRMSClient.kt",
+        "org/octopusden/octopus/components/registry/server/service/rms/client/RMSClientConfig.kt"
+      ],
+      "owner": "CRS maintainers",
+      "rationale": "Temporary exception accepted for CRS by owner decision; the consent of the RMS owner is pending. CRS reads registered Java and Maven versions through a handwritten client, without the RMS artifact. RMS also calls CRS (ComponentRegistryServiceImpl and UtilityServiceImpl in RMS), so the services depend on each other. This is technical debt; its removal is a separate task. Do not extend this entry with new operations, endpoints, client types or locations.",
+      "outage": "RMSBuildParametersService.refresh keeps the previous data when a sweep fails. When the integration is enabled, RMSOverrideGate.check throws RMSUnavailableException for a Java or Maven version change that it cannot confirm, so the write is rejected. RMSClientConfig sets connect and read timeouts, and RMSProperties.writeGateTimeout limits the wait of the write gate."
+    },
+    {
+      "id": "config-server",
+      "kind": "provider",
+      "packages": [],
+      "artifacts": [
+        "org.springframework.cloud:spring-cloud-starter-bootstrap",
+        "org.springframework.cloud:spring-cloud-starter-config"
+      ],
+      "clientTypes": [],
+      "locations": [],
+      "owner": "CRS maintainers",
+      "rationale": "Outbound channel of Spring Cloud Config: the framework reads service configuration from a configured address. Recorded for review only; no rule restricts it.",
+      "outage": "bootstrap.yml sets spring.cloud.config.fail-fast=true with up to 5000 attempts at intervals that grow from 1 s to 60 s, so with these settings CRS keeps retrying at startup and does not start without the server. Not verified: deployment overrides, and the effect of an outage after startup."
+    },
+    {
+      "id": "eureka",
+      "kind": "provider",
+      "packages": [],
+      "artifacts": [
+        "org.springframework.cloud:spring-cloud-starter-netflix-eureka-client"
+      ],
+      "clientTypes": [],
+      "locations": [],
+      "owner": "CRS maintainers",
+      "rationale": "Outbound channel of the Eureka client: the framework contacts a configured service registry. Recorded for review only; no rule restricts it.",
+      "outage": "bootstrap.yml and application.yml contain no eureka key, so these files set nothing explicitly. Not verified: the framework defaults, deployment overrides, and so whether CRS starts and serves requests without the registry."
+    },
+    {
+      "id": "git-remote",
+      "kind": "provider",
+      "packages": [],
+      "artifacts": [
+        "org.eclipse.jgit:org.eclipse.jgit"
+      ],
+      "clientTypes": [],
+      "locations": [],
+      "owner": "CRS maintainers",
+      "rationale": "CRS clones the Components Registry repository from the URL in ComponentsRegistryProperties.vcs.root. GitVcsServiceImpl.cloneComponentsRegistry and GitHistoryImportServiceImpl.importHistory contact that remote; GitTagResolver.resolve reads only the local clone. Recorded for review only; no rule restricts it.",
+      "outage": "GitVcsServiceImpl.cloneComponentsRegistry deletes the previous clone first and catches nothing, so a failed clone reaches its caller and leaves no earlier clone on disk. GitHistoryImportServiceImpl.importHistory marks the import FAILED, rethrows the error and needs reset=true to run again. Neither sets a clone timeout. Not verified: how the callers of cloneComponentsRegistry react, and the JGit default timeout."
+    },
+    {
+      "id": "startup-classpath-resource",
+      "kind": "internal",
+      "packages": [],
+      "artifacts": [],
+      "clientTypes": [
+        "java.net.URL#openStream"
+      ],
+      "locations": [
+        "org/octopusden/octopus/components/registry/server/listener/StartupApplicationListener.kt"
+      ],
+      "owner": "CRS maintainers",
+      "rationale": "Reads the fixed boot JAR resource /components-registry-dsl.txt on startup. The target is a classpath entry, not a remote endpoint. Any change to the URL it opens needs review.",
+      "outage": "Not applicable: local classpath access."
+    }
+  ]
+}
