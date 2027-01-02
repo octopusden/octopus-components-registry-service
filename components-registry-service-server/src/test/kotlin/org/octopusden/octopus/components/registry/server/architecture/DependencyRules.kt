@@ -1,6 +1,7 @@
 package org.octopusden.octopus.components.registry.server.architecture
 
 import com.tngtech.archunit.core.domain.JavaClass
+import com.tngtech.archunit.core.domain.JavaClasses
 import com.tngtech.archunit.lang.ArchCondition
 import com.tngtech.archunit.lang.ArchRule
 import com.tngtech.archunit.lang.ConditionEvents
@@ -57,6 +58,21 @@ internal fun JavaClass.sourceLocation(): String? {
     return "${packageName.replace('.', '/')}/$fileName"
 }
 
+/** Used types and `Class#member` accesses, each with the description of its use. */
+private fun JavaClass.clientSubjects(): List<Pair<String, String>> =
+    directDependenciesFromSelf.map { it.targetClass.baseComponentType.name to it.description } +
+        accessesFromSelf.map { "${it.targetOwner.name}#${it.target.name}" to it.description }
+
+/** Approved files, scanned or not, in which no class uses a client type of the entry. */
+internal fun DependencyPolicy.unusedLocations(classes: JavaClasses): List<String> {
+    val used = classes.groupBy({ it.sourceLocation() }, { type -> type.clientSubjects().map { it.first } })
+    return entries.flatMap { entry ->
+        entry.locations
+            .filterNot { location -> used[location].orEmpty().flatten().any { entry in entriesFor(it) } }
+            .map { "entry '${entry.id}': no class in '$it' uses its client types" }
+    }
+}
+
 private class DependOnlyOnApprovedNamespaces(
     private val policy: DependencyPolicy,
 ) : ArchCondition<JavaClass>("depend only on internal namespaces approved in $POLICY_FILE") {
@@ -86,10 +102,9 @@ private class UseClientsOnlyInApprovedLocations(
         item: JavaClass,
         events: ConditionEvents,
     ) {
-        val types = item.directDependenciesFromSelf.map { it.targetClass.baseComponentType.name to it.description }
-        val members = item.accessesFromSelf.map { "${it.targetOwner.name}#${it.target.name}" to it.description }
         val location = item.sourceLocation()
-        (types + members)
+        item
+            .clientSubjects()
             .filter { (subject, _) -> policy.isRestrictedClient(subject) && !policy.approvesClient(subject, location) }
             .forEach { (subject, description) ->
                 val candidates = policy.entriesFor(subject).joinToString { it.id }.ifEmpty { "none" }

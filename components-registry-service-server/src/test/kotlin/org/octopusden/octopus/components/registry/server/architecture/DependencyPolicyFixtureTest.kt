@@ -90,7 +90,7 @@ class DependencyPolicyFixtureTest {
         assertClientRejected(
             RestClientUser::class,
             "org.springframework.web.client.RestClient",
-            "jira, release-management-service",
+            "jira-issue-search, release-management-service",
         )
         assertClientRejected(JdkHttpClientUser::class, "java.net.http.HttpClient", "none")
         assertClientRejected(RawUrlUser::class, "java.net.URL#openStream", "startup-classpath-resource")
@@ -99,11 +99,22 @@ class DependencyPolicyFixtureTest {
 
     @Test
     fun `approved location admits only the client types of its entry`() {
-        val jira = approvedClientLocationRule(policyWithLocation("jira", HTTP_FIXTURES))
-        val employee = approvedClientLocationRule(policyWithLocation("employee-service", HTTP_FIXTURES))
+        val search = approvedClientLocationRule(policyWithLocation("jira-issue-search", HTTP_FIXTURES))
+        val sharedClient = approvedClientLocationRule(policyWithLocation("jira", HTTP_FIXTURES))
 
-        assertEquals(emptyList<String>(), violations(jira, RestClientUser::class))
-        assertTrue(violations(employee, RestClientUser::class).isNotEmpty())
+        assertEquals(emptyList<String>(), violations(search, RestClientUser::class))
+        assertTrue(violations(sharedClient, RestClientUser::class).isNotEmpty())
+    }
+
+    @Test
+    fun `stale client location is reported`() {
+        val classes = importWithNested(RestClientUser::class, RawUrlUser::class)
+        val stale =
+            listOf("jira", "jira-issue-search", "startup-classpath-resource")
+                .flatMap { policyWithLocation(it, HTTP_FIXTURES).unusedLocations(classes) }
+                .filter { HTTP_FIXTURES in it }
+
+        assertEquals(listOf("entry 'jira': no class in '$HTTP_FIXTURES' uses its client types"), stale)
     }
 
     @Test

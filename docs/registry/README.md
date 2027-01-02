@@ -70,6 +70,7 @@ PRD (why?) ──→ FS (what?) ──→ TDD (how?)
 | [ADR-024](adr/024-customer-directory.md) | `clientCode` validated against a customer directory (`octopus-customer-service`) (Proposed) |
 | [ADR-025](adr/025-component-provisioning.md) | Component provisioning: VCS actions in vcs-facade, the sequence in a new provisioning service, the origin in CRS (Proposed) |
 | [ADR-026](adr/026-build-chain-customisations.md) | Build chain customisations in `octopus-teamcity-automation` and the registry; no post-creation patching (Proposed) |
+| [ADR-027](adr/027-crs-dependency-direction.md) | CRS does not depend on its consumers (Proposed) |
 
 ### Action Items
 

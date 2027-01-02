@@ -29,12 +29,10 @@ class DependencyPolicyArchTest {
     @ArchTest
     val outboundClientsStayInApprovedLocations: ArchRule = approvedClientLocationRule(policy)
 
-    // Also fails on an empty scan, because the policy always lists locations.
+    // Catches stale client approvals. Also fails on an empty scan: the policy always lists locations.
     @ArchTest
-    fun approvedLocationsExist(classes: JavaClasses) {
-        val scanned = classes.mapNotNull { it.sourceLocation() }.toSet()
-        val missing = policy.entries.flatMap { it.locations }.filterNot { it in scanned }
-        assertEquals(emptyList<String>(), missing, "Locations in $POLICY_FILE that match no production class")
+    fun approvedLocationsUseTheirClientTypes(classes: JavaClasses) {
+        assertEquals(emptyList<String>(), policy.unusedLocations(classes), "Stale locations in $POLICY_FILE")
     }
 
     // Catches approvals that are no longer needed. It also fails on an empty scan.

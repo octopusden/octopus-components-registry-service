@@ -1,6 +1,6 @@
 # ADR-027: CRS does not depend on its consumers
 
-**Status:** Proposed. Policy ownership and the RMS exception are decided. The provider question and the [open facts](#facts-still-to-be-verified) remain.
+**Status:** Proposed. Policy ownership is decided. The RMS exception is temporary and awaits the consent of the RMS owner. The provider question and the [open facts](#facts-still-to-be-verified) remain.
 **Issue:** [#622](https://github.com/octopusden/octopus-components-registry-service/issues/622)
 
 ## Context
@@ -42,7 +42,7 @@ CRS and the release management service (RMS) call each other:
 - **CRS to RMS:** `DefaultRMSClient.getBuilds` reads registered Java and Maven versions through a handwritten client. When the integration is enabled, `RMSOverrideGate.check` rejects changes to these versions that RMS cannot confirm.
 - **RMS to CRS:** the owner confirmed calls in the RMS classes `ComponentRegistryServiceImpl` and `UtilityServiceImpl`.
 
-The owner accepted the existing dependency of CRS on RMS as a temporary exception. The two-way dependency is technical debt. Its removal is a separate task; no issue for it is recorded here yet.
+The owner accepted the existing dependency of CRS on RMS as a temporary exception for CRS. The required consent of the RMS owner is pending. The two-way dependency is technical debt. See [the removal issue](https://github.com/octopusden/octopus-components-registry-service/issues/633).
 
 The exception must not be extended with new operations, endpoints, client types or locations. The ArchUnit rule enforces the listed client types and locations. A new operation or endpoint inside an approved file is visible only in review.
 
@@ -61,8 +61,8 @@ Only the service owners can answer the question about providers. The CRS code do
 |---|---|---|---|---|
 | `vcs-facade` | `RepositoryChecker.check` | `UNKNOWN`, `SYSTEM_UNAVAILABLE`: absence is not confirmed | `UNKNOWN`, `SYSTEM_UNAVAILABLE`; `REGISTRY_DATA` when the message says that no VCS service is configured for the URL | `UNKNOWN`, `NOT_CONFIGURED` |
 | `vcs-facade` | `LivenessProbe.probeVcs` | Live | Not live; live when the message says that no VCS service is configured for the URL | Not live |
-| `jira` | `JiraIssuesChecker.checkPair`, `searchOpenIssues` | Not distinguished from other errors | `UNKNOWN`, `SYSTEM_UNAVAILABLE`; pages already read are discarded | `UNKNOWN`, `NOT_CONFIGURED` |
-| `jira` | `LivenessProbe.probeJiraIssues` | Not distinguished from other errors | Not live; `probe` reuses the result for project reads | Not live |
+| `jira-issue-search` | `JiraIssuesChecker.checkPair`, `searchOpenIssues` | Not distinguished from other errors | `UNKNOWN`, `SYSTEM_UNAVAILABLE`; pages already read are discarded | `UNKNOWN`, `NOT_CONFIGURED` |
+| `jira-issue-search` | `LivenessProbe.probeJiraIssues` | Not distinguished from other errors | Not live; `probe` reuses the result for project reads | Not live |
 | `jira` | `JiraProjectChecker.checkProject` | Not distinguished from other errors | `UNKNOWN`, `SYSTEM_UNAVAILABLE` | `UNKNOWN`, `NOT_CONFIGURED`; the same, before any call, when no retired categories are configured |
 | `teamcity` | `TcDescendantLookup.findDescendantsAndSelf` | `ProjectAbsent` when the root lookup gives a 404 or an empty result | `SystemUnavailable`, including a 404 from the descendant query | `SystemUnavailable` |
 | `teamcity` | `CachingEnrichedTcProjectFetcher.fetch` | `null` for an empty result, which is cached; a 404 is thrown | The exception reaches the caller and is not cached. A result still in the cache is returned without a call | Not checked in this class |
@@ -88,8 +88,8 @@ The config server matters at startup. `bootstrap.yml` sets `spring.cloud.config.
 | Entry | Evidence | Connect and read timeouts |
 |---|---|---|
 | `vcs-facade` | `ClassicVcsFacadeClient.Companion.createClient` | 30 s and 30 s, fixed in the library |
-| `jira`, issue search | `JiraClientConfig.jiraIssueSearchClient` | Both, from `connectTimeout` and `readTimeout` in `ArchiveReadinessProperties.jira` |
-| `jira`, project reads | `JiraClassicClient.Companion.createClient` sets none | 10 s and 60 s, from the `feign.Request.Options` constructor |
+| `jira-issue-search` | `JiraClientConfig.jiraIssueSearchClient` | Both, from `connectTimeout` and `readTimeout` in `ArchiveReadinessProperties.jira` |
+| `jira` | `JiraClassicClient.Companion.createClient` sets none | 10 s and 60 s, from the `feign.Request.Options` constructor |
 | `teamcity`, all four construction sites | `TeamcityClassicClient.Companion.createClient` sets none | 10 s and 60 s, from the `feign.Request.Options` constructor |
 | `auth-server` | `AuthServerClient` constructor, `SimpleClientHttpRequestFactory.prepareConnection` | None, so only JVM defaults apply |
 | `employee-service` | `EmployeeServiceConfig.employeeServiceClient` | Both passed from `EmployeeServiceProperties`, 5 s and 10 s by default |
@@ -130,5 +130,5 @@ The CRS maintainers review the change as owners of the policy. The CRS technical
 
 - An unknown Octopus dependency fails the build, even if the service did not exist when the rule was written.
 - Moving or adding an outbound client requires a visible policy change.
-- The policy is compared with server bytecode in both directions: an unapproved package fails the build, and so does an approved package that no server class uses.
+- The policy is compared with server bytecode in both directions: an unapproved package fails the build, and so does an approved package or client file that is no longer used.
 - Review still has to cover what static checks cannot see; section 5.3 lists these limits.

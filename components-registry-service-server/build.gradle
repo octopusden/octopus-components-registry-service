@@ -625,10 +625,7 @@ tasks.register('verifyServerDependenciesFixtures', Exec) {
     }
 }
 
-// `check` covers the PR build job, which excludes `test`; `test` covers ordinary test runs and the quality job.
+// `check` covers the PR build job. `test` must not run a nested build, which could block unit tests.
 tasks.named('check') {
-    dependsOn 'verifyServerDependenciesFixtures'
-}
-tasks.named('test') {
     dependsOn 'verifyServerDependenciesFixtures'
 }

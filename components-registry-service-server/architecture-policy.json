@@ -168,18 +168,32 @@
       ],
       "clientTypes": [
         "org.octopusden.octopus.infrastructure.jira.JiraClient",
-        "org.octopusden.octopus.infrastructure.jira.JiraClassicClient",
+        "org.octopusden.octopus.infrastructure.jira.JiraClassicClient"
+      ],
+      "locations": [
+        "org/octopusden/octopus/components/registry/server/config/JiraClientConfig.kt",
+        "org/octopusden/octopus/components/registry/server/service/archivereadiness/JiraProjectChecker.kt"
+      ],
+      "owner": "CRS maintainers",
+      "rationale": "Archive readiness reads the Jira project category through the shared client.",
+      "outage": "LivenessProbe reuses the jira-issue-search result for project reads. JiraProjectChecker.checkProject returns UNKNOWN without a client or configured retired categories (NOT_CONFIGURED) and for any error, including a missing project (SYSTEM_UNAVAILABLE). JiraClientConfig sets no timeouts for this client, because ClientParametersProvider has no such parameter; JiraClassicClient then uses the Feign defaults of 10 s connect and 60 s read for each attempt. Not verified: how often the default Feign retryer repeats a call."
+    },
+    {
+      "id": "jira-issue-search",
+      "kind": "provider",
+      "packages": [],
+      "artifacts": [],
+      "clientTypes": [
         "org.springframework.web.client.RestClient",
         "org.springframework.http.client.."
       ],
       "locations": [
         "org/octopusden/octopus/components/registry/server/config/JiraClientConfig.kt",
-        "org/octopusden/octopus/components/registry/server/jira/JiraIssueSearchClient.kt",
-        "org/octopusden/octopus/components/registry/server/service/archivereadiness/JiraProjectChecker.kt"
+        "org/octopusden/octopus/components/registry/server/jira/JiraIssueSearchClient.kt"
       ],
       "owner": "CRS maintainers",
-      "rationale": "Archive readiness reads the Jira project category through the shared client and open issues through a local RestClient.",
-      "outage": "JiraIssuesChecker returns UNKNOWN without a client (NOT_CONFIGURED) and for any search error (SYSTEM_UNAVAILABLE); it has no separate not-found case. LivenessProbe reports any error as not live and reuses the issue search result for project reads. JiraProjectChecker.checkProject returns UNKNOWN without a client or configured retired categories (NOT_CONFIGURED) and for any error, including a missing project (SYSTEM_UNAVAILABLE). JiraClientConfig sets connect and read timeouts for the issue search. It sets none for the project client, because ClientParametersProvider has no such parameter; JiraClassicClient then uses the Feign defaults of 10 s connect and 60 s read for each attempt. Not verified: how often the default Feign retryer repeats a call."
+      "rationale": "Archive readiness reads open Jira issues through a local RestClient.",
+      "outage": "JiraIssuesChecker returns UNKNOWN without a client (NOT_CONFIGURED) and for any search error (SYSTEM_UNAVAILABLE); it has no separate not-found case. LivenessProbe reports any error as not live. JiraClientConfig sets connect and read timeouts."
     },
     {
       "id": "teamcity",
@@ -218,7 +232,7 @@
         "org/octopusden/octopus/components/registry/server/service/rms/client/RMSClientConfig.kt"
       ],
       "owner": "CRS maintainers",
-      "rationale": "Temporary exception accepted by owner decision. CRS reads registered Java and Maven versions through a handwritten client, without the RMS artifact. RMS also calls CRS (ComponentRegistryServiceImpl and UtilityServiceImpl in RMS), so the services depend on each other. This is technical debt; its removal is a separate task. Do not extend this entry with new operations, endpoints, client types or locations.",
+      "rationale": "Temporary exception accepted for CRS by owner decision; the consent of the RMS owner is pending. CRS reads registered Java and Maven versions through a handwritten client, without the RMS artifact. RMS also calls CRS (ComponentRegistryServiceImpl and UtilityServiceImpl in RMS), so the services depend on each other. This is technical debt; its removal is a separate task. Do not extend this entry with new operations, endpoints, client types or locations.",
       "outage": "RMSBuildParametersService.refresh keeps the previous data when a sweep fails. When the integration is enabled, RMSOverrideGate.check throws RMSUnavailableException for a Java or Maven version change that it cannot confirm, so the write is rejected. RMSClientConfig sets connect and read timeouts, and RMSProperties.writeGateTimeout limits the wait of the write gate."
     },
     {
